@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -169,12 +169,12 @@ jobs:
         with:
           name: release-dist
           path: dist/
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build for the native architecture and assert the version
         # Version parity before any push: the image must report the wheel's version.
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           build-args: WHEEL_SOURCE=prebuilt
@@ -190,7 +190,7 @@ jobs:
       - name: Scan the candidate (fixable high/critical, and any secret, fails the run)
         # Same discipline as pip-audit: an unfixable advisory gets a named
         # exception in .trivyignore with a written reason, never a disabled scan.
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:candidate
           scanners: vuln,secret
@@ -205,7 +205,7 @@ jobs:
             echo "::error::${IMAGE}:${VERSION} already exists on Docker Hub"; exit 1
           fi
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -217,7 +217,7 @@ jobs:
           echo "list=${IMAGE}:${VERSION},${IMAGE}:${minor},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
 
       - name: Build once for amd64 and arm64 and push every tag
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           build-args: WHEEL_SOURCE=prebuilt
