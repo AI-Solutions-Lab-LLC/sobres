@@ -296,6 +296,26 @@ Terraform: the human adds them with `gcloud secrets` (H2) and Terraform manages
 only the secret containers and access bindings. [hosting.md](hosting.md) lists
 the module layout and the practices it must follow.
 
+### 6.3 Alpaca paper-broker integration reference
+
+All materials needed to interact with Alpaca are available in the official
+Alpaca Python SDK documentation: <https://alpaca.markets/sdks/python/>. When
+the paper-broker profile is implemented, use the maintained `alpaca-py` SDK and
+its documented client/request models as the integration reference. Do not
+reverse-engineer dashboard requests or invent a parallel HTTP client. Pin the
+SDK version, isolate it behind the repository-owned broker port, and preserve
+the existing paper/live boundary: paper credentials use
+`https://paper-api.alpaca.markets`, live credentials are out of scope for this
+POC, and the app must never imply that a paper recommendation became a broker
+order without an observed response.
+
+The implementation task must consult the SDK's authentication, trading-client,
+account, order, position and error-handling documentation; record the exact
+SDK version and endpoint in the adapter; and add recorded paper fixtures plus a
+bounded paper-account smoke test. The Alpaca key ID and secret are supplied by
+the owner through Secret Manager under H0, never committed or passed as CLI
+arguments.
+
 ## 7. Model/recommendation publication
 
 Publish artifacts first under immutable IDs, verify checksums, then atomically

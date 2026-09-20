@@ -146,6 +146,11 @@ Proof: `tests/data/test_cloud_artifacts.py`, `tests/api/test_cloud_jobs.py`: OH3
 
 - [ ] Implement allowlisted Google identity/roles and secure session/CSRF boundary.
 - [ ] Construct restricted registry/UI/startup profile without default SQLite or thread-worker initialization.
+- [ ] If the paper-broker profile is enabled, implement the Alpaca adapter from
+      the official `alpaca-py` documentation at
+      <https://alpaca.markets/sdks/python/>; pin the SDK, use the paper endpoint,
+      keep credentials behind the broker port, and record paper-account fixtures
+      and a bounded smoke test. Live credentials and live orders remain out of scope.
 
 Proof: `tests/api/test_hosted_options.py`: OP2, OP6, OH1, OH6; browser access and guessed-route probes; no auto-generated token disclosure
 
