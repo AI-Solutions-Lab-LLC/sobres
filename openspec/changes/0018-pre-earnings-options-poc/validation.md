@@ -156,3 +156,20 @@ because no Python or frontend file changed. No vendor endpoint was probed in
 this revision; the credential status is quoted from the 19 September audit and
 from the absence of any vendor variable in this session's environment. No
 subscription, cloud resource, trade or model promotion was created.
+
+## Revision — 20 September 2026, later: deployment, secrets, parity, docs
+
+At JJ's direction after the first revision: cloud deployment is strictly human
+and CLI-driven, readiness comes from `sobres doctor --cloud`, missing secrets are
+entered once at a no-echo prompt and forwarded to Secret Manager with nothing
+stored locally, the project and region are configuration with no default (the
+audited project id is no longer a target anywhere), the remote instance is
+testable from the operator's machine (`deploy cloud-run test`, `open --remote`),
+the CLI stays primary with a parity requirement against the website, the home
+page roadmap and `docs/INSTALLATION.md` describe the planned paths as planned.
+New scenarios OH14–OH17, OP7–OP8. The SEC filings work is its own change,
+`0019-sec-filings-intelligence`, linked from the score design here (S12) as the
+source of future pre-registered components.
+
+Checks re-run as in the entry above; the strict validator, the scenario test, the
+site source test, the link check and `git diff --check` are recorded in the PR.

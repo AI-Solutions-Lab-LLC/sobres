@@ -23,7 +23,7 @@ in [credentials-and-integration.md](credentials-and-integration.md). Purchases
 and account decisions are owner actions. Offline fixtures and contract design
 proceed without them; live acceptance and any real backtest do not.
 
-- [ ] **H0 — credential and identity bootstrap** in GCP project `aisl-509200`:
+- [ ] **H0 — credential and identity bootstrap** in the project named by `SOBRES_GCP_PROJECT`:
   inventory, Secret Manager containers and IAM, Google sign-in allowlist,
   rotation runbook; repair the FRED key format. Gates D3–D4 acceptance.
 - [ ] **H1 — options and earnings data (Q13, C2).** Decide the vendor(s) on a
@@ -35,9 +35,9 @@ proceed without them; live acceptance and any real backtest do not.
 - [ ] **H1a — Alpaca OPRA decision** (optional; unchanged from the draft).
 - [ ] **H1b — earnings calendar decision** (Massive Benzinga baseline returns 403;
   EODHD an unselected candidate; no Alpaca calendar exists).
-- [ ] **H2** — GCP project and billing, `gcloud` and Terraform at pinned
-  versions, bootstrap state bucket, secrets added through `gcloud secrets`.
-  Unblocks D4.
+- [ ] **H2** — GCP project and billing recorded in `SOBRES_GCP_PROJECT` and
+  `SOBRES_GCP_REGION`, `gcloud` and Terraform at pinned versions, bootstrap state
+  bucket, secrets added through `sobres secrets set`. Unblocks D4.
 - [ ] **H3** — approved hosting, data and one-time history budgets and alert
   recipients. Unblocks B6 and D4.
 - [ ] **H4 — owner decisions after reading contradictions.md:** the sleeve and
@@ -198,6 +198,10 @@ proceed without them; live acceptance and any real backtest do not.
       recommendations history, paper positions; stale, revised, overdue and empty
       states; the research label everywhere.
       → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
+- [ ] CLI/website parity for every options command in the hosted profile.
+      → `tests/api/test_parity.py::test_hosted_views_map_to_commands` (OP7)
+- [ ] Home page roadmap entry now; capabilities section and `docs/INSTALLATION.md`
+      updated when the commands ship. → `tests/ui/test_site_source.py` (OP8)
 
 ### C3 Publication
 
@@ -232,6 +236,15 @@ proceed without them; live acceptance and any real backtest do not.
       with fake `terraform`/`gcloud` binaries in tests; doctor checks for `gcloud`,
       Terraform version, state bucket and named secrets.
       → `tests/cli/test_deploy_cloud_run.py` (OH10–OH12)
+- [ ] `SOBRES_GCP_PROJECT`, `SOBRES_GCP_REGION`, `SOBRES_SECRETS_BACKEND`,
+      `SOBRES_CLOUD_ENV` settings with doctor checks; `sobres doctor --cloud`
+      listing secrets by name with fixes; `sobres secrets set|list` (no-echo prompt,
+      memory-only forward to `gcloud secrets versions add --data-file=-`, argument
+      form refused); local config file must hold no secret in `gcp` mode.
+      → `tests/cli/test_secrets.py` with a fake `gcloud` binary (OH14, OH15, OH16)
+- [ ] `deploy cloud-run test --env` and `open --remote`: health, operator identity
+      token sign-in, rejected identity, bounded read journey; no mutations.
+      → `tests/cli/test_deploy_cloud_run.py::test_remote_test_journey` (OH17)
 - [ ] Backup and isolated restore runbook; the full hosted acceptance journey and
       destroy of the smoke environment with recorded evidence. → (OH7–OH9, OH13)
 

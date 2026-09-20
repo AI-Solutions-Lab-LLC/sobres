@@ -1,7 +1,8 @@
 # ADR 0001: Managed Google sign-in and passwordless email sign-in
 
 **Status: Proposed — awaiting owner decision before OpenSpec integration.**
-Date: 19 September 2026. Deployment project: `aisl-509200`.
+Date: 19 September 2026. Audited project: `aisl-509200`; the deployment project is
+whatever `SOBRES_GCP_PROJECT` names (no default).
 This ADR recommends a service; it does not enable it, change the accepted
 authentication contract, provision resources or authorize a paid upgrade.
 
@@ -85,7 +86,7 @@ Sources: [Clerk pricing](https://clerk.com/pricing),
 
 ## Proposed integration, only after acceptance
 
-1. Enable Firebase on **the existing `aisl-509200` project**, verify billing and
+1. Enable Firebase on **the configured GCP project** (`SOBRES_GCP_PROJECT`), verify billing and
    select the base/upgraded variant explicitly. Configure native Google and email
    links, provider-managed templates, support contact, production authorized
    domains and exact callback destinations. No new Google Cloud project needed.

@@ -356,8 +356,20 @@ hint): `SOBRES_OPTIONS_PROVIDER` (`massive` \| `thetadata` \| `fixture`),
 dependency with its own `provider:thetadata-terminal` check),
 `SOBRES_EARNINGS_PROVIDER`, `SOBRES_OPTIONS_STUDY_START` (default
 `2025-01-20`), `SOBRES_OPTIONS_REQUEST_BUDGET` (per-run fetch cap), and the
-hosted-profile settings from section 6.2. None is read from `os.environ`
-directly; the existing architecture tests enforce that.
+hosted-profile settings from section 6.2: `SOBRES_GCP_PROJECT` and
+`SOBRES_GCP_REGION` (no defaults; exit 3 naming the setting when a cloud command
+needs them), `SOBRES_SECRETS_BACKEND` (`file` \| `gcp`), `SOBRES_CLOUD_ENV`
+(`smoke` \| `poc`). None is read from `os.environ` directly; the existing
+architecture tests enforce that.
+
+**The CLI stays primary and the website never diverges from it.** Every
+analysis the hosted site shows is a registry command JJ can run from the
+terminal with identical numbers, and every new options or filings command gets
+its route and view from the same declaration; the hosted allowlist removes only
+terminal-only mutations (`promote`, `threshold set`, `deploy`, `secrets`) and
+local-only operations, never an analysis. The parity suite fails the build on a
+command missing from either surface, and a hosted view with no registry command
+behind it is a build failure too.
 
 Hosted exposure is a declared profile allowlist shared by schema, routes, forms
 and parity tests. Desktop portfolio, equity, broker, settings and
@@ -441,9 +453,16 @@ exactly that saved plan and rejects a stale one. `destroy` runs a destroy plan,
 prints every resource it will remove, requires the project ID typed back, and
 leaves the artifact bucket, the backup bucket, the Firestore database and the
 state bucket in place unless `--include-data` is passed and confirmed a second
-time after a verified export. Secret values are never inputs to the CLI or to
-Terraform: the human adds them with `gcloud secrets` (H2) and Terraform manages
-only the secret containers and access bindings. [hosting.md](hosting.md) lists
+time after a verified export. Secret values are never arguments to the CLI, never
+Terraform inputs and never on disk: `sobres doctor --cloud` names each missing
+secret, `sobres secrets set <setting>` takes it at a no-echo prompt and forwards
+it from memory to `gcloud secrets versions add --data-file=-` (H2), and Terraform
+manages only the secret containers and access bindings. `sobres deploy cloud-run
+test --env <name>` verifies the deployed instance from the operator's machine:
+health, an allowlisted sign-in with the operator's `gcloud` identity token, a
+rejected unlisted identity, and a bounded read journey through the hosted API;
+`sobres open --remote <name>` opens the hosted site. The project and region come
+from `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`, which have no defaults. [hosting.md](hosting.md) lists
 the module layout and the practices it must follow.
 
 ### 6.3 Alpaca integration reference

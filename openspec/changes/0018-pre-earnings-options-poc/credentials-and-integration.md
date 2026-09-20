@@ -1,7 +1,8 @@
 # Credentials, subscriptions and integration verification
 
 Planning contract and access audit, 19 September 2026 (America/Los_Angeles).
-Deployment target: **`aisl-509200`**. Record names and outcomes here, never values.
+Audited project: `aisl-509200`; the deployment target is whatever `SOBRES_GCP_PROJECT`
+names, with no default. Record names and outcomes here, never values.
 These are bounded access observations, not evidence of a deployed application or
 completed provider adapter. All related implementation tasks remain unchecked.
 
@@ -88,7 +89,7 @@ to submit orders. Existing paper-broker work belongs to 0016.
 | Item | Requirement and proposed name |
 |---|---|
 | Hosted session signing | Required by the planned server-session design: proposed GCP `sobres-session-signing-key`, setting `SOBRES_SESSION_SIGNING_KEY`; not found/provisioned in this audit. Generate per environment; define session invalidation and rotation. |
-| Google sign-in | Client ID, issuer, audience, allowed redirect/origin URLs and two allowlisted identities are non-secret configuration. Register them in `aisl-509200`. If the selected server authorization-code flow requires a client secret, proposed GCP `sobres-google-oauth-client-secret`, setting `SOBRES_GOOGLE_OAUTH_CLIENT_SECRET`. No such secret was found; the flow must be selected before declaring it required. |
+| Google sign-in | Client ID, issuer, audience, allowed redirect/origin URLs and two allowlisted identities are non-secret configuration. Register them in the configured project (`SOBRES_GCP_PROJECT`). If the selected server authorization-code flow requires a client secret, proposed GCP `sobres-google-oauth-client-secret`, setting `SOBRES_GOOGLE_OAUTH_CLIENT_SECRET`. No such secret was found; the flow must be selected before declaring it required. |
 | EODHD | Only if selected: proposed GCP `sobres-api-key-eodhd-key`, setting `SOBRES_EODHD_API_KEY`. Add adapter and tests before enabling; not an implemented setting or currently required credential. |
 | ThetaData | Only if selected (Q13): proposed GCP `sobres-thetadata-username` and `sobres-thetadata-password`, settings `SOBRES_THETADATA_USERNAME` / `SOBRES_THETADATA_PASSWORD`. The Theta Terminal is a local Java process the adapter talks to over loopback; in the hosted profile it means a sidecar or a locally run backfill published as artifacts (C2, C7). No account exists. |
 | Cloud runtime and CI identity | Cloud Run attached service accounts with ADC/IAM; GitHub-to-GCP Workload Identity Federation for scoped secret reads. No downloaded service-account JSON key. WIF provider and service-account identifiers are configuration, not secrets. |

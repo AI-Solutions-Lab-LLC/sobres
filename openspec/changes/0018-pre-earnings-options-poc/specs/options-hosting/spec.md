@@ -93,7 +93,7 @@ the deployment commands or by Terraform.
 ### Requirement: Scoped identities and secret lifecycle verification
 
 The deployment SHALL record exact secret names, version bindings and permitted
-runtime/CI identities in `aisl-509200`. Protected service verification SHALL use
+runtime/CI identities in the configured project. Protected service verification SHALL use
 short-lived GCP identity without downloaded service-account keys and SHALL keep
 untrusted code outside credential-bearing jobs.
 
@@ -102,3 +102,32 @@ untrusted code outside credential-bearing jobs.
 - **THEN** readiness SHALL remain incomplete until the actual consumer identity can read the selected version and pass a bounded provider probe
 - **AND** only trusted reviewed workflow code SHALL receive credentials, with secret-scoped IAM and explicit mappings; GitHub secret metadata SHALL NOT count as value verification
 - **AND** rotation SHALL cover both overlapping keys and immediate vendor revocation, pausing dependent jobs when necessary and never claiming rollback to an invalidated key
+
+### Requirement: Human-only deployment, no local secrets, testable from the operator's machine
+
+Hosted resources SHALL be created only by a human running the terminal-only
+deployment commands. In cloud mode secret values SHALL live only in Secret
+Manager in the configured project, SHALL be collected by a no-echo prompt and
+forwarded from memory, and SHALL never be stored locally. The project and region
+SHALL be configuration with no default. The deployed instance SHALL be testable
+from the operator's machine through the CLI.
+
+#### Scenario: OH14 Doctor names every missing secret and its fix
+- **WHEN** `sobres doctor --cloud` runs with `SOBRES_SECRETS_BACKEND=gcp` and two required secrets absent from Secret Manager
+- **THEN** it SHALL list each secret by name as `missing` with the fix `run: sobres secrets set <setting>`, report `gcloud` authentication, project, Terraform version, state bucket and IAM bindings, and print no value
+- **AND** a secret-valued key found in the local config file SHALL be a failing line with the fix to remove it and re-enter it through `sobres secrets set`
+
+#### Scenario: OH15 Secrets are entered once, in memory, never on disk
+- **WHEN** `sobres secrets set massive_api_key` runs
+- **THEN** it SHALL prompt without echo, forward the value from memory to `gcloud secrets versions add --data-file=-` in the configured project, and confirm the new version number
+- **AND** the value SHALL appear in no file, argument, log, trace or Terraform variable, and `sobres secrets set massive_api_key <value>` SHALL be refused as a usage error
+
+#### Scenario: OH16 Project and region are configuration with no default
+- **WHEN** any cloud command runs without `SOBRES_GCP_PROJECT`
+- **THEN** it SHALL exit 3 naming the setting and the `sobres config set gcp_project` fix before touching `gcloud` or Terraform
+- **AND** no module, template or test SHALL carry a project identifier as a default
+
+#### Scenario: OH17 The remote instance is verified from the operator's terminal
+- **WHEN** `sobres deploy cloud-run test --env poc` runs after an apply
+- **THEN** it SHALL check the health endpoint, sign in with the operator's own `gcloud` identity token, confirm an unlisted identity is rejected, run a bounded read journey through the hosted API and print each step's result
+- **AND** `sobres open --remote poc` SHALL open the hosted URL from Terraform's outputs, and neither command SHALL submit a job, a promotion or an order

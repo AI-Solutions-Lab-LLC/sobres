@@ -112,6 +112,24 @@ schema compatibility and invariant totals, and exercise login and paper reads.
 Proposed RPO 24h/RTO 4h is a POC target, not high availability. Local SQLite
 exports still use the backup API with committed WAL data, not live-file copying.
 
+## Secrets: Secret Manager only in cloud mode
+
+`SOBRES_SECRETS_BACKEND` selects where secret-valued settings live: `file` (the
+0001 default, the `0600` config file, unchanged for every other user) or `gcp`
+(Secret Manager in `SOBRES_GCP_PROJECT`). In `gcp` mode the config file holds no
+secret key; the CLI resolves each secret at runtime through the operator's
+application-default credentials, the hosted runtime through its attached
+service identity, and `sobres doctor` fails with the fix if a secret-valued key
+is found in the local file. `sobres doctor --cloud` lists every required secret
+by name with `present` or `missing → run: sobres secrets set <setting>`;
+`sobres secrets set` prompts without echo and forwards the value from memory to
+`gcloud secrets versions add --data-file=-`; `sobres secrets list` shows names
+and version numbers only. No command accepts a secret as an argument, and no
+value reaches a log, a flag, Terraform variables, outputs or state. Local use of
+the repository stays fully possible: the operator's own machine runs the CLI,
+Terraform and the remote tests against the deployed instance with no secret on
+disk.
+
 ## Access and configuration
 
 Single shared research workspace, two allowlisted Google identities initially.
@@ -219,7 +237,9 @@ offline fixtures and contract design may proceed independently.
 
 ### H0 — credential and identity bootstrap
 
-The hosted deployment target is the GCP project `aisl-509200`. Start with the
+The hosted deployment target is the GCP project named by `SOBRES_GCP_PROJECT`,
+which has **no default**; the 19 September audit happened to use `aisl-509200`,
+and nothing in the code or the modules may assume it. Start with the
 [audited inventory and integration plan](credentials-and-integration.md), which
 records existing names, access failures and conditional subscription steps.
 Make a credential inventory for the complete deployed feature set. At minimum, record
@@ -240,12 +260,14 @@ Create only the Secret Manager containers and IAM bindings in Terraform. Add
 values from the owner's terminal, for example:
 
 ```bash
-gcloud secrets versions add sobres-api-key-fred-key --project=aisl-509200 --data-file=-
-gcloud secrets versions list sobres-api-key-fred-key --project=aisl-509200
+sobres secrets set fred_api_key            # no-echo prompt → Secret Manager, nothing on disk
+sobres secrets list                        # names and versions only
+# equivalent by hand:
+gcloud secrets versions add sobres-api-key-fred-key --project="$SOBRES_GCP_PROJECT" --data-file=-
 ```
 
-This container already exists; do not recreate it. The value is supplied from a
-local secure input source on stdin; it must never be placed in shell history,
+Reuse an existing container rather than recreating it. The value is typed at a
+no-echo prompt (or piped on stdin) and forwarded from memory; it must never be placed in shell history,
 `.tfvars`, a Terraform variable, a commit, a CI secret dump, or a command
 argument. The exact secret names, required IAM principals, and whether a value
 is present are safe to record; the values are not.
@@ -284,11 +306,11 @@ rotation/revocation runbook are saved without any secret values.
 
 | ID | Owner action | Unblocks |
 |---|---|---|
-| H0 | Complete the credential inventory, Secret Manager containers/IAM, Google OAuth/OIDC allowlist, smoke checks and rotation/revocation runbook above in project `aisl-509200`. | D3–D4 acceptance; setup may proceed in parallel |
+| H0 | Complete the credential inventory, Secret Manager containers/IAM, Google OAuth/OIDC allowlist, smoke checks and rotation/revocation runbook above in the configured project. | D3–D4 acceptance; setup may proceed in parallel |
 | H1 | Use Massive documentation for port design; enable/verify options entitlement and Benzinga Earnings if retained under H1b. Confirm historical bid/ask, sizes/timestamps, contract identity and corporate actions; verify earnings date/time, projected/confirmed state and update timestamps. Record capabilities and actual entitlement evidence under Q12. | A2 live acceptance; offline port design may proceed |
 | H1a | Decide whether optional Alpaca OPRA data is needed; review subscription/rights, activate only if selected, and verify the existing credentials against the OPRA feed. See the inventory for links and observed 403. | Any later Alpaca options data adapter |
 | H1b | Resolve cheaper earnings-calendar procurement (Massive baseline versus an evaluated alternative); verify history, upcoming dates and vintages before purchase or provider change. | Earnings live acceptance; no Alpaca calendar assumed |
-| H2 | Create or select the `aisl-509200` GCP project and billing account. Install and authenticate the `gcloud` CLI and Terraform at the pinned versions, run the bootstrap module for the state bucket, then create the Secret Manager secrets and add their values with `gcloud secrets create` and `gcloud secrets versions add --data-file=-`, typed or piped locally. Values are never committed and never passed to the Sobres CLI. | D4 |
+| H2 | Create or select the GCP project and billing account and record them in `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`. Install and authenticate the `gcloud` CLI and Terraform at the pinned versions, run the bootstrap module for the state bucket, then add secret values with `sobres secrets set <setting>` (a no-echo prompt forwarded from memory to `gcloud secrets versions add --data-file=-`). Values are never committed, never written to disk and never passed as arguments. | D4 |
 | H3 | Approve the hosting, data and one-time history budgets (Q5) and the budget-alert recipients (Q11). | B6 and D4 |
 
 ## Deployment implementation and acceptance runbook

@@ -46,3 +46,20 @@ supported log level.
 - **WHEN** commands, jobs or failures run at any supported log level
 - **THEN** dummy sentinel credentials SHALL not appear in results, logs, traces or downloadable shared reports
 - **AND** evidence downloads SHALL be restricted to authorized workspace members
+
+### Requirement: The CLI stays primary and the website mirrors it
+
+Every analysis available on the website SHALL be a registry command runnable
+from the CLI with identical results, and every options or filings command SHALL
+have its route and view derived from the same declaration; the hosted profile
+SHALL remove only terminal-only mutations and local-only operations.
+
+#### Scenario: OP7 No analysis exists on only one surface
+- **WHEN** the parity suite runs against the hosted profile
+- **THEN** every hosted view SHALL map to a registry command and every non-terminal options and filings command SHALL have a route and a view
+- **AND** the CLI and the website SHALL show identical numbers for the same inputs and as-of date
+
+#### Scenario: OP8 The home page explains the shipped workflow and nothing more
+- **WHEN** the landing page is built
+- **THEN** its roadmap section SHALL name the pre-earnings research and the SEC filings features as not yet available until they ship, and once shipped its capabilities section SHALL describe the CLI-first workflow, the website for non-CLI users and the human-run cloud deployment
+- **AND** `docs/INSTALLATION.md` SHALL describe the pip install, the local UI, Docker and the CLI-driven Google Cloud path, marking unshipped steps as planned
