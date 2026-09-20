@@ -9,8 +9,8 @@ projections using the same model validation, numerical results and reason codes.
 
 #### Scenario: OP1 Candidate evidence across surfaces
 - **WHEN** a user inspects a candidate or recommendation via CLI table/json/csv or the authenticated website
-- **THEN** event/session, contracts, quote as-of/delay, straddle mid, heuristic implied move, completed earnings-move history, IV/regime/technical features, eligibility reasons, max debit/loss, exit deadline, model version and historical evidence SHALL agree across surfaces
-- **AND** unavailable inputs and stale/unvalidated status SHALL remain visible, with a research disclaimer that does not corrupt machine-readable formats
+- **THEN** event/session, contract, quote as-of/delay, call mid and spread, score and its components, completed earnings-move history, IV/regime/technical features, eligibility reasons, max debit/loss, exit deadline, model version and historical evidence SHALL agree across surfaces
+- **AND** unavailable inputs, the research label and the absence of an owner threshold SHALL remain visible, with a disclaimer that does not corrupt machine-readable formats
 
 #### Scenario: OP2 Hosted exposure and role enforcement
 - **WHEN** a viewer or unauthenticated caller guesses a promotion, deployment, broker, full settings or unsupported local-only route

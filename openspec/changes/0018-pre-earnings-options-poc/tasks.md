@@ -1,246 +1,255 @@
 # Implementation plan and proof map
 
-**Planning only. All implementation tasks remain unchecked.** Each task below is
-one intended coherent commit of approximately 1–2 hours; if an adapter or research
-run exceeds that, split by contract/scenario before implementation rather than
-claiming a whole platform fits in two hours. Data procurement, long backfills,
-vendor registration and empirical paper observation have separate elapsed time.
-Each row is one proposed implementation PR containing 1–3 related tasks.
+**Planning only. All implementation tasks remain unchecked.** Each task is one
+coherent commit of about one to two hours and names the test that proves it;
+if an adapter or a research run exceeds that, split by contract or scenario
+before implementing rather than claiming a platform fits in two hours. Data
+procurement, long backfills, vendor registration and paper observation have
+separate elapsed time. Each subsection is one proposed implementation PR of
+one to three related tasks.
 
 Before any implementation: verify this planning PR is merged and an ancestor of
-the implementation branch; resolve applicable Q decisions; keep new scenarios
-`proposed` until their assertions and observed behavior pass. Scenario references
-below are future proof locations, not tests that exist today.
+the implementation branch; confirm the resolutions in
+[contradictions.md](contradictions.md) with both owners; keep new scenarios
+`proposed` until their assertions and observed behavior pass. Test paths below
+are planned locations, not tests that exist today. Every `#### Scenario:` title
+in `specs/` must appear verbatim in a test docstring or name, which
+`tests/architecture/test_scenarios.py` enforces once the change is implemented.
 
 ## Human-gated tasks (owner)
 
-Defined in [hosting.md](hosting.md#human-gated-prerequisites), with exact secret
-names, access findings and setup steps in
-[credentials-and-integration.md](credentials-and-integration.md). Purchases and
-account decisions are owner actions; authorized read-only audits may be assisted.
-Keep dependent live/deployment acceptance open until evidence is recorded;
-offline fixtures and contract design can proceed independently.
+Defined in [hosting.md](hosting.md#human-gated-prerequisites) with exact names
+in [credentials-and-integration.md](credentials-and-integration.md). Purchases
+and account decisions are owner actions. Offline fixtures and contract design
+proceed without them; live acceptance and any real backtest do not.
 
-- [ ] **H0 — credential and identity bootstrap** — Inventory the credentials for
-  the deployed app, reuse existing or create missing Secret Manager containers in GCP project
-  `aisl-509200`, configure the Google OAuth/OIDC sign-in and allowlisted users,
-  and record the rotation/revocation runbook. The initial inventory covers
-  FRED, Massive, a generated hosted session/CSRF signing key, and Alpaca paper
-  credentials if broker features are enabled; it must distinguish required
-  credentials from optional integrations.
-  Repair the FRED key format; distinguish operator access, runtime IAM and vendor
-  dataset entitlement. No downloaded service-account key or secret value enters
-  source, Terraform state/variables, CLI arguments or logs/artifacts. Protected
-  CI may inject credentials in memory. Gates D3–D4 acceptance; setup can run in parallel.
-- [ ] **H1** — Use Massive documentation for contract design; enable and verify
-  the required options entitlement before live acceptance. Obtain Benzinga
-  Earnings access if H1b retains that baseline. Confirm samples carry historical
-  bid/ask, timestamps, contract identity, corporate-action handling, earnings
-  date/time, confirmation status and update timestamps (Q12). Record capabilities
-  before adapter design and entitlement evidence before A2 live acceptance.
-- [ ] **H1a — Alpaca options subscription decision** — If adding Alpaca OPRA
-  data, review Algo Trader Plus (listed $99/month), account/exchange agreements,
-  product usage rights and history limitations before subscribing. Reuse the
-  existing pair, explicitly request OPRA through `alpaca-py` and retest: current
-  OPRA probe is 403 while indicative is 200. Do not substitute indicative prices
-  for executable quotes. Massive remains selected; this is not a required second
-  subscription or authorization for orders. See the linked setup steps.
-- [ ] **H1b — earnings calendar decision** — Resolve the owner's request for a
-  cheaper calendar before purchase: Massive Benzinga remains the documented
-  baseline but currently returns 403; evaluate EODHD as an unselected alternative.
-  Verify historical and upcoming dates, event times, confirmed/projected state,
-  revisions and usage rights, then update Q12 and the adapter contract if changing
-  provider. Alpaca has no verified earnings-calendar endpoint in the reviewed
-  documentation; an Alpaca data subscription does not satisfy this gate.
-- [ ] **H2** — GCP project `aisl-509200` and billing, authenticated `gcloud` CLI and Terraform at pinned versions, bootstrap state bucket, secrets created and their values added through `gcloud secrets`. Unblocks D4.
-- [ ] **H3** — Approved hosting, data and one-time history budgets and alert recipients. Unblocks B6 and D4.
+- [ ] **H0 — credential and identity bootstrap** in GCP project `aisl-509200`:
+  inventory, Secret Manager containers and IAM, Google sign-in allowlist,
+  rotation runbook; repair the FRED key format. Gates D3–D4 acceptance.
+- [ ] **H1 — options and earnings data (Q13, C2).** Decide the vendor(s) on a
+  call: the shape needed is close bid/ask per contract per session. Enable and
+  verify the entitlement; confirm history depth back to at least March 2022 for
+  pre-regime training, contract identity, corporate actions, earnings
+  date/time, confirmation status and revisions. Record the capability matrix
+  before A2 live acceptance. Neither owner holds a usable entitlement today.
+- [ ] **H1a — Alpaca OPRA decision** (optional; unchanged from the draft).
+- [ ] **H1b — earnings calendar decision** (Massive Benzinga baseline returns 403;
+  EODHD an unselected candidate; no Alpaca calendar exists).
+- [ ] **H2** — GCP project and billing, `gcloud` and Terraform at pinned
+  versions, bootstrap state bucket, secrets added through `gcloud secrets`.
+  Unblocks D4.
+- [ ] **H3** — approved hosting, data and one-time history budgets and alert
+  recipients. Unblocks B6 and D4.
+- [ ] **H4 — owner decisions after reading contradictions.md:** the sleeve and
+  per-name cap for the paper run (Q14), whether pre-regime training is allowed
+  (Q17), the diversifier sector once the beta report exists (Q15), and later
+  the score threshold (Q16). Recorded in `questions.md` with dates.
 
 ## Wave A — data feasibility before platform spend
 
-### A1 Contract and entitlement
+### A1 Contracts, calendar and universe models
 
-- [ ] Record Q1–Q6 decisions, frozen thresholds and full entitlement/cost/rights matrix.
-- [ ] Implement owned event/quote/manifest models and synthetic fixtures clearly labelled.
+- [ ] Owned models: `EarningsEventVersion`, `OptionContract`, `OptionQuote`,
+      `IvObservation`, `UniverseMember` (cap, sector, as-of flags), `FeatureSnapshot`,
+      `StrategyVersion`, `ScoreVersion`, `SweepManifest`, `RecommendationRevision`,
+      `PaperPosition`; synthetic fixtures clearly labelled.
+      → `tests/data/test_options_contracts.py` (OD1, OD2, OD4)
+- [ ] Session arithmetic: T offsets before the release's New York date, BMO/AMC,
+      holidays, early closes, DST, revised dates.
+      → `tests/core/test_options_calendar.py` (EO2, EO3)
+- [ ] Universe resolution with point-in-time market cap and sector flags.
+      → `tests/data/test_options_universe.py` (EO13, OD13)
 
-Proof: `tests/data/test_options_contracts.py`: OD1, OD2, OD4; real sample field/rights report; no purchase without owner-selected budget
+### A2 Ports, adapters and conformance (live acceptance blocked by H1)
 
-### A2 Imported and provider observations (live acceptance blocked by H1/H1b)
-
-- [ ] Implement licensed file import with idempotent hashes and actionable quality errors.
-- [ ] Design the owned options/earnings ports and capability declarations
-      against Massive's documented options and Benzinga Earnings payloads, and
-      build the recorded-fixture conformance suite for the initial adapter.
-- [ ] Implement the bounded Massive options and earnings adapters and
-      rate-limit/retry behavior.
-- [ ] Validate a recorded sample of confirmed Massive earnings events against
-      company investor-relations releases and SEC EDGAR Item 2.02 records when
-      available; preserve projected/confirmed status, event time, retrieval
-      time and every calendar revision.
-- [ ] Run bounded historical and near-future probes: verify the entitled
-      history depth, pagination, projected/confirmed filters and whether
-      historical revisions are available as vintages. Do not claim
-      point-in-time backtest validity if only final event dates are available.
-- [ ] Add provider settings/doctor and recorded payload fixtures.
-
-Proof: `tests/data/test_options_providers.py`: OD3, OD6, OD9; shared fake/recorded-provider contract over every adapter; bounded live sample separately recorded
-
-### A2a Credential wiring and local verification
-
-- [ ] Declare proposed provider settings and exact Secret Manager bindings from
-      the inventory; add metadata-only doctor diagnostics and dummy-sentinel
-      redaction tests for missing/invalid credentials versus denied datasets.
-- [ ] Add isolated opt-in local network probes through settings and owned adapters,
-      followed by a read-only application command; bounded requests, historical
-      and upcoming earnings, explicit feed, no orders, and honest failure/skip
-      results. Keep the default suite offline with network access blocked.
-
-Proof: OD10–OD11; `tests/data/test_provider_credentials.py`,
-`tests/network/test_options_services.py`; exact limits and service checks in
-[credentials-and-integration.md](credentials-and-integration.md)
+- [ ] `OptionsDataSource` and `EarningsCalendarSource` ports with capability
+      declarations including `eod_quotes: native|aggregated`; recorded-fixture
+      conformance suite over every adapter.
+      → `tests/data/options_conformance.py`, `tests/data/test_options_providers.py` (OD3, OD9, OD12)
+- [ ] Massive adapter: contract reference, tick-quote aggregation to close NBBO
+      under a request budget, earnings feed with revisions, rate-limit and error
+      translation (401/403 → config, 429 → bounded retry, 5xx → provider).
+      → `tests/data/test_options_providers.py::TestMassive`
+- [ ] ThetaData adapter: EOD report with close bid/ask, IV and Greeks endpoints,
+      terminal-process health as a doctor check, same conformance suite.
+      → `tests/data/test_options_providers.py::TestThetaData`, `tests/cli/test_doctor.py::test_thetadata_terminal_check`
+- [ ] Licensed file import with idempotent hashes and actionable quality errors;
+      immutable Parquet artifacts for backfills.
+      → `tests/data/test_options_import.py` (OD3, OD7)
+- [ ] Settings (`SOBRES_OPTIONS_PROVIDER`, `SOBRES_MASSIVE_API_KEY`,
+      `SOBRES_THETADATA_USERNAME/PASSWORD`, `SOBRES_EARNINGS_PROVIDER`,
+      `SOBRES_OPTIONS_STUDY_START`, `SOBRES_OPTIONS_REQUEST_BUDGET`) with doctor
+      checks and redaction.
+      → `tests/cli/test_doctor.py::test_every_setting_and_provider_has_a_check`, `tests/data/test_provider_credentials.py` (OD10, OD11)
+- [ ] Validate a recorded sample of confirmed events against investor-relations
+      releases and EDGAR Item 2.02; bounded historical and upcoming probes.
+      → `tests/network/test_options_services.py` (marked `network`)
 
 ### A2b Protected CI service verification
 
-- [ ] Wire scoped GitHub-to-GCP WIF and canonical secret names for a trusted
-      manual/scheduled integration job; correct the existing FRED naming mismatch
-      and missing Alpaca/Massive injection. Preserve publishing authentication.
-- [ ] Run the same bounded service suite with required-service failures enforced,
-      optional skips explained and redacted evidence. Prove untrusted PR code
-      cannot obtain credentials and all-skipped results cannot pass readiness.
+- [ ] Scoped GitHub-to-GCP WIF and canonical secret names for a manual or
+      scheduled integration job; fix the FRED naming mismatch; never run fork code
+      with credentials.
+      → workflow lint, `tests/data/test_provider_credentials.py` (OD11, OH13)
 
-Proof: OD11, OH13; workflow lint, fake credential/redaction tests and one reviewed
-manual CI run; metadata listings alone do not verify GitHub secret values
+### A3 Events, revisions and manifests
 
-### A3 Events, sessions and revisions
-
-- [ ] Implement confirmed event versions and calendar ingestion.
-- [ ] Implement as-of joins and immutable data manifests.
-
-Proof: `tests/data/test_earnings_versions.py`: OD2, OD7; `tests/core/test_options_calendar.py`: EO2, EO3; BMO/AMC/holiday/early-close/DST and revised-date fixtures
-
+- [ ] Confirmed event versions, calendar ingestion, as-of joins, immutable data
+      manifests with checksums and revision cutoffs.
+      → `tests/data/test_earnings_versions.py` (OD2, OD7)
 
 ## Wave B — math and reproducible evidence
 
-### B1 Features and IV
+### B1 Features
 
-- [ ] Implement consistent-maturity IV/IVR/IVP and historical-ramp math.
-- [ ] Wrap a documented vendor/solver convention behind a pure pricing protocol and validate failure modes.
+- [ ] Constant-maturity 30-day ATM IV by total-variance interpolation; IV rank
+      and percentile with unavailability rules; American-aware solver protocol
+      with failure modes.
+      → `tests/core/test_options_features.py` (EO5, OD8); hand-computed fixtures
+- [ ] Ramp history over the last three in-window events under a given contract
+      rule; `insufficient_history`.
+      → `tests/core/test_options_features.py::test_ramp_history` (EO15)
+- [ ] Trend, ATR, 52-week distance, VIX and HV overlay features; unavailable is
+      never zero.
+      → `tests/core/test_options_features.py::test_overlays` (OD6)
 
-Proof: `tests/core/test_options_features.py`: EO5, OD8; hand-computed rank/percentile/interpolated total variance; independently verified American-option fixtures
+### B2 Strategy, contract selection and gates
 
-### B2 Strategy and sizing
+- [ ] Contract selection by expiry rule (`after_14d`, `first_after`) and nearest
+      0.50 delta with the ATM fallback flag.
+      → `tests/core/test_options_strategy.py` (EO12)
+- [ ] Gates: universe band and sector, absolute spread with the threshold set,
+      ramp-history availability, macro veto; reason codes and counts.
+      → `tests/core/test_options_strategy.py` (EO1, EO4, EO13, EO14, OD4, OD5)
+- [ ] Stops, targets and `iv_no_expansion`, close-evaluated with overshoot.
+      → `tests/core/test_options_strategy.py::test_stops` (OB10)
+- [ ] Lookahead proof: perturb every observation at or after the entry session
+      and assert identical decisions.
+      → `tests/core/test_options_strategy.py::test_no_lookahead`
 
-- [ ] Implement frozen pair selection, entry/exit and macro gates.
-- [ ] Implement reserve/cohort/cash/sector sizing with deterministic ordering.
+### B3 Ledgers
 
-Proof: `tests/core/test_options_strategy.py`: EO1, EO4, OD5; `test_options_sizing.py`: EO6, EO7; perturb future data and assert unchanged prior decisions
+- [ ] Equal-unit event ledger with ask entry, bid exit, commissions, midpoint
+      and half-spread stress; the $137.40 / $127.40 known answer.
+      → `tests/core/test_options_backtest.py` (OB1)
+- [ ] Greeks attribution with the OB9 known answer and the vega-share summary.
+      → `tests/core/test_options_backtest.py::test_attribution` (OB9)
+- [ ] Portfolio layer: explicit sleeve, per-name cap default 5% refusing above
+      10%, whole contracts, deterministic order, unaffordable count, drawdown on
+      bids; unresolved exits and breaches with adverse bounds.
+      → `tests/core/test_options_backtest.py` (EO6, EO7, OB2, OB3)
 
-### B3 Ledger and execution
+### B4 Sweep, evaluation and score
 
-- [ ] Implement observed ask/bid and midpoint/stress event ledger with fees.
-- [ ] Implement chronological portfolio ledger, unresolved exits and adverse bounds.
+- [ ] Purged chronological season splits, embargo, trial manifests, seeded
+      block bootstrap.
+      → `tests/core/test_options_evaluation.py` (OB4, OB7)
+- [ ] Pre-registered grid runner with every cell reported and the bootstrap
+      maximum-statistic p-value; `--exploration` labelling.
+      → `tests/core/test_options_evaluation.py::test_sweep` (OB11)
+- [ ] Regime-window handling and `training: pre-regime`.
+      → `tests/core/test_options_evaluation.py::test_regime` (OB12)
+- [ ] Score version 1: components, normalization, equal weights, calibration
+      table; ridge weight challenger inside training folds only.
+      → `tests/core/test_options_score.py` (EO9, EO11, OB5, OB8)
+- [ ] Reports with sample sizes, segments, universe counts, inconclusive
+      labelling.
+      → `tests/core/test_options_report.py` (OB6, OB7)
 
-Proof: `tests/core/test_options_backtest.py`: OB1–OB3, OD4, OD5; exact $194.80/$114.80 cases, overlapping cap/loss cases, halt/missing-exit accounting
+### B5 Sector report and deferred straddle
 
-### B4 Evaluation and reports
+- [ ] `hedge-sector` report on `core.risk.beta` with the negative-beta naming rule.
+      → `tests/core/test_options_sector.py` (EO16)
+- [ ] Straddle variant on the same events for the vega-only comparison
+      (design 5.4; $194.80 / $114.80 known answer).
+      → `tests/core/test_options_backtest.py::test_straddle_variant`
 
-- [ ] Implement purged chronological partitions, trial manifests and seeded block bootstrap.
-- [ ] Implement baseline/sensitivity/segment reports and frozen promotion gates.
+### B6 Actual historical evidence (blocked by H1, H3, H4)
 
-Proof: `tests/core/test_options_evaluation.py`: OB4, OB6–OB8; deterministic split/interval known cases; no training/test overlap; report includes failures
-
-### B5 Overlay and challenger experiments
-
-- [ ] Implement predeclared VIX/technical overlay features and ablation runner.
-- [ ] Implement bounded ridge challenger with inner-only penalty selection and uncertainty.
-- [ ] Add optional licensed news/social feature experiment or record unavailable scope.
-
-Proof: `tests/core/test_options_models.py`: OB4, OB5, OB8, OD6; same-event comparisons and redundant-cut detection; unavailable inputs cannot become zeros
-
-### B6 Actual historical evidence
-
-- [ ] Acquire approved bounded history, run frozen baseline and all declared variants, save manifests and data-quality report.
-- [ ] Publish full held-out report and promotion decision, including inconclusive/rejected outcome if gates fail.
-
-Proof: Re-run command + data hashes + event/portfolio CSV + report; OD7, OB1–OB8. Acquisition/run time is external to the 1–2h orchestration commits; no fabricated metrics
-
+- [ ] Acquire the approved bounded history, run the default sweep with the regime
+      window held out, save manifests and the data-quality report.
+- [ ] Publish the full report and calibration table, including an inconclusive
+      outcome; no fabricated metrics.
+      Proof: re-run command + data hashes + event and portfolio CSV + report.
 
 ## Wave C — usable local research workflow
 
-### C1 New operational repositories
+### C1 Operational repositories
 
-- [ ] Define domain transactions and implement SQLite migrations/repositories for models, recommendations and paper allocations.
-- [ ] Add job repositories with leases/fencing and WAL-safe export coverage.
+- [ ] SQLite migrations and repositories for strategy and score versions,
+      thresholds, recommendations, paper positions; job repositories with leases;
+      WAL-safe export; `cache clear` never touches them.
+      → `tests/data/test_options_storage.py` and `tests/data/storage_conformance.py` (EO7, EO8, OP3–OP5)
 
-Proof: `tests/data/test_options_storage.py` and shared conformance: EO7–EO8, OP3–OP5; transactions, stale leases, rollback, cache-clear preservation and committed-WAL backup
+### C2 Registry, CLI and research UI
 
-### C2 Registry and research UI
-
-- [ ] Declare typed options commands/results, settings/checks and profile exposure metadata.
-- [ ] Add SPA candidate/evidence/model/paper-position views and registry parity assertions.
-- [ ] Add stale/revised/overdue/empty-result states and typed user actions.
-
-Proof: `tests/cli/test_options.py`, `tests/api/test_options.py`, browser assertions: OP1–OP4, EO8; all formats/log levels and cross-field validators; actual rendered journey
+- [ ] Declare the `options` command family with typed parameters and results,
+      model validators (`--per-name-cap` ≤ 0.10, entry inside T-15…T-5, exit
+      before entry, sleeve positive, grid names), `long_running` where needed,
+      examples for usage errors.
+      → `tests/cli/test_options.py`, `tests/invariants/test_every_command.py`, `tests/api/test_parity.py` (OP1, EO7)
+- [ ] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
+      handlers: fetch → core → persist; byte-identical stdout across log levels.
+      → `tests/cli/test_options.py` (EO10, OP1)
+- [ ] `options recommendations|models|promote|threshold|position`;
+      `promote`/`threshold` terminal-only.
+      → `tests/cli/test_options.py::test_owner_actions` (EO10, OP2, OP3)
+- [ ] SPA views: candidates with score components and evidence, models,
+      recommendations history, paper positions; stale, revised, overdue and empty
+      states; the research label everywhere.
+      → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
 
 ### C3 Publication
 
-- [ ] Implement artifact-first publication, promotion audit and retained revision history.
-
-Proof: `tests/data/test_options_publication.py`: OP3–OP6; crash between upload and pointer commit, orphan cleanup, rollback audit, redaction at every log level
-
+- [ ] Artifact-first publication, promotion and threshold audit, retained
+      revision history, crash between upload and pointer commit, redaction at
+      every log level.
+      → `tests/data/test_options_publication.py` (OP3–OP6)
 
 ## Wave D — cloud profile and deployment
 
 ### D1 Scoped Firestore storage
 
-- [ ] Implement new operational ports in Firestore with schema/version/error translation.
-- [ ] Run the shared conformance suite against emulator and a bounded real-project namespace.
-
-Proof: OH1, OH2, EO7, OP5; adapter work split further per domain if necessary; never claim generic `Storage` support
+- [ ] New operational ports in Firestore with schema versioning and error
+      translation; shared conformance against the emulator and a bounded real
+      namespace. → (OH1, OH2, EO7, OP5)
 
 ### D2 Artifacts and cloud jobs
 
-- [ ] Add GCS immutable artifact adapter and checksums/retention.
-- [ ] Add durable Cloud Run Job dispatch/reconciliation, fencing, cancellation and quota controls.
-
-Proof: `tests/data/test_cloud_artifacts.py`, `tests/api/test_cloud_jobs.py`: OH3–OH5, OP5; dispatch-crash and stale-worker races
+- [ ] GCS immutable artifact adapter with checksums and retention; durable Cloud
+      Run Job dispatch, fencing, cancellation, quotas.
+      → `tests/data/test_cloud_artifacts.py`, `tests/api/test_cloud_jobs.py` (OH3–OH5, OP5)
 
 ### D3 Identity and hosted profile
 
-- [ ] Implement allowlisted Google identity/roles and secure session/CSRF boundary.
-- [ ] Construct restricted registry/UI/startup profile without default SQLite or thread-worker initialization.
-- [ ] If existing 0016 paper-broker integration is enabled, verify its account-only
-      smoke check with the official `alpaca-py` SDK and paper credentials. This
-      task adds no options execution; any approved Alpaca data adapter belongs
-      behind the options data port and uses the separate market-data host.
-
-Proof: `tests/api/test_hosted_options.py`: OP2, OP6, OH1, OH6; browser access and guessed-route probes; no auto-generated token disclosure
+- [ ] Allowlisted Google identity and roles, secure session and CSRF boundary;
+      restricted registry/UI/startup profile without default SQLite or the
+      thread worker. → `tests/api/test_hosted_options.py` (OP2, OP6, OH1, OH6)
 
 ### D4 Deployment and recovery (blocked by H2, H3)
 
-- [ ] Add the Terraform root and bootstrap modules (pinned versions, GCS remote state, least-privilege service accounts, protected data resources, labels, digest-pinned images) with `terraform fmt -check` and `validate` in CI.
-- [ ] Add registry-declared `deploy cloud-run check|plan|apply|destroy` wrapping the `terraform` and `gcloud` binaries, plus doctor checks for `gcloud` authentication, Terraform version, state bucket and named secrets.
-- [ ] Add fenced logical backup and isolated restore runbook.
-- [ ] Run the complete hosted acceptance journey, including destroy of the smoke environment, and record URL, image digest, Terraform outputs and measured cost evidence.
-
-Proof: `tests/cli/test_deploy_cloud_run.py` with fake `terraform`/`gcloud` binaries: OH10–OH12; OH7–OH9 and all `hosting.md` runbook steps; abrupt termination, revision rollback, restore, no live trading; external account setup billed separately from commit work
-
+- [ ] Terraform root and bootstrap modules; `deploy cloud-run check|plan|apply|destroy`
+      with fake `terraform`/`gcloud` binaries in tests; doctor checks for `gcloud`,
+      Terraform version, state bucket and named secrets.
+      → `tests/cli/test_deploy_cloud_run.py` (OH10–OH12)
+- [ ] Backup and isolated restore runbook; the full hosted acceptance journey and
+      destroy of the smoke environment with recorded evidence. → (OH7–OH9, OH13)
 
 ## Required implementation gates
 
-- Offline known-answer/conformance/property tests must reference their actual
-  scenario titles and assert outputs, errors and state transitions.
-- Follow reviewed CI: non-network suite with 90% branch coverage, Ruff lint/format,
-  mypy, architecture/parity/secret checks, wheel/sdist build and strict Twine check;
-  frontend build/client drift, container quickstart, workflow lint and dependency
-  audit where affected. Run Black 100 and isort Black-profile 100 on every Python
-  edit as required by AGENTS.md. No unrelated reformatting.
-- New cloud/data extras must not break base-wheel keyless init/doctor or
-  existing local/Compose paths. Test base wheel in a fresh environment.
-- Live provider and Google cloud evidence requires actual configured access
-  and bounded owner-approved spend. Fixtures prove code behavior only.
+- Offline known-answer, conformance and property tests reference their scenario
+  titles verbatim and assert outputs, errors and state transitions; a math test
+  never asserts against a value the function itself produced.
+- CI as reviewed: non-network suite with 90% branch coverage, Ruff lint and
+  format, `mypy --strict`, architecture, parity and secret checks, wheel and
+  sdist build, frontend drift, container quickstart, workflow lint and
+  dependency audit where affected. No unrelated reformatting.
+- New cloud and data extras must not break the base wheel's keyless `init` and
+  `doctor` or the existing local and Compose paths.
+- Live provider and cloud evidence requires configured access and bounded,
+  owner-approved spend; fixtures prove code behavior only.
 - Terraform plan, apply and destroy run only from a human's terminal through the
-  CLI; CI validates the module without credentials and never applies. Secret
-  values enter Google Cloud only through the owner's `gcloud` session (H2).
-- Do not mark the change implemented until every required POC scenario and
-  deployment journey is demonstrated. Optional/deferred structures or unavailable
-  social experiments remain explicitly out of promoted scope.
+  CLI; CI validates the module without credentials and never applies.
+- The change is not marked implemented until every required scenario and the
+  deployment journey are demonstrated; the straddle variant, 25-delta calls and
+  the crush strategy remain out of the implemented scope.

@@ -121,3 +121,38 @@ git diff --check
 ```
 
 Use a fresh Python 3.12 environment installed with `.[dev]` for the Python checks.
+
+## Revision — 20 September 2026: Sharon's decisions folded in
+
+Branch `claude/iv-ramp-backtester-planning-glhz6o`, fast-forwarded from
+`spec/0018-pre-earnings-options-poc` at `b7e38c2` (PR #70). Markdown only.
+
+What changed: the baseline is now `iv-ramp-long-call-v1` (long calls, not the
+straddle); entry day, exit day, stop, target, expiry rule and spread threshold
+are a pre-registered sweep; the 50k/reserve/cohort sizing is replaced by an
+explicit sleeve with a 5–10% per-name cap; the universe is $5B–$200B technology
+plus an owner-recorded diversifier sector; ramp history uses three prior events
+inside a study window starting 20 January 2025; promotion gates are replaced by
+a versioned score with a held-out calibration table and an owner-recorded
+threshold; every event's P&L is attributed to its Greeks. `questions.md` now
+records S1–S14 and the open Q13–Q17; `contradictions.md` is new and lists C1–C12
+with the resolution each spec assumes. New scenarios EO9–EO16, OB9–OB12,
+OD12–OD13; EO1, EO4, EO6, EO7, OB1, OB3, OB6, OD4, OD5, OP1 and the requirement
+texts around them were rewritten. Counts: **60 scenarios, 48 unchecked
+implementation tasks, 7 owner tasks (H0–H4)**.
+
+Checks in this container (Debian, CPython 3.12, `pip install -e ".[dev]"`):
+
+| Check | Result |
+|---|---|
+| `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.13.0 validate --all --strict --no-interactive` | 18 passed, 0 failed; the inherited 0014/0015 archive advisories only |
+| `python -m pytest tests/architecture/test_scenarios.py -q` | 2 passed; expected warning for 123 proposed scenarios repository-wide without tests |
+| Relative Markdown links across the change and `openspec/project.md` | none broken |
+| `git diff --check` | clean |
+| Known answers in EO6, EO12, EO14, EO15, OB1, OB9 | recomputed by hand while writing them |
+
+Not run: the full coverage suite, builds and browser or deployment journeys,
+because no Python or frontend file changed. No vendor endpoint was probed in
+this revision; the credential status is quoted from the 19 September audit and
+from the absence of any vendor variable in this session's environment. No
+subscription, cloud resource, trade or model promotion was created.

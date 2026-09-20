@@ -28,12 +28,12 @@ The system SHALL preserve option identity, quote quality, currency, corporate ac
 and missingness independently from requested date coverage.
 
 #### Scenario: OD4 Adjusted or illiquid contract
-- **WHEN** a pair has an adjusted deliverable, unsupported exercise/settlement convention, non-USD quote, zero/crossed/stale bid, unknown multiplier or insufficient displayed size
+- **WHEN** a contract has an adjusted deliverable, unsupported exercise/settlement convention, non-USD quote, zero/crossed/stale bid, unknown multiplier or insufficient displayed size
 - **THEN** the baseline SHALL reject it with the specific reason rather than assume a standard usable contract
 
-#### Scenario: OD5 Held pair survives an ATM change
+#### Scenario: OD5 Held call survives an ATM change
 - **WHEN** the underlying moves so another strike becomes ATM during a backtest
-- **THEN** holdings and realized P&L SHALL continue to use the original call/put IDs
+- **THEN** holdings and realized P&L SHALL continue to use the original contract ID
 - **AND** feature-surface re-centering SHALL be identified separately from position valuation
 
 #### Scenario: OD6 Optional feature unavailable
@@ -56,12 +56,30 @@ normalization versions needed to reproduce its output.
 - **THEN** the result SHALL be unavailable with a diagnostic, not a zero/default IV
 - **AND** its provider or solver convention SHALL remain visible in every dependent feature
 
+### Requirement: End-of-day quote shape and request budgets
+
+The options port SHALL expose an `eod_quotes` capability returning close bid,
+ask, sizes and timestamps per contract and session, and every adapter SHALL
+declare whether it supplies it natively or by aggregation. Every historical
+fetch SHALL run under an explicit request budget.
+
+#### Scenario: OD12 EOD quotes by aggregation are labelled and budgeted
+- **WHEN** an adapter can only supply tick-level quotes and must aggregate them to a close NBBO
+- **THEN** its capability declaration SHALL say `eod_quotes: aggregated`, each observation SHALL carry the timestamp of the last quote used and the number of requests spent
+- **AND** a run whose request budget is exhausted SHALL stop at a checkpoint with the events covered and the reason, never with silently missing sessions
+
+#### Scenario: OD13 Point-in-time market cap and sector
+- **WHEN** the universe for a 2025 cutoff is resolved with a source that only has current shares outstanding or current sector
+- **THEN** the observations SHALL be flagged `cap-as-of-today` or `sector-as-of-today` with the source named, and a filings-backed share count strictly before the cutoff SHALL be preferred when available
+- **AND** a name whose band or sector differs between the two sources SHALL be counted and listed in the coverage report
+
 ### Requirement: Vendor-agnostic data ports
 
 Options and earnings data SHALL enter the system only through owned ports whose
 initial design is checked against the Massive API, with the adapter declaring
-the capabilities it supplies. The owned port SHALL remain extensible for a
-later second provider.
+the capabilities it supplies. A ThetaData adapter, which runs through a local
+terminal process, SHALL satisfy the same port and conformance suite, and its
+terminal SHALL be a diagnosed runtime dependency.
 
 #### Scenario: OD9 Provider individuality stays in its adapter
 - **WHEN** a second vendor adapter is added, or vendors differ in field names, units, symbology, pagination, rate limits or authentication

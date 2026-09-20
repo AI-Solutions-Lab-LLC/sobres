@@ -67,3 +67,25 @@ preserves requirements without committing the private original document.
 The guide's 30–60%, 44%, and 12–25% crush figures lack a reproducible cited
 dataset in the document. They are not acceptance targets, forecast labels or
 marketing claims. No historical performance has been computed in this PR.
+
+## Owner corrections — 20 September 2026
+
+Sharon's answers ([questions.md](questions.md)) override the dispositions above
+where they differ:
+
+- Section 1.2: **long calls first**, not the straddle; the straddle is the
+  deferred vega-only comparison. "IV crush" (sell and hold through) is a later
+  income strategy, not this change.
+- Section 1.3: ramp history over the previous **three** events inside the
+  regime window that starts 20 January 2025; "moderate IV rank" is a score
+  component to test, not a gate; the scratch rule is a stop variant.
+- Section 2: the weekly sleeves, 20% reserve and cohort weights are **removed**;
+  sizing is a conversation inside a 5–10% per-name cap, and the backtest's
+  portfolio layer takes the sleeve as an explicit input.
+- Section 3 and 8–10: market cap $5B–$200B and sector define the universe; a
+  5-cent quoted spread is the liquidity test; trend features are scored, not
+  required; expiry two weeks after the report; 50-delta strike.
+- Section 13: the pass/fail bars become a **scoring system** first; the
+  candidate pass/fail rule waits for paper trading.
+- The 30–60%, 44% and 12–25% figures and the bank-date table: "No data. Just
+  ignore this crap." They appear in no requirement.
