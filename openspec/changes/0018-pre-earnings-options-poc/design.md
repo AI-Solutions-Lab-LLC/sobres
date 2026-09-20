@@ -258,6 +258,14 @@ SQLite store; cloud references carry checksum, generation, schema and retention.
 
 ### 6.1 Massive provider adapter and extensible port
 
+The current credential bindings, observed access gaps, conditional Alpaca OPRA
+setup and required local/CI verification are in
+[credentials-and-integration.md](credentials-and-integration.md). Massive remains
+the selected options provider. Earnings procurement is reopened under H1b because
+the owner requested a cheaper calendar; the baseline below remains until Q12 and
+the adapter contract explicitly record an alternative. No second subscription is
+assumed purchased or required merely because its key is available.
+
 The initial POC uses Massive as its sole options and earnings data provider
 (Q12, human task H1). Design the ports from Massive's options and Benzinga
 Earnings documentation or live key; a port designed from the provider's
@@ -272,6 +280,31 @@ history depth. One recorded-fixture conformance suite runs over every adapter;
 missing capability is declared and shown as unavailable (OD1, OD6, OD9),
 never emulated. Massive samples that cannot supply pre-announcement
 regular-session bid/ask with timestamps cannot validate the baseline.
+
+Earnings are quarterly in the ordinary course, but the release date and time
+are not a fixed annual schedule. Fiscal calendars, 52/53-week years, weekends,
+holidays, company scheduling and later changes can move an event; the release
+can be before the open or after the close. The Massive Benzinga Earnings feed is
+the primary calendar for the POC and must preserve `date`, `time`,
+`date_status` and `last_updated` with the retrieval timestamp and raw payload.
+The adapter must distinguish projected from confirmed events and retain every
+revision rather than overwriting history.
+
+The same feed must serve two explicit views: historical earnings records for
+the research universe, and near-future projected/confirmed dates used for current
+recommendations. The provider entitlement, actual earliest date, pagination,
+and whether historical revisions are available as vintages must be verified
+with a bounded probe before the backtest is accepted. A final historical event
+date without its prior publication/revision history is not evidence of what was
+known at an earlier simulated entry date.
+
+For validation, sample confirmed events against the company's investor-relations
+earnings release/calendar and the SEC EDGAR Form 8-K Item 2.02 filing or release
+exhibit when available. The company release is the best evidence of the public
+announcement time; the SEC filing is an independent filing record but can be
+later than the release. Yahoo Finance may be used for an exploratory comparison
+only and cannot promote an event to confirmed or supply the backtest's
+point-in-time truth.
 
 ### 6.2 Terraform-driven deployment from the CLI
 
@@ -297,11 +330,12 @@ Terraform: the human adds them with `gcloud secrets` (H2) and Terraform manages
 only the secret containers and access bindings. [hosting.md](hosting.md) lists
 the module layout and the practices it must follow.
 
-### 6.3 Alpaca paper-broker integration reference
+### 6.3 Alpaca integration reference
 
-All materials needed to interact with Alpaca are available in the official
-Alpaca Python SDK documentation: <https://alpaca.markets/sdks/python/>. When
-the paper-broker profile is implemented, use the maintained `alpaca-py` SDK and
+Use the official Alpaca Python SDK documentation as the integration reference:
+<https://alpaca.markets/sdks/python/>. Account entitlements and dataset coverage
+still need separate verification. When using the existing 0016 paper-broker
+profile, use the maintained `alpaca-py` SDK and
 its documented client/request models as the integration reference. Do not
 reverse-engineer dashboard requests or invent a parallel HTTP client. Pin the
 SDK version, isolate it behind the repository-owned broker port, and preserve
@@ -316,6 +350,13 @@ SDK version and endpoint in the adapter; and add recorded paper fixtures plus a
 bounded paper-account smoke test. The Alpaca key ID and secret are supplied by
 the owner through Secret Manager under H0, never committed or passed as CLI
 arguments.
+
+For an optional future Alpaca options data adapter, use `OptionHistoricalDataClient`
+and the market-data host, explicitly declaring the requested feed. Do not treat
+indicative quotes as OPRA or a paper-account success as market-data entitlement.
+Alpaca earnings-calendar support has not been verified; do not invent an endpoint.
+Neither this reference nor the credential audit expands 0018 into options order
+execution. See H1a/H1b for the separate data and earnings procurement decisions.
 
 ## 7. Model/recommendation publication
 

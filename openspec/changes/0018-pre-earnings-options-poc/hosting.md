@@ -213,13 +213,16 @@ created by hand is imported with `terraform import` or destroyed before acceptan
 
 ## Human-gated prerequisites
 
-These are owner actions. No implementation task that depends on one may be marked
-done before it, and none of them is performed by CI or by an agent.
+Purchases and account decisions are owner actions. Authorized read-only audits
+may be assisted. Dependent live/deployment acceptance remains open until verified;
+offline fixtures and contract design may proceed independently.
 
 ### H0 — credential and identity bootstrap
 
-The hosted deployment target is the GCP project `aisl-509200`. Start by making a
-credential inventory for the complete deployed feature set. At minimum, record
+The hosted deployment target is the GCP project `aisl-509200`. Start with the
+[audited inventory and integration plan](credentials-and-integration.md), which
+records existing names, access failures and conditional subscription steps.
+Make a credential inventory for the complete deployed feature set. At minimum, record
 the owner, purpose, environment, vendor/account, required scopes, whether the
 credential is required for the initial POC, and the rotation/revocation method
 for each item:
@@ -227,8 +230,8 @@ for each item:
 | Credential or identity | Initial status | Storage and use |
 |---|---|---|
 | FRED API key | Required for FRED macro and risk-free data; may be deferred only if the selected run explicitly excludes those inputs | Secret Manager, injected into the server/job runtime |
-| Massive API key and Benzinga Earnings entitlement | Required for the initial options quotes and earnings calendar; the API key is shared by the Massive options and Benzinga Earnings endpoints, but the account must include both entitlements | Secret Manager, injected into the provider adapter runtime |
-| Alpaca paper key ID and secret | Required only for the paper-broker profile; never use live trading credentials for this POC | Secret Manager, injected only into the broker runtime |
+| Massive API key and dataset entitlements | Required for selected options quotes; Benzinga Earnings is the calendar baseline pending H1b's cheaper-provider decision. If retained, the same key needs both entitlements. | Secret Manager, injected into the provider adapter runtime |
+| Alpaca paper key ID and secret | Required only for the existing paper-broker profile or an explicitly selected Alpaca data adapter; OPRA needs separate entitlement verification | Secret Manager, injected only into the corresponding runtime; no options execution in 0018 |
 | Google OAuth/OIDC client configuration | Required for hosted sign-in; the client ID, issuer, audience, redirect URIs, and allowlisted identities are configuration; a client secret is secret only if the chosen server-side flow needs one | Secret Manager for any client secret; non-secret identifiers in reviewed runtime configuration |
 | Hosted session/CSRF signing key | Required for secure server sessions; generate a new random value for each environment | Secret Manager, injected into the web runtime |
 | GCP deployer identity | Required to provision resources; use the owner's authenticated `gcloud` identity or workforce identity federation | IAM and local `gcloud` credentials; never a downloaded service-account key |
@@ -237,20 +240,19 @@ Create only the Secret Manager containers and IAM bindings in Terraform. Add
 values from the owner's terminal, for example:
 
 ```bash
-gcloud config set project aisl-509200
-gcloud secrets create sobres-fred-api-key --replication-policy=automatic
-gcloud secrets versions add sobres-fred-api-key --data-file=-
-gcloud secrets versions list sobres-fred-api-key
+gcloud secrets versions add sobres-api-key-fred-key --project=aisl-509200 --data-file=-
+gcloud secrets versions list sobres-api-key-fred-key --project=aisl-509200
 ```
 
-The value is read from stdin; it must never be placed in shell history,
+This container already exists; do not recreate it. The value is supplied from a
+local secure input source on stdin; it must never be placed in shell history,
 `.tfvars`, a Terraform variable, a commit, a CI secret dump, or a command
 argument. The exact secret names, required IAM principals, and whether a value
 is present are safe to record; the values are not.
 
-For rotation, obtain a new credential from the vendor without revoking the old
-one, add it as a new Secret Manager version, deploy or restart the affected
-Cloud Run service/jobs using the pinned version, run a bounded provider/auth
+For vendors supporting overlapping credentials, obtain a new credential without
+revoking the old one, add it as a new Secret Manager version, deploy or restart
+the affected Cloud Run service/jobs using the pinned version, run a bounded provider/auth
 smoke check, then revoke or disable the old vendor credential and retain the
 version only for the approved rollback window. Record who rotated it, when,
 which service revision consumed it, and the rollback version. Do not bind
@@ -258,6 +260,15 @@ production environment variables to `latest` without an explicit rollout and
 rollback decision. Automated rotation through Secret Manager's Pub/Sub
 notification and a narrowly scoped rotation worker is a later task; vendor
 credentials that cannot be generated by API remain a human rotation step.
+If regeneration immediately invalidates the old credential, pause dependent jobs,
+replace the pair/version and retest before resuming; a revoked key is not a
+rollback option. Test both rotation paths with fakes as defined in the inventory.
+
+Cloud Run, server-side Firestore and Secret Manager use attached service-account
+identity, not a Firebase API key. Firebase Authentication would require a separate
+design decision; its browser API key is public configuration, not a vendor secret.
+Protected integration CI may read selected secret values into memory through
+scoped WIF; Terraform and deployment preflight remain metadata-only.
 
 For OAuth, use Google sign-in through the selected Google OIDC/Identity
 Platform flow, register only the production and smoke redirect URIs, restrict
@@ -273,8 +284,10 @@ rotation/revocation runbook are saved without any secret values.
 
 | ID | Owner action | Unblocks |
 |---|---|---|
-| H0 | Complete the credential inventory, Secret Manager containers/IAM, Google OAuth/OIDC allowlist, smoke checks and rotation/revocation runbook above in project `aisl-509200`. | H1–H2, D3–D4 |
-| H1 | Obtain the Massive options API key or complete Massive API documentation, plus the required Benzinga Earnings entitlement and sample payloads. Confirm options samples carry historical bid/ask with sizes and timestamps, contract identity fields and corporate-action handling; confirm earnings samples carry date/time, projected/confirmed status and update timestamps. Record the capability and entitlement matrix under Q12. | A2 and the provider ports in `design.md` §6.1 |
+| H0 | Complete the credential inventory, Secret Manager containers/IAM, Google OAuth/OIDC allowlist, smoke checks and rotation/revocation runbook above in project `aisl-509200`. | D3–D4 acceptance; setup may proceed in parallel |
+| H1 | Use Massive documentation for port design; enable/verify options entitlement and Benzinga Earnings if retained under H1b. Confirm historical bid/ask, sizes/timestamps, contract identity and corporate actions; verify earnings date/time, projected/confirmed state and update timestamps. Record capabilities and actual entitlement evidence under Q12. | A2 live acceptance; offline port design may proceed |
+| H1a | Decide whether optional Alpaca OPRA data is needed; review subscription/rights, activate only if selected, and verify the existing credentials against the OPRA feed. See the inventory for links and observed 403. | Any later Alpaca options data adapter |
+| H1b | Resolve cheaper earnings-calendar procurement (Massive baseline versus an evaluated alternative); verify history, upcoming dates and vintages before purchase or provider change. | Earnings live acceptance; no Alpaca calendar assumed |
 | H2 | Create or select the `aisl-509200` GCP project and billing account. Install and authenticate the `gcloud` CLI and Terraform at the pinned versions, run the bootstrap module for the state bucket, then create the Secret Manager secrets and add their values with `gcloud secrets create` and `gcloud secrets versions add --data-file=-`, typed or piped locally. Values are never committed and never passed to the Sobres CLI. | D4 |
 | H3 | Approve the hosting, data and one-time history budgets (Q5) and the budget-alert recipients (Q11). | B6 and D4 |
 

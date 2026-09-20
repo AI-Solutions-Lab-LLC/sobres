@@ -73,7 +73,7 @@ measured cost controls with separately budgeted market data.
 Hosted resources SHALL be created, changed and destroyed only by Terraform invoked
 from the terminal-only `deploy cloud-run` commands, with `gcloud` and Terraform
 prerequisites diagnosed before any plan runs and secret values never handled by
-the CLI or by Terraform.
+the deployment commands or by Terraform.
 
 #### Scenario: OH10 Plan then apply the saved plan
 - **WHEN** an operator runs `deploy cloud-run plan` and then `deploy cloud-run apply`
@@ -88,4 +88,17 @@ the CLI or by Terraform.
 #### Scenario: OH12 Secrets by name only
 - **WHEN** doctor, plan or apply runs with a required Secret Manager secret missing, or with one present whose value was added by the owner through `gcloud secrets`
 - **THEN** the missing secret SHALL be reported with the exact `gcloud secrets create` and `versions add` commands as its fix, and the present secret SHALL be referenced by name in Terraform and the runtime binding
-- **AND** no secret value SHALL be read, printed, placed in Terraform variables, outputs or state, or accepted as a CLI argument
+- **AND** the deployment preflight/plan/apply path SHALL NOT read or print values, place them in Terraform variables, outputs or state, or accept them as CLI arguments; runtime adapters and explicitly opted-in integration tests may consume values in memory
+
+### Requirement: Scoped identities and secret lifecycle verification
+
+The deployment SHALL record exact secret names, version bindings and permitted
+runtime/CI identities in `aisl-509200`. Protected service verification SHALL use
+short-lived GCP identity without downloaded service-account keys and SHALL keep
+untrusted code outside credential-bearing jobs.
+
+#### Scenario: OH13 Runtime access and rotation are independently verified
+- **WHEN** operator access succeeds but runtime/CI access is missing, or a selected credential is rotated
+- **THEN** readiness SHALL remain incomplete until the actual consumer identity can read the selected version and pass a bounded provider probe
+- **AND** only trusted reviewed workflow code SHALL receive credentials, with secret-scoped IAM and explicit mappings; GitHub secret metadata SHALL NOT count as value verification
+- **AND** rotation SHALL cover both overlapping keys and immediate vendor revocation, pausing dependent jobs when necessary and never claiming rollback to an invalidated key

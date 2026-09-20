@@ -67,3 +67,21 @@ later second provider.
 - **WHEN** a second vendor adapter is added, or vendors differ in field names, units, symbology, pagination, rate limits or authentication
 - **THEN** core math and command handlers SHALL see only owned types, and the recorded-fixture conformance suite SHALL pass on every adapter
 - **AND** an input a vendor cannot supply SHALL be declared unavailable in its capability declaration and surfaced as such, never emulated from other fields
+
+### Requirement: Verified provider access and integration evidence
+
+Each selected provider SHALL have a documented credential mapping and independent
+dataset capability checks. Offline tests SHALL work without secrets or network.
+Live readiness SHALL require bounded reads through the application's adapters,
+with redacted evidence and no trading or subscription side effects.
+
+#### Scenario: OD10 Authentication is distinct from entitlement
+- **WHEN** a key authenticates for an account, bars or reference endpoint but quotes or earnings are denied, or only indicative options data is available
+- **THEN** the affected capability SHALL remain unavailable with a specific credential, entitlement or feed diagnostic
+- **AND** indicative quotes, bars and final calendar dates SHALL NOT substitute for observed historical bid/ask or point-in-time calendar vintages
+
+#### Scenario: OD11 Offline and live verification have separate gates
+- **WHEN** local or PR fixture tests run without credentials, or an explicitly enabled protected service-integration job runs
+- **THEN** fixture tests SHALL remain deterministic with network blocked; live tests SHALL check normalized data for each selected required service with bounded calls and isolated storage
+- **AND** missing/invalid required credentials and denied datasets SHALL fail live readiness, optional services SHALL report explicit skips, and an all-skipped result SHALL NOT count as passing service verification
+- **AND** logs/artifacts SHALL omit secret values, account details and unlicensed raw payloads, and probes SHALL NOT submit orders, mutate subscriptions or rotate credentials

@@ -32,11 +32,11 @@ or ignored errors. The user's installed environment was not modified.
 
 ## Verification limits
 
-The full application coverage suite, builds, live market-data probes, empirical
-backtests, and browser deployment were not run for this documentation-only
-PR. They are implementation gates in `tasks.md`, not completed evidence. No
-performance, cloud deployment or provider entitlement is claimed. All 43 scenarios
-are specified contracts with planned proof locations, not implemented scenarios.
+At initial validation, the full application coverage suite, builds, live
+market-data probes, empirical backtests and browser deployment were not run.
+Later bounded access checks are recorded below; they do not complete application
+integration gates. No performance or cloud deployment is claimed. The scenarios
+remain specified contracts with planned proof locations, not implementations.
 
 Source facts/pricing were checked against linked primary sources. The original
 Word file was not committed; its estimates and unsupported percentage claims
@@ -66,6 +66,47 @@ the data is confirmed fit for options research. Scenarios OD9 and OH10–OH12 an
 added. The checks above were re-run with the same results. The scenario and
 task counts above are the revised figures. Q12 was then answered by the owner:
 Massive is the sole initial provider for H1; a second provider is deferred.
+
+## Credential audit and authentication ADR — 19 September 2026
+
+Added [credentials-and-integration.md](credentials-and-integration.md) with exact
+GCP secret names, existing versus proposed setting mappings, GitHub metadata,
+owner subscription/remediation tasks, rotation and local/protected CI contracts.
+Massive options remain selected; earnings procurement is reopened for a cheaper
+candidate under H1b. Optional Alpaca OPRA evaluation does not switch providers.
+
+Authorized read-only probes used GCP secret values in memory without emitting
+them. Alpaca paper account and indicative options requests returned 200; OPRA
+returned 403. Massive stock bars and historical contract listing returned 200;
+historical quotes for a discovered contract, snapshots and earnings returned 403,
+with missing-entitlement diagnostics. FRED returned 400 with an invalid-key-format
+diagnostic. These prove partial endpoint access only, not complete licensed
+coverage or implemented adapter correctness. GitHub secret values cannot be read
+through its secret metadata API and were not verified; the workflow-name mismatch
+and pending CI wiring are documented. No subscriptions, keys or accounts changed.
+
+Added a separate [proposed authentication ADR](../../../docs/adr/0001-managed-authentication.md)
+for Google sign-in and the owner's selected passwordless email-link experience.
+Its Firebase recommendation has not been integrated into OpenSpec's authentication
+requirements; the owner requested a recommendation before that decision.
+
+Checks for this revision:
+
+- OpenSpec 1.13.0: strict validation of 0018 passes; all 18 changes pass, with
+  the existing 0014/0015 archive advisories above.
+- Scenario inventory: **46 scenarios, 44 unchecked implementation tasks and 6
+  unchecked owner tasks**. New OD10–OD11/OH13 have future proof locations only.
+- `uv run --no-project --isolated --python 3.12 --with pytest --with . python -m
+  pytest tests/architecture/test_scenarios.py -q`: **2 passed**, expected warning
+  for 109 proposed scenarios repository-wide without implementation tests.
+- Markdown relative-link check and `git diff --check`: pass.
+- System Python initially lacked pytest (and requests for a disposable audit
+  script). Scenario checks ran in the isolated uv environment; live probes used
+  the standard library. No project Python file was edited.
+
+Full coverage/build/type/browser/deployment suites were not repeated for these
+Markdown-only changes. Live service tests and Firebase integration are planned,
+not implemented by this commit.
 
 ## Repeat the planning checks
 

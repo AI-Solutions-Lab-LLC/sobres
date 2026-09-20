@@ -21,6 +21,13 @@ gate. A missing commercial entitlement or budget is never inferred as approval.
 
 ## Blocking launch decisions
 
+**19 September credential-audit follow-up to Q12:** Massive remains the selected
+options provider, but historical quotes and snapshots currently fail entitlement
+checks. The owner requested cheaper earnings-calendar alternatives; H1b reopens
+that purchasing decision while the Massive Benzinga contract remains the baseline.
+EODHD is a candidate, not an adopted dependency. H1a records optional Alpaca OPRA
+subscription evaluation; it does not switch providers or enable order execution.
+
 Q4–Q5 and Q7–Q12 must be resolved where they affect enabled features. The
 research UI may ship with fixture/demo or unvalidated evidence clearly labelled;
 recommendation promotion stays disabled until its gates pass. Research

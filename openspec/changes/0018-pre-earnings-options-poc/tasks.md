@@ -14,25 +14,44 @@ below are future proof locations, not tests that exist today.
 
 ## Human-gated tasks (owner)
 
-Defined in [hosting.md](hosting.md#human-gated-prerequisites). They are owner
-actions, never CI or agent work, and the tasks they unblock stay open until the
-owner records them as done.
+Defined in [hosting.md](hosting.md#human-gated-prerequisites), with exact secret
+names, access findings and setup steps in
+[credentials-and-integration.md](credentials-and-integration.md). Purchases and
+account decisions are owner actions; authorized read-only audits may be assisted.
+Keep dependent live/deployment acceptance open until evidence is recorded;
+offline fixtures and contract design can proceed independently.
 
 - [ ] **H0 — credential and identity bootstrap** — Inventory the credentials for
-  the deployed app, create their Secret Manager containers in GCP project
+  the deployed app, reuse existing or create missing Secret Manager containers in GCP project
   `aisl-509200`, configure the Google OAuth/OIDC sign-in and allowlisted users,
   and record the rotation/revocation runbook. The initial inventory covers
   FRED, Massive, a generated hosted session/CSRF signing key, and Alpaca paper
   credentials if broker features are enabled; it must distinguish required
   credentials from optional integrations.
-  No downloaded service-account key or secret value enters the repository,
-  Terraform, CI, or the Sobres CLI. Unblocks H1–H2 and D3–D4.
-- [ ] **H1** — Obtain the Massive options API key or complete Massive API
-  documentation, plus the required Benzinga Earnings entitlement, with sample
-  data confirmed to carry historical bid/ask, timestamps, contract identity,
-  corporate-action handling, earnings date/time, confirmation status and
-  update timestamps (Q12). Record the entitlement and capability matrix before
-  building the adapters. Unblocks A2.
+  Repair the FRED key format; distinguish operator access, runtime IAM and vendor
+  dataset entitlement. No downloaded service-account key or secret value enters
+  source, Terraform state/variables, CLI arguments or logs/artifacts. Protected
+  CI may inject credentials in memory. Gates D3–D4 acceptance; setup can run in parallel.
+- [ ] **H1** — Use Massive documentation for contract design; enable and verify
+  the required options entitlement before live acceptance. Obtain Benzinga
+  Earnings access if H1b retains that baseline. Confirm samples carry historical
+  bid/ask, timestamps, contract identity, corporate-action handling, earnings
+  date/time, confirmation status and update timestamps (Q12). Record capabilities
+  before adapter design and entitlement evidence before A2 live acceptance.
+- [ ] **H1a — Alpaca options subscription decision** — If adding Alpaca OPRA
+  data, review Algo Trader Plus (listed $99/month), account/exchange agreements,
+  product usage rights and history limitations before subscribing. Reuse the
+  existing pair, explicitly request OPRA through `alpaca-py` and retest: current
+  OPRA probe is 403 while indicative is 200. Do not substitute indicative prices
+  for executable quotes. Massive remains selected; this is not a required second
+  subscription or authorization for orders. See the linked setup steps.
+- [ ] **H1b — earnings calendar decision** — Resolve the owner's request for a
+  cheaper calendar before purchase: Massive Benzinga remains the documented
+  baseline but currently returns 403; evaluate EODHD as an unselected alternative.
+  Verify historical and upcoming dates, event times, confirmed/projected state,
+  revisions and usage rights, then update Q12 and the adapter contract if changing
+  provider. Alpaca has no verified earnings-calendar endpoint in the reviewed
+  documentation; an Alpaca data subscription does not satisfy this gate.
 - [ ] **H2** — GCP project `aisl-509200` and billing, authenticated `gcloud` CLI and Terraform at pinned versions, bootstrap state bucket, secrets created and their values added through `gcloud secrets`. Unblocks D4.
 - [ ] **H3** — Approved hosting, data and one-time history budgets and alert recipients. Unblocks B6 and D4.
 
@@ -45,7 +64,7 @@ owner records them as done.
 
 Proof: `tests/data/test_options_contracts.py`: OD1, OD2, OD4; real sample field/rights report; no purchase without owner-selected budget
 
-### A2 Imported and provider observations (blocked by H1)
+### A2 Imported and provider observations (live acceptance blocked by H1/H1b)
 
 - [ ] Implement licensed file import with idempotent hashes and actionable quality errors.
 - [ ] Design the owned options/earnings ports and capability declarations
@@ -53,9 +72,43 @@ Proof: `tests/data/test_options_contracts.py`: OD1, OD2, OD4; real sample field/
       build the recorded-fixture conformance suite for the initial adapter.
 - [ ] Implement the bounded Massive options and earnings adapters and
       rate-limit/retry behavior.
+- [ ] Validate a recorded sample of confirmed Massive earnings events against
+      company investor-relations releases and SEC EDGAR Item 2.02 records when
+      available; preserve projected/confirmed status, event time, retrieval
+      time and every calendar revision.
+- [ ] Run bounded historical and near-future probes: verify the entitled
+      history depth, pagination, projected/confirmed filters and whether
+      historical revisions are available as vintages. Do not claim
+      point-in-time backtest validity if only final event dates are available.
 - [ ] Add provider settings/doctor and recorded payload fixtures.
 
 Proof: `tests/data/test_options_providers.py`: OD3, OD6, OD9; shared fake/recorded-provider contract over every adapter; bounded live sample separately recorded
+
+### A2a Credential wiring and local verification
+
+- [ ] Declare proposed provider settings and exact Secret Manager bindings from
+      the inventory; add metadata-only doctor diagnostics and dummy-sentinel
+      redaction tests for missing/invalid credentials versus denied datasets.
+- [ ] Add isolated opt-in local network probes through settings and owned adapters,
+      followed by a read-only application command; bounded requests, historical
+      and upcoming earnings, explicit feed, no orders, and honest failure/skip
+      results. Keep the default suite offline with network access blocked.
+
+Proof: OD10–OD11; `tests/data/test_provider_credentials.py`,
+`tests/network/test_options_services.py`; exact limits and service checks in
+[credentials-and-integration.md](credentials-and-integration.md)
+
+### A2b Protected CI service verification
+
+- [ ] Wire scoped GitHub-to-GCP WIF and canonical secret names for a trusted
+      manual/scheduled integration job; correct the existing FRED naming mismatch
+      and missing Alpaca/Massive injection. Preserve publishing authentication.
+- [ ] Run the same bounded service suite with required-service failures enforced,
+      optional skips explained and redacted evidence. Prove untrusted PR code
+      cannot obtain credentials and all-skipped results cannot pass readiness.
+
+Proof: OD11, OH13; workflow lint, fake credential/redaction tests and one reviewed
+manual CI run; metadata listings alone do not verify GitHub secret values
 
 ### A3 Events, sessions and revisions
 
@@ -155,11 +208,10 @@ Proof: `tests/data/test_cloud_artifacts.py`, `tests/api/test_cloud_jobs.py`: OH3
 
 - [ ] Implement allowlisted Google identity/roles and secure session/CSRF boundary.
 - [ ] Construct restricted registry/UI/startup profile without default SQLite or thread-worker initialization.
-- [ ] If the paper-broker profile is enabled, implement the Alpaca adapter from
-      the official `alpaca-py` documentation at
-      <https://alpaca.markets/sdks/python/>; pin the SDK, use the paper endpoint,
-      keep credentials behind the broker port, and record paper-account fixtures
-      and a bounded smoke test. Live credentials and live orders remain out of scope.
+- [ ] If existing 0016 paper-broker integration is enabled, verify its account-only
+      smoke check with the official `alpaca-py` SDK and paper credentials. This
+      task adds no options execution; any approved Alpaca data adapter belongs
+      behind the options data port and uses the separate market-data host.
 
 Proof: `tests/api/test_hosted_options.py`: OP2, OP6, OH1, OH6; browser access and guessed-route probes; no auto-generated token disclosure
 
