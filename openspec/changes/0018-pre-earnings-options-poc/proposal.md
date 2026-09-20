@@ -34,8 +34,9 @@ Cloud SQL. These additions are explicit scope even though absent from the guide.
 
 ## What changes
 
-- Versioned earnings and options data contracts with verified vendor entitlements,
-  designed against at least two vendors so vendor individuality stays in adapters.
+- Versioned earnings and options data contracts with verified Massive
+  entitlements, with vendor individuality kept inside the provider adapter so a
+  later second vendor can be added without changing the domain contract.
 - A mechanical ATM-straddle baseline, explicit timing/liquidity/risk rules,
   optional overlay experiments, and a bounded statistical challenger.
 - Event and portfolio backtests with spreads, costs, overlapping positions,

@@ -256,20 +256,21 @@ GCS is immutable dataset/report storage behind its own artifact port, not a cach
 sidecar bypassing SQLite. Local artifacts can be BLOB-backed in the existing
 SQLite store; cloud references carry checksum, generation, schema and retention.
 
-### 6.1 Provider abstraction needs more than one vendor
+### 6.1 Massive provider adapter and extensible port
 
-The options and earnings ports are only credible once at least two vendors sit
-behind them. Design the ports from vendor documentation or live keys for the
-two chosen vendors, Massive and ThetaData (Q12, human task H1); a port designed against one vendor's
-payload is that vendor's schema under another name. Each adapter publishes a
+The initial POC uses Massive as its sole options and earnings data provider
+(Q12, human task H1). Design the ports from Massive's options and Benzinga
+Earnings documentation or live key; a port designed from the provider's
+payload must still normalize the domain contract so a later adapter can be
+added without leaking Massive's schema. The Massive adapter publishes a
 capability declaration naming which required inputs it supplies: historical
 bid/ask with sizes and timestamps, contract identity (OCC symbol or vendor ID
 plus strike/expiry/right/multiplier/deliverable), corporate-action versions,
 underlying quote, vendor IV/Greeks with method, OI/volume publication times,
 earnings confirmation timestamps and revisions, rate limits, pagination and
 history depth. One recorded-fixture conformance suite runs over every adapter;
-a missing capability is declared and shown as unavailable (OD1, OD6, OD9),
-never emulated. A vendor whose sample cannot supply pre-announcement
+missing capability is declared and shown as unavailable (OD1, OD6, OD9),
+never emulated. Massive samples that cannot supply pre-announcement
 regular-session bid/ask with timestamps cannot validate the baseline.
 
 ### 6.2 Terraform-driven deployment from the CLI

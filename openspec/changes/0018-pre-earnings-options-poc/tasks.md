@@ -22,11 +22,17 @@ owner records them as done.
   the deployed app, create their Secret Manager containers in GCP project
   `aisl-509200`, configure the Google OAuth/OIDC sign-in and allowlisted users,
   and record the rotation/revocation runbook. The initial inventory covers
-  FRED, Massive, ThetaData, and Alpaca paper credentials if broker features are
-  enabled; it must distinguish required credentials from optional integrations.
+  FRED, Massive, a generated hosted session/CSRF signing key, and Alpaca paper
+  credentials if broker features are enabled; it must distinguish required
+  credentials from optional integrations.
   No downloaded service-account key or secret value enters the repository,
   Terraform, CI, or the Sobres CLI. Unblocks H1–H2 and D3–D4.
-- [ ] **H1** — API keys or complete API documentation for Massive and ThetaData (chosen under Q12), with sample data confirmed to carry historical bid/ask, timestamps, contract identity and earnings confirmation times (Q12). Unblocks A2.
+- [ ] **H1** — Obtain the Massive options API key or complete Massive API
+  documentation, plus the required Benzinga Earnings entitlement, with sample
+  data confirmed to carry historical bid/ask, timestamps, contract identity,
+  corporate-action handling, earnings date/time, confirmation status and
+  update timestamps (Q12). Record the entitlement and capability matrix before
+  building the adapters. Unblocks A2.
 - [ ] **H2** — GCP project `aisl-509200` and billing, authenticated `gcloud` CLI and Terraform at pinned versions, bootstrap state bucket, secrets created and their values added through `gcloud secrets`. Unblocks D4.
 - [ ] **H3** — Approved hosting, data and one-time history budgets and alert recipients. Unblocks B6 and D4.
 
@@ -42,8 +48,11 @@ Proof: `tests/data/test_options_contracts.py`: OD1, OD2, OD4; real sample field/
 ### A2 Imported and provider observations (blocked by H1)
 
 - [ ] Implement licensed file import with idempotent hashes and actionable quality errors.
-- [ ] Design the owned options/earnings ports and capability declarations against at least two vendors' documented payloads, and build the recorded-fixture conformance suite that every adapter must pass.
-- [ ] Implement the selected bounded vendor adapters and rate-limit/retry behavior.
+- [ ] Design the owned options/earnings ports and capability declarations
+      against Massive's documented options and Benzinga Earnings payloads, and
+      build the recorded-fixture conformance suite for the initial adapter.
+- [ ] Implement the bounded Massive options and earnings adapters and
+      rate-limit/retry behavior.
 - [ ] Add provider settings/doctor and recorded payload fixtures.
 
 Proof: `tests/data/test_options_providers.py`: OD3, OD6, OD9; shared fake/recorded-provider contract over every adapter; bounded live sample separately recorded

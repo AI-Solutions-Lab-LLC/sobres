@@ -59,8 +59,9 @@ normalization versions needed to reproduce its output.
 ### Requirement: Vendor-agnostic data ports
 
 Options and earnings data SHALL enter the system only through owned ports whose
-design was checked against at least two vendors, with each adapter declaring the
-capabilities it supplies.
+initial design is checked against the Massive API, with the adapter declaring
+the capabilities it supplies. The owned port SHALL remain extensible for a
+later second provider.
 
 #### Scenario: OD9 Provider individuality stays in its adapter
 - **WHEN** a second vendor adapter is added, or vendors differ in field names, units, symbology, pagination, rate limits or authentication

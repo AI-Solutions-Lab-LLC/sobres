@@ -227,10 +227,10 @@ for each item:
 | Credential or identity | Initial status | Storage and use |
 |---|---|---|
 | FRED API key | Required for FRED macro and risk-free data; may be deferred only if the selected run explicitly excludes those inputs | Secret Manager, injected into the server/job runtime |
-| Massive API key | Required if Massive is selected as an options data source | Secret Manager, injected into the provider adapter runtime |
-| ThetaData API key | Required if ThetaData is selected as an options data source | Secret Manager, injected into the provider adapter runtime |
+| Massive API key and Benzinga Earnings entitlement | Required for the initial options quotes and earnings calendar; the API key is shared by the Massive options and Benzinga Earnings endpoints, but the account must include both entitlements | Secret Manager, injected into the provider adapter runtime |
 | Alpaca paper key ID and secret | Required only for the paper-broker profile; never use live trading credentials for this POC | Secret Manager, injected only into the broker runtime |
 | Google OAuth/OIDC client configuration | Required for hosted sign-in; the client ID, issuer, audience, redirect URIs, and allowlisted identities are configuration; a client secret is secret only if the chosen server-side flow needs one | Secret Manager for any client secret; non-secret identifiers in reviewed runtime configuration |
+| Hosted session/CSRF signing key | Required for secure server sessions; generate a new random value for each environment | Secret Manager, injected into the web runtime |
 | GCP deployer identity | Required to provision resources; use the owner's authenticated `gcloud` identity or workforce identity federation | IAM and local `gcloud` credentials; never a downloaded service-account key |
 
 Create only the Secret Manager containers and IAM bindings in Terraform. Add
@@ -274,7 +274,7 @@ rotation/revocation runbook are saved without any secret values.
 | ID | Owner action | Unblocks |
 |---|---|---|
 | H0 | Complete the credential inventory, Secret Manager containers/IAM, Google OAuth/OIDC allowlist, smoke checks and rotation/revocation runbook above in project `aisl-509200`. | H1–H2, D3–D4 |
-| H1 | Obtain API keys, or complete API documentation with sample payloads, for the two vendors chosen under Q12 (Massive and ThetaData). Confirm each sample carries historical bid/ask with sizes and timestamps, contract identity fields, corporate-action handling and earnings confirmation timestamps, so the port can be designed against real differences and the data is what options research needs. Record the capability matrix under Q12. | A2 and the provider ports in `design.md` §6.1 |
+| H1 | Obtain the Massive options API key or complete Massive API documentation, plus the required Benzinga Earnings entitlement and sample payloads. Confirm options samples carry historical bid/ask with sizes and timestamps, contract identity fields and corporate-action handling; confirm earnings samples carry date/time, projected/confirmed status and update timestamps. Record the capability and entitlement matrix under Q12. | A2 and the provider ports in `design.md` §6.1 |
 | H2 | Create or select the `aisl-509200` GCP project and billing account. Install and authenticate the `gcloud` CLI and Terraform at the pinned versions, run the bootstrap module for the state bucket, then create the Secret Manager secrets and add their values with `gcloud secrets create` and `gcloud secrets versions add --data-file=-`, typed or piped locally. Values are never committed and never passed to the Sobres CLI. | D4 |
 | H3 | Approve the hosting, data and one-time history budgets (Q5) and the budget-alert recipients (Q11). | B6 and D4 |
 
