@@ -162,3 +162,15 @@ the filings and versions it came from.
 - **WHEN** any feature is displayed
 - **THEN** it SHALL link the accession numbers of the filings it was computed from, the feature version, the embedder model id and, where the LLM ran, the model id and prompt version
 - **AND** the website SHALL show the quoted passages behind an added, removed or modified factor
+
+### Requirement: Point-in-time retrieval behind a port
+
+Semantic retrieval over the filings corpus SHALL go through a `VectorIndex`
+port with a mandatory as-of filter, SHALL work locally with no cloud through
+the SQLite-embedded adapter, and SHALL accept a hosted adapter chosen by ADR
+0002 without any change outside `data/filings/vectors/`.
+
+#### Scenario: SF22 Retrieval never returns a passage that was not yet public
+- **WHEN** `filings search "export controls" --tickers NVDA --as-of 2026-02-26` runs against an index holding a 10-K accepted at 18:42 ET that day and an earlier 10-Q
+- **THEN** only passages from the 10-Q SHALL be returned, each with its accession, item, `available_at` and score, and the same query `--as-of 2026-02-27` SHALL include the 10-K
+- **AND** the sqlite-vec and Pinecone adapters SHALL pass the same conformance suite, a query against an index built with a different embedder SHALL be refused naming both models, and the Pinecone key SHALL appear nowhere in output or logs

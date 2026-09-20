@@ -12,6 +12,9 @@ Anthropic key; Wave D needs the 0018 universe and price data.
 - [ ] **H2 — Loughran–McDonald word lists.** Record the license terms for the
   master dictionary and whether our use is permitted; if not, substitute a
   permitted list and note the change. Blocks B2.
+- [ ] **H4 — vector store decision.** Confirm or overturn ADR 0002 (Pinecone
+  Serverless hosted, sqlite-vec local) in #93; create the Pinecone project and
+  enter the key through `sobres secrets set` when B6 starts. Blocks B6's hosted adapter only.
 - [ ] **H3 — Anthropic key and budget.** Create the key, store it through the
   0018 secrets flow (Secret Manager in cloud mode), set the per-run budget.
   Blocks C1.
@@ -48,6 +51,11 @@ Anthropic key; Wave D needs the 0018 universe and price data.
   → `tests/core/test_filings_events.py` (SF14, SF15, SF16)
 - [ ] **B5. `filings diff|risk|score|events|insiders|letters|embed`.**
   → `tests/cli/test_filings.py` (SF20, SF21)
+- [ ] **B6. Retrieval index.** `VectorIndex` port, sqlite-vec adapter (local
+  default), Pinecone adapter (hosted; after the ADR 0002 decision in #93), fake;
+  conformance suite with the `as_of` filter and the embedder-mismatch refusal;
+  `filings search`; settings and `provider:pinecone` doctor check.
+  → `tests/data/test_vector_index.py` (SF22), `tests/cli/test_filings.py::test_search_respects_as_of`
 
 ## Wave C — the LLM step
 

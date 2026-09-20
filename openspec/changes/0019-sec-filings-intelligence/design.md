@@ -16,6 +16,7 @@ data/filings/
   edgar.py        the SEC EDGAR adapter (httpx, fair-access throttle, User-Agent, back-off)
   fixtures.py     recorded payloads (public records; committed verbatim with accession numbers)
   embedders/      local (sentence-transformers, `[nlp]` extra), vertex (hosted profile), fake
+  vectors/        VectorIndex port for retrieval; adapters sqlite-vec (local default), pinecone (hosted), fake; see ADR 0002
   llm/            anthropic.py (official SDK), fake.py; prompt files versioned beside them
 data/storage/base.py     FilingRecord, FilingSection, RiskFactor, FeatureRow, EmbeddingStore, LlmCache
 data/storage/adapters/   migration v4 (filings, sections, risk_factors, embeddings, llm_cache, filing_features)
@@ -24,9 +25,17 @@ cli/commands/filings.py  handlers: fetch → core → persist; rendering
 
 `core/` sees text, vectors and frames; never a URL, a model name or a key. The
 LLM and the embedder are ports; their library types stay in the adapters.
-Vectors are float32 blobs in the SQLite store behind `EmbeddingStore`; the
-corpus is small (a few hundred companies × a few dozen factors × a few years)
-and similarity runs in numpy. No second store.
+For the **change scores**, vectors are float32 blobs in the SQLite store behind
+`EmbeddingStore`; each company is compared only with its own prior filing and
+similarity runs in numpy. **Retrieval** over the whole corpus ("what did this
+company say about X, as of a date") is a different workload and goes through a
+`VectorIndex` port whose adapter is chosen per
+[ADR 0002](../../../docs/adr/0002-vector-store-for-filings-retrieval.md):
+sqlite-vec inside the local database by default, Pinecone Serverless in the
+hosted profile (owner decision pending, #93), with Firestore vector search and
+LanceDB on GCS as documented fallbacks. Every adapter passes one conformance
+suite, including the mandatory `available_at <= as_of` filter and the refusal
+to query an index built with a different embedder.
 
 ## 2. Point-in-time model
 
@@ -166,7 +175,8 @@ appends. The daily scan never runs the LLM on more than the new filings.
 | `filings events TICKER --since DATE` | 8-K items with acceptance and availability times |
 | `filings insiders TICKER --since DATE` | Form 4 transactions with routine/opportunistic labels |
 | `filings letters TICKER` | Comment-letter threads and status |
-| `filings embed [--model local\|vertex]` | Backfill embeddings for stored sections |
+| `filings embed [--model local\|vertex]` | Backfill embeddings for stored sections and load the retrieval index |
+| `filings search "<query>" [--tickers …] [--as-of DATE] [--k 10]` | Passages from the retrieval index with accession, item, `available_at` and score; the same call the ADK agent tool and the website use |
 | `filings study --universe … --from --to [--training pre-regime]` | The Wave D study; `long_running` |
 
 All registry declarations with table/json/csv, the research label on report
@@ -180,15 +190,18 @@ User-Agent is `sobres/<version> (<email>)`), `SOBRES_FILINGS_EMBEDDER`
 (`local`|`vertex`|`fake`), `SOBRES_ANTHROPIC_API_KEY` (secret; alias
 `ANTHROPIC_API_KEY`), `SOBRES_FILINGS_LLM_MODEL` (default `claude-opus-5`),
 `SOBRES_FILINGS_LLM_BUDGET_USD` (default 5), `SOBRES_FILINGS_REQUEST_BUDGET`
-(default 5,000 per run). Doctor checks: `provider:edgar` (reachability and the
+(default 5,000 per run), `SOBRES_VECTOR_INDEX` (`sqlite` | `pinecone`),
+`SOBRES_PINECONE_API_KEY` (secret) and `SOBRES_PINECONE_INDEX`. Doctor checks: `provider:edgar` (reachability and the
 User-Agent set), `provider:anthropic` (key present; a one-token live check with
 consent), `extra:nlp` (the local embedder installed when selected), and the
 budget settings parse.
 
 ## 11. Rejected
 
-- A vector database (Chroma, pgvector, Pinecone): a second store for a corpus
-  numpy handles; the port keeps the option open.
+- A vector database **for the change scores**: a second store for a corpus numpy
+  handles. Retrieval is the separate workload that ADR 0002 decides; the
+  rejected options there are Vertex AI Vector Search (idle cost), OpenSearch
+  Serverless (off-stack), Weaviate, Cloud SQL pgvector and the Qdrant free tier.
 - Fine-tuning a classifier on returns: the point is a stable, explainable label,
   and the sample is too small to fine-tune against outcomes without overfitting.
 - Third-party filing APIs as the primary source: paid, and the official API is
