@@ -18,8 +18,16 @@ Defined in [hosting.md](hosting.md#human-gated-prerequisites). They are owner
 actions, never CI or agent work, and the tasks they unblock stay open until the
 owner records them as done.
 
+- [ ] **H0 — credential and identity bootstrap** — Inventory the credentials for
+  the deployed app, create their Secret Manager containers in GCP project
+  `aisl-509200`, configure the Google OAuth/OIDC sign-in and allowlisted users,
+  and record the rotation/revocation runbook. The initial inventory covers
+  FRED, Massive, ThetaData, and Alpaca paper credentials if broker features are
+  enabled; it must distinguish required credentials from optional integrations.
+  No downloaded service-account key or secret value enters the repository,
+  Terraform, CI, or the Sobres CLI. Unblocks H1–H2 and D3–D4.
 - [ ] **H1** — API keys or complete API documentation for Massive and ThetaData (chosen under Q12), with sample data confirmed to carry historical bid/ask, timestamps, contract identity and earnings confirmation times (Q12). Unblocks A2.
-- [ ] **H2** — GCP project/billing, authenticated `gcloud` CLI and Terraform at pinned versions, bootstrap state bucket, secrets created and their values added through `gcloud secrets`. Unblocks D4.
+- [ ] **H2** — GCP project `aisl-509200` and billing, authenticated `gcloud` CLI and Terraform at pinned versions, bootstrap state bucket, secrets created and their values added through `gcloud secrets`. Unblocks D4.
 - [ ] **H3** — Approved hosting, data and one-time history budgets and alert recipients. Unblocks B6 and D4.
 
 ## Wave A — data feasibility before platform spend

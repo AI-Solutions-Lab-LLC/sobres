@@ -58,7 +58,8 @@ from the terminal-only `deploy cloud-run check|plan|apply|destroy` commands with
 `gcloud` CLI access diagnosed by doctor, Terraform practices are listed in
 `hosting.md`, destroy runs through the same CLI with data resources protected,
 secret values are added by the owner through `gcloud secrets`, and human-gated
-tasks H1–H3 gate A2, B6 and D4. H1 requires keys or documentation for at least
+tasks H0–H3 gate A2, B6 and D4. H0 establishes the complete credential inventory,
+Google OAuth/OIDC allowlist, Secret Manager bindings and rotation runbook. H1 requires keys or documentation for at least
 two data vendors so the provider ports abstract real differences and the data
 is confirmed fit for options research. Scenarios OD9 and OH10–OH12 and Q12 were
 added. The checks above were re-run with the same results. The scenario and

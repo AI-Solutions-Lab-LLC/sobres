@@ -93,7 +93,7 @@ platform, Cloud SQL, always-on VM, or claims of guaranteed profitability.
 ## Delivery and decision gates
 
 1. Resolve the policy decisions in [questions.md](questions.md) and complete the
-   human-gated tasks H1–H3 in [hosting.md](hosting.md); validate actual data
+   human-gated tasks H0–H3 in [hosting.md](hosting.md); validate actual data
    access, historical earnings confirmations, and display rights first.
 2. Implement offline domain contracts and known-answer math; ingest a bounded,
    licensed historical universe; run the locked baseline and challengers.
