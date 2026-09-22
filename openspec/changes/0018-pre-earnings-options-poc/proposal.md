@@ -39,6 +39,9 @@ Cloud SQL. These additions are explicit scope even though absent from the guide.
   later second vendor can be added without changing the domain contract.
 - A mechanical ATM-straddle baseline, explicit timing/liquidity/risk rules,
   optional overlay experiments, and a bounded statistical challenger.
+- Fractional Kelly position sizing whose first estimator comes from the replayed
+  IV ramp of the name's last three to four quarters, applied only to reduce the
+  existing reserve/cohort/per-name/sector caps, never to raise them.
 - Event and portfolio backtests with spreads, costs, overlapping positions,
   chronological validation, failure accounting, and publishable evidence.
 - Registry-generated `options` commands/API forms plus research, recommendations,
@@ -113,6 +116,12 @@ cheap-plan claims do not establish historical bid/ask access. Free data can prov
 plumbing, not multi-season profitability. Same-close feature selection and filling
 would introduce look-ahead. Calendar revisions, missing exits, corporate actions,
 and correlated losses need explicit treatment.
+
+Kelly sizing estimated from four quarterly observations per name is a small,
+non-stationary sample. Quarter Kelly is the proposed default for that reason and
+the fraction is configurable; macro and economic-data conditioning of the win
+probability is deliberately deferred to a later change with its own purged
+evaluation.
 
 Proposed infrastructure target: **$0–5/month** at tiny usage, with a **$10/month
 planning ceiling** before market data; this is an estimate, not a price guarantee or

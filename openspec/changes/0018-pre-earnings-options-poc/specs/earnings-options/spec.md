@@ -53,6 +53,34 @@ limits for open positions and pending allocations, using whole contract quantiti
 - **THEN** allocation SHALL be atomic and keep every existing debit/reservation against its original cohort and global cash limit
 - **AND** exited losses SHALL reduce reusable cash rather than reset the initial sleeve
 
+### Requirement: Kelly-fractional position sizing
+
+Position size SHALL be the lesser of a fractional Kelly budget and the reserve,
+cohort, per-name, sector and cash limits. The first Kelly estimator SHALL derive
+its win probability and payoff odds from the replayed historical IV ramp of the
+name's last three to four confirmed quarterly events, using the frozen entry and
+exit rule and executable quotes net of fees. Kelly SHALL only reduce size.
+
+#### Scenario: EO9 Kelly fraction from replayed prior quarters
+- **WHEN** four prior confirmed quarterly events replay to per-dollar debit returns of +0.40, +0.25, -0.60 and +0.15 with a configured Kelly fraction of 0.25 and a $50,000 sleeve
+- **THEN** the Laplace-smoothed win probability SHALL be 4/6, the payoff odds SHALL be the mean win divided by the mean absolute loss, and the reported Kelly fraction SHALL be one quarter of `p - (1-p)/b`, clipped below at zero
+- **AND** the resulting dollar budget SHALL be capped by the cohort, per-name, sector and cash limits before whole-contract rounding
+
+#### Scenario: EO10 Kelly never raises a cap
+- **WHEN** the Kelly budget exceeds the candidate's remaining cohort, per-name, sector or cash capacity
+- **THEN** the binding limit SHALL be the smallest of those capacities, exactly as without Kelly
+- **AND** no configured Kelly fraction SHALL authorize a debit above any limit in the reserve-first requirement
+
+#### Scenario: EO11 Unavailable or non-positive edge
+- **WHEN** fewer than three prior events replay cleanly, no prior return is positive, the mean absolute loss is zero, or the Kelly fraction is not positive
+- **THEN** the candidate SHALL abstain with an unavailable-Kelly reason recorded in the failure counts
+- **AND** sizing SHALL NOT fall back to the cohort cap or to a default single contract
+
+#### Scenario: EO12 Reported and reproducible sizing inputs
+- **WHEN** a recommendation or backtest row is published
+- **THEN** it SHALL carry the win probability, payoff odds, raw and applied Kelly fractions, the event count, and each prior event's replayed return
+- **AND** an estimate built on fewer than four prior events SHALL log at WARNING and SHALL be labelled as a small-sample sizing input, never as an expected growth rate
+
 ### Requirement: Observed paper state
 
 Recommendations SHALL not be represented as executed trades or confirmed exits.

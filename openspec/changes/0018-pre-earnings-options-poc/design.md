@@ -117,6 +117,74 @@ For S=$50,000, Week 2 cap is $10,000 and per-name cap $2,500. A $12 pair with
 are example inputs, not account assumptions. Standard long pairs' maximum
 contractual loss is debit plus fees, subject to closing before exercise exposure.
 
+### 3a. Kelly sizing from the historical IV ramp
+
+The cap stack above answers "what is the most this trade may ever risk". It does
+not answer "how much of that cap does this trade's own edge justify". That second
+question is answered by a fractional Kelly fraction, and the first iteration
+estimates it from the same prior-quarter IV ramp the entry gate already requires.
+
+**Edge estimate.** Take the last `N` confirmed quarterly events for the name that
+are fully completed and known at the signal cutoff, `N` capped at 4 and at least 3
+(the ramp gate already demands four, so a usable Kelly input is normally free).
+For each prior event replay the frozen rule end to end: select the pair by the
+same entry rule, enter at the T-10 executable ask, exit at the T-2 executable bid,
+and net entry and exit fees. That yields a realized per-dollar return `r_i` on the
+debit, bounded below by `-1` because the pair is a long debit.
+
+**Parameters.** With `w` the count of `r_i > 0`:
+
+```
+p_hat = (w + 1) / (N + 2)                      # Laplace smoothing, never 0 or 1
+b_hat = mean(r_i | r_i > 0) / mean(|r_i| | r_i <= 0)
+f_star = p_hat - (1 - p_hat) / b_hat           # Kelly fraction of the sleeve
+f = kelly_fraction * max(f_star, 0)            # default kelly_fraction = 0.25
+```
+
+Laplace smoothing is what keeps four observations from producing `p_hat = 1` and a
+full-Kelly bet. Quarter Kelly is the default because `p_hat` and `b_hat` estimated
+from four events have wide standard errors, and Kelly's downside is convex in an
+overestimate: the setting is `--kelly-fraction`, range `(0, 1]`, and a run records
+the value it used.
+
+**Application.** Kelly only ever *reduces*. The dollar budget for a candidate is
+
+```
+budget = min(kelly_budget, cohort_remaining, per_name_cap, sector_remaining, cash)
+kelly_budget = f * S
+qty = floor(budget / (pair_debit + entry_fees))
+```
+
+so every reserve, cohort, per-name, sector and cash limit in §3 still binds, and a
+large `f` can never lift a position above its cap. Whole contracts and the
+transactional allocation ordering are unchanged.
+
+**Unavailable is not zero-edge-but-trade.** If fewer than 3 prior events replay
+cleanly, if every `r_i <= 0` (no positive mean to form `b_hat`), if the loss mean
+is zero, or if `f_star <= 0`, the Kelly fraction is *unavailable* and the candidate
+abstains with that reason. It does not fall back to the cohort cap, and it does not
+silently become `f = 0` sized at one contract. This matches the IVR rule: missing
+inputs make a gate unavailable, never eligible by default.
+
+**Reporting.** Every recommendation and every backtest row carries `p_hat`,
+`b_hat`, `f_star`, `kelly_fraction`, `N`, and the per-event `r_i` that produced
+them, so a reader can recompute the size by hand. An estimate built on `N < 4`
+events logs at WARNING, because it changes a number.
+
+**What this is not.** Four quarterly observations per name is a small sample, the
+events are not independent draws from a stationary distribution, and a Kelly
+fraction derived from them is a sizing discipline, not evidence of an edge. The
+promotion gate in §4 remains the only thing that can authorize actionable
+candidates. Reports state the sample size next to the fraction and never present
+`f_star` as an expected growth rate.
+
+**Later iterations (not this change).** `p_hat` is the hook for macro and
+economic-data conditioning: a scheduled-release regime prior, a sector or
+market-wide IV-ramp base rate to shrink the per-name estimate toward, and an
+overlay model's calibrated probability. Each arrives as its own change with its
+own leakage-purged evaluation, and each must beat the historical-ramp-only
+`p_hat` on the §4 purged seasons before it may size anything.
+
 Recommendation state is separate from actual or paper position state. Users
 explicitly mark paper entry/exit quantity and timestamp; recommending an exit
 does not mean a position has closed. A deadline passing while still open becomes

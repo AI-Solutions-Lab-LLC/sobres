@@ -131,8 +131,9 @@ Proof: `tests/core/test_options_features.py`: EO5, OD8; hand-computed rank/perce
 
 - [ ] Implement frozen pair selection, entry/exit and macro gates.
 - [ ] Implement reserve/cohort/cash/sector sizing with deterministic ordering.
+- [ ] Implement the fractional Kelly estimator over replayed prior-quarter IV-ramp returns, its unavailable cases, and its reduce-only application to the cap stack.
 
-Proof: `tests/core/test_options_strategy.py`: EO1, EO4, OD5; `test_options_sizing.py`: EO6, EO7; perturb future data and assert unchanged prior decisions
+Proof: `tests/core/test_options_strategy.py`: EO1, EO4, OD5; `test_options_sizing.py`: EO6, EO7, EO9-EO12; hand-computed Kelly fixture (p=4/6, b from +0.40/+0.25/+0.15 against -0.60); perturb future data and assert unchanged prior decisions
 
 ### B3 Ledger and execution
 
