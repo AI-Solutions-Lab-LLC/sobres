@@ -77,6 +77,34 @@ buy whole contracts only, and never size real money.
 - **THEN** the first SHALL be a usage error naming the 10% limit, and the second SHALL allocate in deterministic date-then-score order without spending the same cash twice
 - **AND** exited losses SHALL reduce reusable cash rather than reset the sleeve
 
+### Requirement: Optional Kelly sizing inside the per-name cap
+
+The portfolio layer SHALL offer a fractional Kelly sizing mode, disabled by
+default, whose win probability and payoff odds come from replaying the name's
+last three to four in-window prior events under the active contract, entry and
+exit rule. The mode SHALL only reduce size below the per-name cap, SHALL never
+size real money, and SHALL NOT make a candidate actionable.
+
+#### Scenario: EO17 Kelly fraction from replayed prior events
+- **WHEN** `--sizing kelly --kelly-fraction 0.25` runs on a name whose last four in-window events replay to net returns on debit of +0.60, +0.30, -0.70 and -0.10, against a $5,000 sleeve with a 5% per-name cap and a $0.60 call
+- **THEN** the smoothed win probability SHALL be 3/6, the payoff odds SHALL be 0.45/0.40, the raw Kelly fraction SHALL be 0.0556 and the applied fraction 0.0139, giving a $69.44 budget
+- **AND** that budget SHALL bind below the $250 cap and SHALL round down to one contract at $60.65 including commission
+
+#### Scenario: EO18 Kelly never raises the cap and never sizes real money
+- **WHEN** the Kelly budget exceeds the per-name cap or the remaining paper cash
+- **THEN** the binding limit SHALL be the cap or the cash exactly as in `fixed-cap` mode, and the deterministic date-then-score ordering SHALL be unchanged
+- **AND** no `--kelly-fraction` value SHALL authorize a position above the cap, and the result SHALL still print the sleeve and state that it sizes paper only
+
+#### Scenario: EO19 Unavailable or non-positive edge
+- **WHEN** fewer than three prior events replay, no replayed return is positive, the mean absolute loss is zero, or the Kelly fraction is not positive
+- **THEN** the candidate SHALL be `kelly_unavailable` with zero contracts in Kelly mode and SHALL be unchanged in `fixed-cap` mode
+- **AND** sizing SHALL NOT fall back to the per-name cap, and the report SHALL count both outcomes separately
+
+#### Scenario: EO20 Reported sizing inputs and small samples
+- **WHEN** a Kelly-sized row is written to a report or a recommendation
+- **THEN** it SHALL carry the win probability, payoff odds, raw and applied Kelly fractions, the prior-event count and each replayed return
+- **AND** a three-event estimate SHALL log at WARNING and SHALL be labelled a small-sample sizing input, never an expected growth rate or evidence of an edge
+
 ### Requirement: Observed paper state
 
 Recommendations SHALL not be represented as executed trades or confirmed exits.

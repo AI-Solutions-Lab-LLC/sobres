@@ -37,6 +37,7 @@ there, not silently applied.
 | Q15 | Which sector is the hedge sector, once the beta report exists? | None selected; universe is tech only until a sector is recorded. | Universe freeze for B6 |
 | Q16 | Score threshold for "we would take this trade", and the paper-trading period before it is frozen. | No threshold; every candidate is labelled research. | Recommendation publication (C3) |
 | Q17 | Whether pre-regime history (March 2022 → January 2025 for Massive quotes) may be used as a training set with the regime as the held-out set, as proposed in C3. | Use it, labelled, for exploration; report regime-only figures beside it. | B4 |
+| Q18 | Should the portfolio layer offer the optional Kelly sizing mode described in section 4.2a, and at which fraction? It sizes paper only and can only reduce below the per-name cap. | Off by default; quarter Kelly when enabled; abstain when the estimate is unavailable. | Portfolio layer (B3) |
 | Q7 | One shared workspace for JJ and Sharon at the default `run.app` URL? | Two allowlisted identities, one workspace, default URL, no public signup. | Hosted identity |
 | Q11 | GCP region, billing-alert recipients, recovery targets. | `us-central1`; daily logical backup; 24h recovery point, 4h recovery time. | Cloud deployment |
 

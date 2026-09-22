@@ -138,6 +138,10 @@ proceed without them; live acceptance and any real backtest do not.
       10%, whole contracts, deterministic order, unaffordable count, drawdown on
       bids; unresolved exits and breaches with adverse bounds.
       → `tests/core/test_options_backtest.py` (EO6, EO7, OB2, OB3)
+- [ ] Optional Kelly sizing mode: replayed prior-event returns, Laplace-smoothed
+      probability, reduce-only budget inside the cap, `kelly_unavailable`,
+      reported inputs.
+      → `tests/core/test_options_sizing.py` (EO17–EO20); hand-computed fixture
 
 ### B4 Sweep, evaluation and score
 

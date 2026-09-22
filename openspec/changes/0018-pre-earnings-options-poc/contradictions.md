@@ -118,6 +118,26 @@ command-line input, applies the per-name cap (default 5%, refused above 10%),
 buys whole contracts, and reports how many candidates were unaffordable at that
 sleeve. It never sizes real money and it prints the sleeve in every result.
 
+## C13 — Kelly sizing needs an edge estimate the sample cannot support
+
+**Trading model (S3):** size is a conversation, capped at 5–10% per name, with
+the real numbers settled after paper trading.
+
+**Math:** a Kelly fraction is only growth-optimal for repeated independent bets
+with known odds. Here the odds are estimated from three or four quarterly
+events, the events are not independent draws from a stationary distribution,
+and by C1 most of a 50-delta call's return is `delta·ΔS`, so the estimate
+partly measures past direction rather than the IV ramp. An unsmoothed estimate
+on three wins out of three gives `p = 1` and a full-Kelly bet.
+
+**Resolution assumed:** Kelly is an optional mode, off by default, that can only
+reduce size below the per-name cap. The probability is Laplace-smoothed, the
+default is quarter Kelly, an unavailable or non-positive estimate abstains
+rather than falling back to the cap, and every input is printed so the number
+can be recomputed by hand. The equal-unit ledger stays primary, so the score is
+calibrated on the same events whichever sizing mode ran. Macro conditioning of
+the probability is deferred to its own change. See Q18.
+
 ## C6 — A second sector bought as long calls is exposure, not a hedge
 
 **Trading model (S10):** add one sector with a high negative beta to tech "in

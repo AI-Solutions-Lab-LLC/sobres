@@ -204,6 +204,76 @@ idle cash, and drawdown on daily equity marked at bids. No cohort weights, no
 reserve, no sector allocation rule: the tech-versus-diversifier split is
 reported, not enforced (S10). The sleeve appears in every result.
 
+### 4.2a Optional Kelly sizing inside the cap (C13)
+
+The per-name cap answers "what is the most one name may ever take". It does not
+answer "how much of that cap this candidate's own history earns". An optional
+`--sizing kelly` mode answers the second question with a fractional Kelly
+budget. It is **off by default** (`--sizing fixed-cap`) because S3 makes sizing
+a conversation, and it is a research and paper-trading tool that never sizes
+real money.
+
+**Edge estimate, from the same prior events the ramp history already replays.**
+Take the name's last `N` in-window prior events, `3 <= N <= 4`, each fully
+completed and known before the entry session opened. Replay each one under the
+cell's own contract, entry and exit rule: enter at the `E` close ask, exit at
+the `X` close bid, subtract $0.65 per contract per side. That yields a realized
+net return on debit `r_i`, bounded below by `-1` because a long call's maximum
+loss is its debit. The replay reuses section 2.6's machinery, so a name that is
+`insufficient_history` for the ramp count is `kelly_unavailable` for the same
+reason and by the same test.
+
+**Parameters.** With `w` the count of `r_i > 0`:
+
+```
+p_hat = (w + 1) / (N + 2)                        # Laplace smoothing
+b_hat = mean(r_i | r_i > 0) / mean(|r_i| | r_i <= 0)
+f_star = p_hat - (1 - p_hat) / b_hat
+f = kelly_fraction * max(f_star, 0)              # --kelly-fraction, default 0.25
+```
+
+Laplace smoothing is what stops three winning quarters from producing
+`p_hat = 1` and a full-Kelly bet. Quarter Kelly is the default because `p_hat`
+and `b_hat` from three or four events have wide standard errors and Kelly's
+cost is asymmetric: overbetting compounds worse than underbetting.
+
+**Application. Kelly only reduces.**
+
+```
+budget = min(f * sleeve, per_name_cap * sleeve, available_cash)
+contracts = floor(budget / (ask * 100 + 0.65))
+```
+
+Every limit in section 4.2 still binds, the deterministic date-then-score
+ordering is unchanged, and no `kelly_fraction` can lift a position above the
+per-name cap. The equal-unit ledger stays primary and sleeve-independent, so
+score calibration is computed on the same events whichever sizing mode ran.
+
+**Unavailable is not "size it anyway".** Fewer than three replayable prior
+events, no positive `r_i` (no mean win to form `b_hat`), a zero mean loss, or
+`f_star <= 0` all yield `kelly_unavailable` and zero contracts in Kelly mode.
+The candidate is not silently handed the cap. In `fixed-cap` mode nothing
+changes, and the report counts both outcomes.
+
+**Reporting.** Every sized row carries `p_hat`, `b_hat`, `f_star`,
+`kelly_fraction`, `N` and each prior `r_i`, so a reader can recompute the
+contract count by hand. `N = 3` logs at WARNING: it changes a number.
+
+**What this is not.** Three or four quarterly observations per name is a small,
+non-stationary sample, and by C1 a 50-delta call's return is mostly
+`delta·ΔS`, so `p_hat` and `b_hat` partly measure past direction rather than the
+ramp. Kelly's growth-optimality argument assumes repeated independent bets with
+known odds, and none of those three conditions holds here. The mode is a sizing
+discipline whose inputs are printed, not evidence of an edge, and it cannot make
+a candidate actionable: only an owner-recorded score threshold does that.
+
+**Later iterations, not this change.** `p_hat` is where macro and
+economic-data conditioning enters: a scheduled-release regime prior, a
+sector-level ramp base rate to shrink the per-name estimate toward, or the
+learned challenger's calibrated probability from section 5.3. Each arrives as
+its own change and must beat the replay-only `p_hat` on the held-out block of
+section 4.4 before it may size anything.
+
 ### 4.3 Pre-registered sweep (S4, C8)
 
 The default grid is `E` × `X` × `stop` × `target` × `expiry_rule` × `spread_max`

@@ -48,6 +48,9 @@ recommendation changes, and very cheap Google Cloud hosting without Cloud SQL.
 - **A frozen long-call baseline** (`iv-ramp-long-call-v1`), a pre-registered
   parameter sweep, Greeks attribution of every event's P&L, an equal-unit event
   ledger and a sleeve-explicit portfolio layer with a per-name cap.
+- **An optional Kelly sizing mode**, off by default, whose win probability and
+  payoff odds are replayed from the name's last three to four prior events, and
+  which can only reduce a position below the per-name cap. Paper only.
 - **A versioned score** with recorded components, directions and weights, a
   held-out calibration table, and an owner-recorded threshold as the only route
   to an "actionable" label. The earlier pass/fail promotion gates are retained
