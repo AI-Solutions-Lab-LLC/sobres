@@ -135,6 +135,8 @@ destination and the config-file path are CLI-only.
 | **Alpaca** | paper or live API keys (`SOBRES_ALPACA_*`) | Account, quotes, orders, positions, fills | 0016 |
 | **World Bank ICP / OECD** | no | PPP conversion factors, comparative price levels | 0010 |
 | **BIS** | no | Published real effective exchange rates | 0010 |
+| **SEC EDGAR** (planned) | no key; a contact email in the User-Agent | Filings, items, XBRL facts, 8-K, Form 4, comment letters | 0019 |
+| **Anthropic** (planned) | API key (`SOBRES_ANTHROPIC_API_KEY`) | Risk-factor labelling and change summaries in `sobres filings` | 0019 |
 
 `pip install sobres` must produce a working tool with **no keys
 configured**. Anything requiring a key degrades with a clear, actionable error —
@@ -263,6 +265,12 @@ Each is one OpenSpec change under `openspec/changes/`.
 | 0014 | `onboarding-defaults` | `init` asks one question, `--start` defaults to five years, usage errors show an example |
 | 0015 | `risk-free-proxy` | Risk-free rate sourced from FRED or Ken French; never an assumed zero |
 | 0016 | `broker-execution` | Saved portfolio → orders through a Sobres-owned broker port; Alpaca adapter, fake broker, average-cost P&L; paper first, live gated |
+| 0019 | `sec-filings-intelligence` | **Proposed, not implemented** — EDGAR provider under the fair-access policy, 10-K/10-Q item parsing, year-over-year risk-factor and MD&A change scores (cosine, Jaccard, embeddings), 8-K/Form 4/comment-letter features, an LLM labeller behind a port, a filing-date evidence study, and the join into the 0018 score; every feature timestamped to EDGAR acceptance |
+
+0019 adds the text layer of SEC filings beside 0007's numeric fundamentals. Its
+LLM step labels and summarizes disclosed text through a `LanguageModel` port and
+never produces a recommendation; its features enter the 0018 score only after
+the pre-registered evidence study.
 
 0001 → 0002 is the v1.0.0 release. 0003 → 0006 turn it into a deployable product
 with a UI. 0007–0009 then add analytics to a UI that already exists, rather than
