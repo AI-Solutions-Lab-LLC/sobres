@@ -1,0 +1,145 @@
+# Installation and deployment
+
+Three ways to run sobres, from the terminal outward. The CLI is the primary
+surface and the source of every other one: the web UI, the API and the hosted
+site are generated from the same command registry, so anything the website can
+show, the CLI can compute, and the other way round.
+
+| Path | For | Status |
+|---|---|---|
+| [1. The CLI](#1-the-cli) | Daily use on your own machine | Shipped (1.1.0) |
+| [2. The local web UI](#2-the-local-web-ui) | The same commands in a browser on your machine | Shipped (1.1.0) |
+| [3. Docker](#3-docker) | Running it on a server you control | Shipped (1.1.0); see [DEPLOYING.md](DEPLOYING.md) |
+| [4. Google Cloud from the CLI](#4-google-cloud-from-the-cli) | A hosted site for people who do not use the CLI, deployed by a human from their terminal | **Planned** — OpenSpec [0018](../openspec/changes/0018-pre-earnings-options-poc/); the commands below do not exist yet |
+
+Nothing here is investment advice. Every report the tool prints says so.
+
+## 1. The CLI
+
+Python 3.11 or newer.
+
+```bash
+pip install sobres            # or: pipx install sobres
+sobres --version
+sobres init                   # asks one question; writes the config file with mode 0600
+sobres doctor                 # every check is actionable; --format json for scripts
+```
+
+`pip install sobres` works with **no API key**: prices, factor data, exchange
+rates and PPP are keyless. Optional extras:
+
+| Extra | Adds | Install |
+|---|---|---|
+| `econ` | VAR/BVAR forecasts, GARCH, robust regression | `pip install "sobres[econ]"` |
+| `web` | `sobres serve` and `sobres open` | `pip install "sobres[web]"` |
+| `opt` | CVaR and robust objectives (cvxpy) | `pip install "sobres[opt]"` |
+| `otel` | OpenTelemetry tracing, inert until `OTEL_*` is set | `pip install "sobres[otel]"` |
+| `all` | Everything above | `pip install "sobres[all]"` |
+
+Keys, and what each unlocks. `sobres init` asks for them; `sobres doctor` tells
+you which are missing and how to obtain each one.
+
+| Key | Setting | Unlocks | Obtain |
+|---|---|---|---|
+| FRED | `SOBRES_FRED_API_KEY` | Macro series, the live risk-free rate | https://fred.stlouisfed.org/docs/api/api_key.html |
+| Alpaca (paper) | `SOBRES_ALPACA_KEY_ID`, `SOBRES_ALPACA_SECRET_KEY` | `sobres trade` against a paper account | Alpaca dashboard → Paper Trading → API keys |
+| Options data (planned, 0018) | `SOBRES_MASSIVE_API_KEY` or the ThetaData pair | `sobres options` backtests and scans | Vendor decision pending; see the 0018 change |
+
+Secrets live in the config file at mode `0600`, never in the database, and are
+redacted in every output. In the cloud mode of section 4 they live in Secret
+Manager instead and the config file holds none.
+
+Upgrade with `sobres upgrade`, which detects how it was installed.
+
+## 2. The local web UI
+
+```bash
+pip install "sobres[web]"
+sobres serve                  # http://127.0.0.1:8787, loopback only
+sobres open doctor            # starts the server if needed and opens a view
+```
+
+The UI's forms and views are generated from the command registry; there is no
+analysis on the web that is not a CLI command. Binding a non-loopback address
+requires a deployment token, printed once and stored hashed; `sobres serve token
+rotate` replaces it.
+
+## 3. Docker
+
+```bash
+docker run -p 8787:8787 -v sobres:/data aisolutionslab/sobres serve --host 0.0.0.0
+sobres deploy compose > docker-compose.yml     # generated from your resolved config
+sobres deploy check                            # doctor's checks plus image, mount, bind, token
+```
+
+Full details, the volume layout and backups: [DEPLOYING.md](DEPLOYING.md).
+
+## 4. Google Cloud from the CLI
+
+**Planned.** This section describes the deployment that OpenSpec 0018 specifies
+and its implementation tasks (D4) will ship. Until then it is a design, not a
+promise; the commands are named here so the docs and the spec agree.
+
+Principles the design holds to:
+
+- **A human deploys, from a terminal, through the CLI.** Nothing in CI applies
+  infrastructure; the website cannot deploy itself. Terraform runs under the
+  `sobres deploy cloud-run` commands with your own `gcloud` identity.
+- **No secret is stored locally in cloud mode.** Secrets live in Secret Manager
+  in your project. When one is missing, `sobres doctor` says which, and
+  `sobres secrets set <name>` asks for it without echo and forwards it from
+  memory to Secret Manager. It never writes a value to disk, a flag, a log or
+  Terraform state.
+- **Your project, your region.** `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`
+  have no defaults. A missing project is an exit-3 error naming the setting.
+- **The CLI stays primary.** The hosted site is for people who do not use the
+  CLI; it exposes the same registry commands (minus terminal-only mutations) and
+  you can test the remote instance from your machine.
+
+Prerequisites: a Google Cloud project with billing, the `gcloud` CLI
+authenticated (`gcloud auth login` and `gcloud auth application-default login`),
+Terraform inside the pinned version range, and `pip install "sobres[cloud]"`.
+
+```bash
+# 1. Point the CLI at your project (no defaults)
+sobres config set gcp_project <your-project-id>
+sobres config set gcp_region us-central1
+sobres config set secrets_backend gcp        # the config file will hold no secrets
+
+# 2. Readiness: gcloud auth, project, Terraform version, state bucket, secrets by name, IAM
+sobres doctor --cloud
+#   secret:sobres-api-key-fred-key   fail  missing → run: sobres secrets set fred_api_key
+
+# 3. Add the missing secrets; each prompt is no-echo and goes straight to Secret Manager
+sobres secrets set fred_api_key
+sobres secrets set massive_api_key
+sobres secrets list                            # names and version numbers only, never values
+
+# 4. Provision through Terraform: plan, review, apply exactly that plan
+sobres deploy cloud-run plan --env poc
+sobres deploy cloud-run apply --env poc
+
+# 5. Test the remote instance from your machine with your gcloud identity
+sobres deploy cloud-run test --env poc         # health, sign-in, a bounded read journey
+sobres open --remote poc                       # the hosted site in your browser
+
+# 6. Tear down compute; data resources survive unless --include-data is confirmed twice
+sobres deploy cloud-run destroy --env smoke
+```
+
+What Terraform creates and what it costs are in the 0018
+[hosting notes](../openspec/changes/0018-pre-earnings-options-poc/hosting.md).
+The planning target is $0–5 per month before market data, which is an estimate
+and not a cap.
+
+## Verifying an install
+
+```bash
+sobres --version
+sobres doctor --offline --format json
+sobres data prices AAPL MSFT --start 2024-01-01 --format csv | head
+```
+
+If a command fails with a traceback rather than an actionable message, that is a
+bug: open an issue with `--debug` output, redacting nothing of yours because the
+tool already redacts keys.
