@@ -11,6 +11,54 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `sobres init` opens by asking where sobres runs: local (SQLite and keys in
+  the 0600 config file) or cloud (keys in Secret Manager in your Google Cloud
+  project, the hosted profile deployed with `sobres deploy cloud-run`). Cloud
+  asks for the project id (validated) and region, neither defaulted, and sends
+  each key typed to Secret Manager. `--mode local|cloud` answers it up front.
+  The answer is all-or-nothing: cloud mode keeps no SQLite database on the
+  machine (state commands refuse and point at `sobres init --mode local`, the
+  storage doctor lines skip, and a local database still configured is a
+  failing `mode` line), while local mode touches no cloud at all.
+- Firestore storage adapter (0018 D1) behind the storage port, selected by
+  `SOBRES_DB_URL=firestore://<project>/<database>` and installed by the new
+  `cloud` extra (in `all` and in the image). It implements every repository
+  (observations, key/value, portfolios, watchlists, goals, runs, jobs, trades)
+  over Firestore documents with an atomic unit of work, and passes the shared
+  storage conformance suite through its in-memory driver. The Terraform module
+  now wires the service and jobs to the database it creates, enables
+  point-in-time recovery, schedules daily managed backups kept 30 days, and
+  declares the composite indexes the adapter's queries need.
+- `sobres update`: the same command as `sobres upgrade`, pulling the newest
+  release from PyPI with whatever installed sobres here.
+- Google Cloud deployment from the CLI (0018 wave D4a, #89). Settings
+  `gcp_project`, `gcp_region` (no defaults; a cloud command without a project
+  exits 3 naming the fix), `secrets_backend` (`file` | `gcp`) and `cloud_env`.
+  `sobres doctor --cloud` reports gcloud login, project, the pinned Terraform
+  range, the state bucket, IAM and every Secret Manager secret by name with its
+  fix. `sobres secrets set <setting>` prompts without echo and forwards the value
+  from memory to `gcloud secrets versions add --data-file=-`; the argument form
+  is refused, and in `gcp` mode so is `config set` of a secret. `sobres secrets
+  list` shows names and versions only. A missing secret is asked for at the two
+  moments it matters, with a note that it is stored securely in Secret Manager
+  in the operator's project: `sobres init` in gcp mode forwards each key typed
+  (and offers to move one found in the file), and `deploy cloud-run plan|apply`
+  ask before touching Terraform; without a terminal both report the name and
+  the fix. `sobres deploy cloud-run check|plan|apply|destroy` take the project as an explicit
+  `--project <id>` on every call (never from a setting, validated, refused when it
+  disagrees with a configured `gcp_project`) and drive the Terraform module that
+  now ships inside the package: remote state in the project's own bucket, a saved plan applied exactly
+  or refused (missing, stale, local state, HTTP), and a destroy that keeps the
+  buckets and Firestore database unless `--include-data` is confirmed twice with
+  a verified export on record. After an apply, `deploy cloud-run check` and `doctor --cloud` also
+  diagnose the running deployment: the service and its image against the last
+  apply, the health endpoint, runtime identities' access to each bound secret,
+  jobs, schedules and Terraform drift, each with its fix. CI formats and
+  validates the module with no credentials and never applies it. The hosted runtime itself (D1–D3) and
+  `deploy cloud-run test` (D4b) are still planned.
+
 ### Changed
 
 - Publication is armed. The `PAGES_ENABLED`, `RELEASE_ENABLED` and

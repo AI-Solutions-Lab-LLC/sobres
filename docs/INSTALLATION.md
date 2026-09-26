@@ -21,7 +21,7 @@ Python 3.11 or newer.
 ```bash
 pip install sobres            # or: pipx install sobres
 sobres --version
-sobres init                   # asks one question; writes the config file with mode 0600
+sobres init                   # asks local or cloud, then one key; config file at mode 0600
 sobres doctor                 # every check is actionable; --format json for scripts
 ```
 
@@ -78,61 +78,121 @@ Full details, the volume layout and backups: [DEPLOYING.md](DEPLOYING.md).
 
 ## 4. Google Cloud from the CLI
 
-**Planned.** This section describes the deployment that OpenSpec 0018 specifies
-and its implementation tasks (D4) will ship. Until then it is a design, not a
-promise; the commands are named here so the docs and the spec agree.
+**Partly shipped.** The deployment tooling of OpenSpec 0018 wave D4a is in the
+CLI: the cloud settings, `sobres doctor --cloud`, `sobres secrets set|list` and
+`sobres deploy cloud-run check|plan|apply|destroy` with the Terraform module
+that ships inside the package (`sobres/cloud/terraform/`). The module creates
+the Firestore database (point-in-time recovery, daily managed backups kept 30
+days, the composite indexes the adapter queries need) and points the Cloud Run
+service and jobs at it with `SOBRES_DB_URL=firestore://<project>/<database>`;
+the Firestore storage adapter behind the storage port (`sobres[cloud]`, in the
+image) is what the service opens, and it passes the same conformance suite as
+SQLite. Still planned: the GCS artifact adapter, durable Cloud Run Jobs with
+leases, the allowlisted Google identity boundary (D2–D3), and `deploy cloud-run
+test` / `open --remote` (D4b). Until D3 lands the deployed service still uses
+the local deployment token for sign-in.
 
 Principles the design holds to:
 
 - **A human deploys, from a terminal, through the CLI.** Nothing in CI applies
-  infrastructure; the website cannot deploy itself. Terraform runs under the
-  `sobres deploy cloud-run` commands with your own `gcloud` identity.
+  infrastructure; the website cannot deploy itself (the `deploy cloud-run`
+  mutations and `secrets set` refuse to run over HTTP). Terraform runs under
+  `sobres deploy cloud-run` with your own `gcloud` identity; CI only runs
+  `terraform fmt -check` and `terraform validate` with no credentials.
 - **No secret is stored locally in cloud mode.** Secrets live in Secret Manager
-  in your project. When one is missing, `sobres doctor` says which, and
-  `sobres secrets set <name>` asks for it without echo and forwards it from
-  memory to Secret Manager. It never writes a value to disk, a flag, a log or
-  Terraform state.
-- **Your project, your region.** `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`
-  have no defaults. A missing project is an exit-3 error naming the setting.
+  in your project. When one is missing, `sobres doctor --cloud` says which, and
+  `sobres secrets set <setting>` asks for it without echo (or reads one line
+  from a pipe) and forwards it from memory to
+  `gcloud secrets versions add --data-file=-`. You are also asked at the two
+  moments it matters: `sobres init` in gcp mode sends each key you type to
+  Secret Manager instead of the file (and offers to move one it finds there),
+  and `deploy cloud-run plan|apply` asks for any missing secret before it
+  touches Terraform, saying where the value goes. Without a terminal both
+  report the missing name with the fix instead. It never writes a value to disk,
+  a flag, a log, a Terraform variable or state; `secrets set <setting> <value>`
+  is refused, and so is `config set` of a secret while `secrets_backend` is
+  `gcp`.
+- **Your project, typed every time.** Every `deploy cloud-run` command takes
+  `--project <id>` and never reads it from a setting, a variable or a file, so
+  nothing can deploy into a project nobody typed; the id is validated, and one
+  that disagrees with a configured `gcp_project` is refused. `SOBRES_GCP_PROJECT`
+  and `SOBRES_GCP_REGION` have no defaults: `doctor --cloud` and `secrets` use
+  the setting (or `--project` as an override), and a missing value is an exit-3
+  error naming the fix, raised before `gcloud` or Terraform is touched.
+- **Plan, then apply that plan.** `plan` writes a saved plan beside your config
+  file (`<config dir>/terraform/<env>/`) with its resource summary and the state
+  serial; `apply` applies exactly that file and refuses a missing, stale or
+  already-applied plan, local state, or another environment's plan.
+- **Destroy protects data.** `destroy` removes compute, schedules, identities
+  and secret bindings after you type the project id back. The artifact bucket,
+  backup bucket and Firestore database go only with `--include-data`, a
+  verified export whose checksum is recorded, and a second typed confirmation.
+  The state bucket always stays.
+- **All local, or all cloud.** The wizard's first answer decides both where
+  keys live and where state lives. Cloud mode keeps no SQLite database on the
+  machine: portfolios, runs and cached data belong to the hosted profile's
+  Firestore database, and a local state command says so and points at
+  `sobres init --mode local`, unless `SOBRES_DB_URL` names that Firestore
+  database, in which case the local CLI works against the same state with
+  your application-default credentials. A SQLite database still configured in
+  cloud mode is a failing doctor line.
+- **One doctor, before and after.** `deploy cloud-run check` (and
+  `doctor --cloud`) runs the prerequisites, then, once an apply has been
+  recorded, the running service and its image against the last apply, the
+  health endpoint, whether the *runtime* identities hold access to each bound
+  secret, the jobs' last executions, the schedules' state, and Terraform drift
+  since the apply. Every failing line names the command that fixes it.
 - **The CLI stays primary.** The hosted site is for people who do not use the
-  CLI; it exposes the same registry commands (minus terminal-only mutations) and
-  you can test the remote instance from your machine.
+  CLI; it exposes the same registry commands (minus terminal-only mutations).
 
 Prerequisites: a Google Cloud project with billing, the `gcloud` CLI
 authenticated (`gcloud auth login` and `gcloud auth application-default login`),
-Terraform inside the pinned version range, and `pip install "sobres[cloud]"`.
+and Terraform 1.9 or newer (below 2.0). The deployment commands drive the two
+binaries and need no extra; `pip install "sobres[cloud]"` (included in
+`sobres[all]`) adds the Firestore SDK, which a local `sobres` needs only to open
+the hosted database directly (`SOBRES_DB_URL` from `deploy cloud-run apply`'s
+`db_url` output).
 
 ```bash
-# 1. Point the CLI at your project (no defaults)
+# 1. Choose cloud in the wizard: it asks for your project id and region (no defaults),
+#    sets secrets_backend = gcp, and sends each key you type to Secret Manager
+sobres init                                    # first question: [l]ocal or [c]loud
+#    or, by hand:
 sobres config set gcp_project <your-project-id>
 sobres config set gcp_region us-central1
 sobres config set secrets_backend gcp        # the config file will hold no secrets
 
 # 2. Readiness: gcloud auth, project, Terraform version, state bucket, secrets by name, IAM
 sobres doctor --cloud
-#   secret:sobres-api-key-fred-key   fail  missing → run: sobres secrets set fred_api_key
+#   cloud:state-bucket         fail  ... missing → create it once with the bootstrap module: ...
+#   cloud:secret:fred_api_key  fail  sobres-api-key-fred-key missing → run: sobres secrets set fred_api_key
 
 # 3. Add the missing secrets; each prompt is no-echo and goes straight to Secret Manager
 sobres secrets set fred_api_key
-sobres secrets set massive_api_key
 sobres secrets list                            # names and version numbers only, never values
 
 # 4. Provision through Terraform: plan, review, apply exactly that plan
-sobres deploy cloud-run plan --env poc
-sobres deploy cloud-run apply --env poc
+sobres deploy cloud-run check --project <your-project-id> --env poc   # preflight, limits, costs
+sobres deploy cloud-run plan  --project <your-project-id> --env poc --image aisolutionslab/sobres@sha256:<digest>
+sobres deploy cloud-run apply --project <your-project-id> --env poc   # prints the Terraform outputs
+sobres deploy cloud-run check --project <your-project-id> --env poc   # now also: service, health,
+                                                                      # runtime secret access, jobs,
+                                                                      # schedules, drift
 
-# 5. Test the remote instance from your machine with your gcloud identity
-sobres deploy cloud-run test --env poc         # health, sign-in, a bounded read journey
-sobres open --remote poc                       # the hosted site in your browser
+# 5. Planned (D4b): test the remote instance from your machine, open it in your browser
+# sobres deploy cloud-run test --env poc
+# sobres open --remote poc
 
 # 6. Tear down compute; data resources survive unless --include-data is confirmed twice
-sobres deploy cloud-run destroy --env smoke
+sobres deploy cloud-run destroy --project <your-project-id> --env smoke
+sobres deploy cloud-run destroy --project <your-project-id> --env smoke --include-data --export backup.db
 ```
 
 What Terraform creates and what it costs are in the 0018
-[hosting notes](../openspec/changes/0018-pre-earnings-options-poc/hosting.md).
-The planning target is $0–5 per month before market data, which is an estimate
-and not a cap.
+[hosting notes](../openspec/changes/0018-pre-earnings-options-poc/hosting.md);
+`deploy cloud-run check` restates the workload envelope and the cost assumptions
+before any spend. The planning target is $0–5 per month before market data,
+which is an estimate and not a cap.
 
 ## Verifying an install
 

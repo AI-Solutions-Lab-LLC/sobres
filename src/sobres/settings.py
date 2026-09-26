@@ -395,6 +395,63 @@ PPP_STALE_YEARS = declare(
     )
 )
 
+GCP_PROJECT = declare(
+    Setting(
+        key="gcp_project",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_GCP_PROJECT",
+        description=(
+            "Google Cloud project the hosted profile deploys into. No default: every cloud "
+            "command exits 3 naming this setting until it is set."
+        ),
+        default=None,
+        obtain="the project id (not the name or number) from the Google Cloud console",
+    )
+)
+
+GCP_REGION = declare(
+    Setting(
+        key="gcp_region",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_GCP_REGION",
+        description=(
+            "Region for Cloud Run, Firestore and the buckets (no default; the hosting "
+            "notes propose us-central1)."
+        ),
+        default=None,
+        obtain="a Cloud Run region: gcloud run regions list",
+    )
+)
+
+SECRETS_BACKEND = declare(
+    Setting(
+        key="secrets_backend",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_SECRETS_BACKEND",
+        description=(
+            "Where secret-valued settings live: 'file' (the 0600 config file) or 'gcp' "
+            "(Secret Manager in gcp_project; the config file then holds no secret)."
+        ),
+        default="file",
+        choices=("file", "gcp"),
+    )
+)
+
+CLOUD_ENV = declare(
+    Setting(
+        key="cloud_env",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_CLOUD_ENV",
+        description="Hosted environment the cloud commands act on unless --env says otherwise.",
+        default="poc",
+        choices=("smoke", "poc"),
+    )
+)
+
 CONTAINER = declare(
     Setting(
         key="container",

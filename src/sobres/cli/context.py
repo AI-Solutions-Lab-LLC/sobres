@@ -85,6 +85,15 @@ class Context:
     @property
     def storage(self) -> Storage:
         if self._storage is None:
+            if self.config.local_database_conflict() is not None:
+                from sobres.core.errors import ConfigurationError
+
+                raise ConfigurationError(
+                    "cloud mode keeps no local database: portfolios, runs and cached data "
+                    "live in the hosted profile, not on this machine",
+                    hint="use the hosted instance, or make this a local install: "
+                    "sobres init --mode local",
+                )
             self._storage = open_storage(self.config.db_url, self.open_options)
         return self._storage
 

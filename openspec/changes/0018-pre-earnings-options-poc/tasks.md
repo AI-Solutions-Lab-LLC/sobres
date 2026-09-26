@@ -221,6 +221,12 @@ proceed without them; live acceptance and any real backtest do not.
 - [ ] New operational ports in Firestore with schema versioning and error
       translation; shared conformance against the emulator and a bounded real
       namespace. → (OH1, OH2, EO7, OP5)
+      Done so far: the Firestore adapter behind the existing storage port
+      (`adapters/firestore.py`) passes the shared conformance suite through its
+      in-memory driver, with schema versioning and error translation; Terraform
+      wires the service to the database, indexes, PITR and daily backups. Open:
+      the emulator and bounded real-namespace runs (need H2), and the options
+      ports EO7/OP5 which do not exist yet.
 
 ### D2 Artifacts and cloud jobs
 
@@ -236,16 +242,23 @@ proceed without them; live acceptance and any real backtest do not.
 
 ### D4 Deployment and recovery (blocked by H2, H3)
 
-- [ ] Terraform root and bootstrap modules; `deploy cloud-run check|plan|apply|destroy`
+- [x] Terraform root and bootstrap modules; `deploy cloud-run check|plan|apply|destroy`
       with fake `terraform`/`gcloud` binaries in tests; doctor checks for `gcloud`,
       Terraform version, state bucket and named secrets.
-      → `tests/cli/test_deploy_cloud_run.py` (OH10–OH12)
-- [ ] `SOBRES_GCP_PROJECT`, `SOBRES_GCP_REGION`, `SOBRES_SECRETS_BACKEND`,
+      → `tests/cli/test_deploy_cloud_run.py` (OH10–OH12). The module ships inside
+      the package (`src/sobres/cloud/terraform/`) so an installed CLI can deploy;
+      data resources are protected by provider-level deletion protection driven by
+      the `protect_data` variable rather than a literal `prevent_destroy`, which is
+      what lets `--include-data` work without editing the module. The provider lock
+      file is not committed yet (needs registry access to generate).
+- [x] `SOBRES_GCP_PROJECT`, `SOBRES_GCP_REGION`, `SOBRES_SECRETS_BACKEND`,
       `SOBRES_CLOUD_ENV` settings with doctor checks; `sobres doctor --cloud`
       listing secrets by name with fixes; `sobres secrets set|list` (no-echo prompt,
       memory-only forward to `gcloud secrets versions add --data-file=-`, argument
       form refused); local config file must hold no secret in `gcp` mode.
-      → `tests/cli/test_secrets.py` with a fake `gcloud` binary (OH14, OH15, OH16)
+      → `tests/cli/test_secrets.py` with a fake `gcloud` binary (OH14, OH15, OH16).
+      Runtime resolution of secrets from Secret Manager for the local CLI in `gcp`
+      mode is not part of this slice; it lands with the hosted profile (D3).
 - [ ] `deploy cloud-run test --env` and `open --remote`: health, operator identity
       token sign-in, rejected identity, bounded read journey; no mutations.
       → `tests/cli/test_deploy_cloud_run.py::test_remote_test_journey` (OH17)

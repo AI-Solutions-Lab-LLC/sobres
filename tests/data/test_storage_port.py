@@ -43,7 +43,7 @@ def test_unknown_url_scheme_exits_3_listing_backends() -> None:
     with pytest.raises(ConfigurationError):
         url_scheme("no-scheme-here")
     assert url_scheme("sqlite+pysqlite:///x") == "sqlite"
-    assert registered_backends() == ["sqlite"]
+    assert registered_backends() == ["firestore", "sqlite"]
 
 
 def test_date_range_validates_order() -> None:
@@ -222,3 +222,21 @@ def test_slow_operation_logs_at_warning(tmp_path: Path, capsys: pytest.CaptureFi
         store.close()
     err = capsys.readouterr().err
     assert '"storage.slow"' in err
+
+
+def test_firestore_ordering_keeps_ties_in_secondary_order() -> None:
+    """Scenario: Behavior is identical across backends (ordering under a coarse clock)."""
+    from sobres.data.storage.adapters.firestore import _ordered
+
+    rows = [
+        ("a", {"t": "2026-01-01", "id": "a"}),
+        ("c", {"t": "2026-01-01", "id": "c"}),
+        ("b", {"t": "2026-01-01", "id": "b"}),
+        ("z", {"t": "2025-12-31", "id": "z"}),
+    ]
+    newest_first = _ordered(rows, [("t", True), ("id", True)])
+    assert [doc_id for doc_id, _ in newest_first] == ["c", "b", "a", "z"]
+    oldest_first = _ordered(rows, [("t", False), ("id", False)])
+    assert [doc_id for doc_id, _ in oldest_first] == ["z", "a", "b", "c"]
+    mixed = _ordered(rows, [("t", True), ("id", False)])
+    assert [doc_id for doc_id, _ in mixed] == ["a", "b", "c", "z"]

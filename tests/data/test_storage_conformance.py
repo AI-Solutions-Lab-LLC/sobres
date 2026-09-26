@@ -16,6 +16,7 @@ import pytest
 import sqlalchemy as sa
 
 from sobres.data.storage.adapters import schema
+from sobres.data.storage.adapters.firestore import FirestoreStorage
 from sobres.data.storage.adapters.sqlite import SqliteStorage
 from sobres.data.storage.base import OpenOptions, Storage, open_storage, registered_backends
 from tests.data.storage_conformance import ApplicationStateConformance, StorageConformance
@@ -24,6 +25,9 @@ from tests.data.storage_conformance import ApplicationStateConformance, StorageC
 # means adding to this list and nothing else in the suite.
 ADAPTERS: dict[str, object] = {
     "sqlite": lambda tmp: f"sqlite:///{(tmp / 'conformance.db').as_posix()}",
+    # The Firestore adapter over its in-memory document driver: the same repositories and
+    # unit-of-work code the hosted profile runs against Google's service (OH2).
+    "firestore": lambda tmp: "firestore://conformance-project/sobres-conformance?driver=memory",
 }
 
 
@@ -70,6 +74,23 @@ def _add_probe_methods(store: Storage) -> None:
         store.duplicate_kv_insert = duplicate_kv_insert  # type: ignore[attr-defined]
         store.null_violation = null_violation  # type: ignore[attr-defined]
         store.bump_schema_version = bump_schema_version  # type: ignore[attr-defined]
+    if isinstance(store, FirestoreStorage):
+
+        def fs_duplicate(key: str) -> None:
+            for _ in range(2):
+                store.create_document("kv", key, {"key": key, "value_json": "1"})
+
+        def fs_null() -> None:
+            store.kv.set("", 1)  # a key is required
+
+        def fs_bump(version: int) -> None:
+            store.create_document(
+                "schema_version", str(version), {"version": version, "name": "future"}
+            )
+
+        store.duplicate_kv_insert = fs_duplicate  # type: ignore[attr-defined]
+        store.null_violation = fs_null  # type: ignore[attr-defined]
+        store.bump_schema_version = fs_bump  # type: ignore[attr-defined]
 
 
 @pytest.fixture(params=sorted(ADAPTERS))

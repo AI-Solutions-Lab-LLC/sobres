@@ -1,4 +1,8 @@
-"""``sobres upgrade`` — detect the installer, print the exact command, confirm, run."""
+"""``sobres upgrade`` / ``sobres update`` — detect the installer, print the exact command, run.
+
+The two names are one command: pull the newest release from PyPI (or the image
+registry in the container) with whatever installed sobres here.
+"""
 
 from __future__ import annotations
 
@@ -66,3 +70,11 @@ def upgrade(p: UpgradeParams, ctx: Context) -> MessageResult:
     return MessageResult(
         message="upgraded; pending migrations apply on the next command", detail=detail
     )
+
+
+register(
+    "update",
+    "Update sobres from PyPI with the installer that installed it (same as upgrade).",
+    result=MessageResult,
+    emits_data=False,
+)(upgrade)
