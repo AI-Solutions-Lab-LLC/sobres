@@ -72,6 +72,8 @@ class Check:
     """Idempotent repair returning what it did, or None when not applicable."""
     network: bool = False
     touches_secret: bool = False  # always False: fixes never write secrets
+    cloud: bool = False
+    """Talks to gcloud or Terraform: run only under ``doctor --cloud`` and the cloud preflight."""
 
 
 @dataclass(frozen=True)
@@ -105,10 +107,13 @@ def run_checks(
     offline: bool = False,
     fix: bool = False,
     only: Sequence[str] | None = None,
+    cloud: bool = False,
 ) -> list[CheckReport]:
     reports: list[CheckReport] = []
     for check in _CHECKS:
         if only is not None and check.name not in only:
+            continue
+        if check.cloud and not cloud:
             continue
         if check.network and offline:
             reports.append(
@@ -526,7 +531,10 @@ def setting_for(key: str) -> Setting:
 # The deployment checks (0005) live beside the deployment knowledge; importing
 # them here is what registers them, so `sobres doctor` in the container reports
 # the data mount and the user it runs as.
+# The cloud profile's checks (0018 D4) register the same way; they run only under
+# `doctor --cloud` and the `deploy cloud-run` preflight.
+from sobres import cloud as _cloud  # noqa: E402
 from sobres import deploy as _deploy  # noqa: E402
 
 __all__ = ["Check", "CheckReport", "CheckResult", "all_checks", "declare_check", "run_checks"]
-_ = _deploy
+_ = (_deploy, _cloud)

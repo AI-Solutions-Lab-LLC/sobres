@@ -379,6 +379,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deploy/cloud_run/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the saved plan exactly; refuses a missing or stale plan.
+         * @description Apply the saved plan exactly; refuses a missing or stale plan.
+         */
+        post: operations["deploy_cloud_run_apply_api_v1_deploy_cloud_run_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deploy/cloud_run/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.
+         * @description Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.
+         */
+        post: operations["deploy_cloud_run_check_api_v1_deploy_cloud_run_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deploy/cloud_run/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove compute, schedules and bindings; data resources only with --include-data.
+         * @description Remove compute, schedules and bindings; data resources only with --include-data.
+         */
+        post: operations["deploy_cloud_run_destroy_api_v1_deploy_cloud_run_destroy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deploy/cloud_run/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify prerequisites, then write a saved Terraform plan and print what it changes.
+         * @description Verify prerequisites, then write a saved Terraform plan and print what it changes.
+         */
+        post: operations["deploy_cloud_run_plan_api_v1_deploy_cloud_run_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deploy/compose": {
         parameters: {
             query?: never;
@@ -1184,6 +1264,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/secrets/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the hosted profile's secrets by name with their newest version; never a value.
+         * @description List the hosted profile's secrets by name with their newest version; never a value.
+         */
+        post: operations["secrets_list_api_v1_secrets_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store a secret in Secret Manager: prompted without echo, forwarded from memory.
+         * @description Store a secret in Secret Manager: prompted without echo, forwarded from memory.
+         */
+        post: operations["secrets_set_api_v1_secrets_set_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/serve": {
         parameters: {
             query?: never;
@@ -1924,6 +2044,70 @@ export interface components {
              */
             yes: boolean;
         };
+        /** CloudRunApplyParams */
+        CloudRunApplyParams: {
+            /**
+             * Env
+             * @description Environment: smoke or poc (default: the cloud_env setting).
+             */
+            env?: string | null;
+        };
+        /** CloudRunCheckParams */
+        CloudRunCheckParams: {
+            /**
+             * Env
+             * @description Environment: smoke or poc (default: the cloud_env setting).
+             */
+            env?: string | null;
+            /**
+             * Strict
+             * @description Exit 1 on warnings as well as failures.
+             * @default false
+             */
+            strict: boolean;
+        };
+        /** CloudRunDestroyParams */
+        CloudRunDestroyParams: {
+            /**
+             * Confirm
+             * @description The project id, typed back (asked for interactively when omitted).
+             */
+            confirm?: string | null;
+            /**
+             * Confirm Data
+             * @description Second confirmation for --include-data: the project id again.
+             */
+            confirm_data?: string | null;
+            /**
+             * Env
+             * @description Environment: smoke or poc (default: the cloud_env setting).
+             */
+            env?: string | null;
+            /**
+             * Export
+             * @description A verified export taken before --include-data; its checksum is recorded.
+             */
+            export?: string | null;
+            /**
+             * Include Data
+             * @description Also remove the artifact bucket, backup bucket and Firestore database.
+             * @default false
+             */
+            include_data: boolean;
+        };
+        /** CloudRunPlanParams */
+        CloudRunPlanParams: {
+            /**
+             * Env
+             * @description Environment: smoke or poc (default: the cloud_env setting).
+             */
+            env?: string | null;
+            /**
+             * Image
+             * @description Image to deploy, pinned by digest: <repository>@sha256:<64 hex>.
+             */
+            image?: string | null;
+        };
         /** CommandsParams */
         CommandsParams: Record<string, never>;
         /** CompareParams */
@@ -2062,6 +2246,12 @@ export interface components {
         };
         /** DoctorParams */
         DoctorParams: {
+            /**
+             * Cloud
+             * @description Also check the hosted profile: gcloud login, project, Terraform, state bucket, IAM and every Secret Manager secret by name (never a value).
+             * @default false
+             */
+            cloud: boolean;
             /**
              * Fix
              * @description Apply every safe registered repair; never touches secrets.
@@ -3547,6 +3737,21 @@ export interface components {
              */
             id: string;
         };
+        /** SecretsListParams */
+        SecretsListParams: Record<string, never>;
+        /** SecretsSetParams */
+        SecretsSetParams: {
+            /**
+             * Setting
+             * @description Setting key, e.g. fred_api_key.
+             */
+            setting: string;
+            /**
+             * Value
+             * @description Never pass the value here: it is asked for without echo, or read from a pipe.
+             */
+            value?: string | null;
+        };
         /** ServeParams */
         ServeParams: {
             /**
@@ -4383,6 +4588,138 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CheckParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deploy_cloud_run_apply_api_v1_deploy_cloud_run_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudRunApplyParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deploy_cloud_run_check_api_v1_deploy_cloud_run_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudRunCheckParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deploy_cloud_run_destroy_api_v1_deploy_cloud_run_destroy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudRunDestroyParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deploy_cloud_run_plan_api_v1_deploy_cloud_run_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudRunPlanParams"];
             };
         };
         responses: {
@@ -5724,6 +6061,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RunShowParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_list_api_v1_secrets_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretsListParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_set_api_v1_secrets_set_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretsSetParams"];
             };
         };
         responses: {

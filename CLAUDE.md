@@ -99,7 +99,10 @@ SQLite adapter is one implementation; `SOBRES_DB_URL` selects it.
 - `sobres cache clear` removes cached observations only. It must never touch
   user-authored rows.
 - API keys and database URLs are secrets: config file at `0600`, never in the
-  database, always redacted in output.
+  database, always redacted in output. With `secrets_backend = gcp` (0018 D4a)
+  the config file holds no API key at all: values go to Secret Manager through
+  `sobres secrets set` (no-echo prompt, forwarded from memory, never an
+  argument), and `sobres doctor` fails on a secret found in the file.
 
 ## Logging and tracing
 

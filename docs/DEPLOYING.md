@@ -90,6 +90,15 @@ The image serves plain HTTP. Put Caddy, nginx or Traefik in front for TLS —
 that is the operator's choice, and nothing here depends on it. Keep the
 deployment token; a proxy does not replace it.
 
+## Google Cloud
+
+The same image deploys to Cloud Run through the CLI, from a terminal, with
+secrets in Secret Manager and Terraform state in your own project:
+`sobres doctor --cloud`, `sobres secrets set`, then
+`sobres deploy cloud-run plan|apply`. See
+[INSTALLATION.md §4](INSTALLATION.md#4-google-cloud-from-the-cli) for the
+commands, what is shipped and what is still planned.
+
 ## Publishing (maintainers)
 
 The release workflow builds the image from the **exact wheel it just published

@@ -76,29 +76,52 @@ Full details, the volume layout and backups: [DEPLOYING.md](DEPLOYING.md).
 
 ## 4. Google Cloud from the CLI
 
-**Planned.** This section describes the deployment that OpenSpec 0018 specifies
-and its implementation tasks (D4) will ship. Until then it is a design, not a
-promise; the commands are named here so the docs and the spec agree.
+**Partly shipped.** The deployment tooling of OpenSpec 0018 wave D4a is in the
+CLI: the cloud settings, `sobres doctor --cloud`, `sobres secrets set|list` and
+`sobres deploy cloud-run check|plan|apply|destroy` with the Terraform module
+that ships inside the package (`sobres/cloud/terraform/`). What the module
+*provisions* is the hosted profile, and the hosted profile's runtime (scoped
+Firestore repositories, GCS artifacts, Cloud Run Jobs, allowlisted Google
+identity: waves D1–D3) is not built yet. Until it lands, `plan` shows exactly
+what would be created, `apply` in the `smoke` environment is the rehearsal, and
+the deployed service is the same image the container runs, which needs a
+durable store it does not yet have. `deploy cloud-run test` and `open --remote`
+(D4b) are still planned.
 
 Principles the design holds to:
 
 - **A human deploys, from a terminal, through the CLI.** Nothing in CI applies
-  infrastructure; the website cannot deploy itself. Terraform runs under the
-  `sobres deploy cloud-run` commands with your own `gcloud` identity.
+  infrastructure; the website cannot deploy itself (the `deploy cloud-run`
+  mutations and `secrets set` refuse to run over HTTP). Terraform runs under
+  `sobres deploy cloud-run` with your own `gcloud` identity; CI only runs
+  `terraform fmt -check` and `terraform validate` with no credentials.
 - **No secret is stored locally in cloud mode.** Secrets live in Secret Manager
-  in your project. When one is missing, `sobres doctor` says which, and
-  `sobres secrets set <name>` asks for it without echo and forwards it from
-  memory to Secret Manager. It never writes a value to disk, a flag, a log or
-  Terraform state.
+  in your project. When one is missing, `sobres doctor --cloud` says which, and
+  `sobres secrets set <setting>` asks for it without echo (or reads one line
+  from a pipe) and forwards it from memory to
+  `gcloud secrets versions add --data-file=-`. It never writes a value to disk,
+  a flag, a log, a Terraform variable or state; `secrets set <setting> <value>`
+  is refused, and so is `config set` of a secret while `secrets_backend` is
+  `gcp`.
 - **Your project, your region.** `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`
-  have no defaults. A missing project is an exit-3 error naming the setting.
+  have no defaults. A missing project is an exit-3 error naming the setting,
+  raised before `gcloud` or Terraform is touched.
+- **Plan, then apply that plan.** `plan` writes a saved plan beside your config
+  file (`<config dir>/terraform/<env>/`) with its resource summary and the state
+  serial; `apply` applies exactly that file and refuses a missing, stale or
+  already-applied plan, local state, or another environment's plan.
+- **Destroy protects data.** `destroy` removes compute, schedules, identities
+  and secret bindings after you type the project id back. The artifact bucket,
+  backup bucket and Firestore database go only with `--include-data`, a
+  verified export whose checksum is recorded, and a second typed confirmation.
+  The state bucket always stays.
 - **The CLI stays primary.** The hosted site is for people who do not use the
-  CLI; it exposes the same registry commands (minus terminal-only mutations) and
-  you can test the remote instance from your machine.
+  CLI; it exposes the same registry commands (minus terminal-only mutations).
 
 Prerequisites: a Google Cloud project with billing, the `gcloud` CLI
 authenticated (`gcloud auth login` and `gcloud auth application-default login`),
-Terraform inside the pinned version range, and `pip install "sobres[cloud]"`.
+and Terraform 1.9 or newer (below 2.0). No extra is needed: the commands drive
+the two binaries, not an SDK.
 
 ```bash
 # 1. Point the CLI at your project (no defaults)
@@ -108,29 +131,32 @@ sobres config set secrets_backend gcp        # the config file will hold no secr
 
 # 2. Readiness: gcloud auth, project, Terraform version, state bucket, secrets by name, IAM
 sobres doctor --cloud
-#   secret:sobres-api-key-fred-key   fail  missing → run: sobres secrets set fred_api_key
+#   cloud:state-bucket         fail  ... missing → create it once with the bootstrap module: ...
+#   cloud:secret:fred_api_key  fail  sobres-api-key-fred-key missing → run: sobres secrets set fred_api_key
 
 # 3. Add the missing secrets; each prompt is no-echo and goes straight to Secret Manager
 sobres secrets set fred_api_key
-sobres secrets set massive_api_key
 sobres secrets list                            # names and version numbers only, never values
 
 # 4. Provision through Terraform: plan, review, apply exactly that plan
-sobres deploy cloud-run plan --env poc
-sobres deploy cloud-run apply --env poc
+sobres deploy cloud-run check --env poc        # preflight plus workload limits and cost assumptions
+sobres deploy cloud-run plan --env poc --image aisolutionslab/sobres@sha256:<digest>
+sobres deploy cloud-run apply --env poc        # prints the Terraform outputs (service URL, buckets)
 
-# 5. Test the remote instance from your machine with your gcloud identity
-sobres deploy cloud-run test --env poc         # health, sign-in, a bounded read journey
-sobres open --remote poc                       # the hosted site in your browser
+# 5. Planned (D4b): test the remote instance from your machine, open it in your browser
+# sobres deploy cloud-run test --env poc
+# sobres open --remote poc
 
 # 6. Tear down compute; data resources survive unless --include-data is confirmed twice
 sobres deploy cloud-run destroy --env smoke
+sobres deploy cloud-run destroy --env smoke --include-data --export backup.db
 ```
 
 What Terraform creates and what it costs are in the 0018
-[hosting notes](../openspec/changes/0018-pre-earnings-options-poc/hosting.md).
-The planning target is $0–5 per month before market data, which is an estimate
-and not a cap.
+[hosting notes](../openspec/changes/0018-pre-earnings-options-poc/hosting.md);
+`deploy cloud-run check` restates the workload envelope and the cost assumptions
+before any spend. The planning target is $0–5 per month before market data,
+which is an estimate and not a cap.
 
 ## Verifying an install
 

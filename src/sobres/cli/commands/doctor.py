@@ -75,6 +75,13 @@ class DoctorParams(Params):
         default=False, description="Apply every safe registered repair; never touches secrets."
     )
     strict: bool = Field(default=False, description="Exit 1 on warnings as well as failures.")
+    cloud: bool = Field(
+        default=False,
+        description=(
+            "Also check the hosted profile: gcloud login, project, Terraform, state bucket, "
+            "IAM and every Secret Manager secret by name (never a value)."
+        ),
+    )
 
 
 def build_report(reports: list[CheckReport], *, strict: bool) -> DoctorReport:
@@ -98,7 +105,7 @@ def build_report(reports: list[CheckReport], *, strict: bool) -> DoctorReport:
     "doctor", "Diagnose the install; every failing line says how to fix it.", result=DoctorReport
 )
 def doctor(p: DoctorParams, ctx: Context) -> DoctorReport:
-    reports = run_checks(ctx, offline=p.offline, fix=p.fix)
+    reports = run_checks(ctx, offline=p.offline, fix=p.fix, cloud=p.cloud)
     report = build_report(reports, strict=p.strict)
     if report.exit_code:
         ctx.pending_exit_code = report.exit_code

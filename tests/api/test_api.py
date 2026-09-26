@@ -297,6 +297,10 @@ def test_unsafe_settings_are_refused_over_http_but_not_from_the_cli(
         "otel_traces_exporter",
         "alpaca_key_id",
         "alpaca_secret_key",
+        "gcp_project",  # where the hosted profile deploys is never a browser edit (0018 D4a)
+        "gcp_region",
+        "secrets_backend",
+        "cloud_env",
     }
     assert all(listed[k]["browser_editable"] is False for k in locked)
     assert listed["fred_api_key"]["browser_editable"] is True

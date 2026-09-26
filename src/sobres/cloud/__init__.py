@@ -1,0 +1,842 @@
+"""The hosted profile's deployment knowledge (0018 wave D4a).
+
+What lives here, and nowhere else:
+
+* which Secret Manager secret each secret-valued setting maps to, and whether
+  the hosted profile needs it (``SECRETS``);
+* the doctor checks ``sobres doctor --cloud`` and the ``deploy cloud-run``
+  preflight run — ``gcloud`` authentication, the project, the region, the
+  pinned Terraform range, the state bucket, IAM, every secret **by name**;
+* the Terraform choreography: a working copy of the shipped module, remote
+  state in the project's own bucket, a saved plan with its resource summary,
+  and an apply that runs exactly that plan or refuses.
+
+Values never pass through this module except on the way to ``gcloud secrets
+versions add --data-file=-``; nothing here reads a secret back, prints one,
+or hands one to Terraform. The project and region have no default: a cloud
+command without ``gcp_project`` exits 3 naming the setting before any binary
+is touched (OH16).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from sobres.cloud.tools import (
+    TERRAFORM_INSTALL_HINT,
+    CloudTools,
+    parse_version,
+    terraform_version_in_range,
+)
+from sobres.config import Config, read_config_file
+from sobres.core.errors import ConfigurationError, SobresError, UsageError
+from sobres.doctor import Check, CheckReport, CheckResult, declare_check
+from sobres.settings import (
+    ALPACA_KEY_ID,
+    ALPACA_SECRET_KEY,
+    CLOUD_ENV,
+    DB_URL,
+    FRED_API_KEY,
+    GCP_PROJECT,
+    GCP_REGION,
+    SECRETS_BACKEND,
+    Setting,
+    all_settings,
+)
+
+MODULE_DIR = Path(__file__).parent / "terraform"
+"""The Terraform root module ships inside the package so an installed CLI can deploy."""
+BOOTSTRAP_DIR = MODULE_DIR / "bootstrap"
+ENVIRONMENTS: tuple[str, ...] = ("smoke", "poc")
+STATE_PREFIX = "envs"
+DEPLOYER_ROLES: tuple[str, ...] = ("roles/owner", "roles/editor")
+DATA_RESOURCE_TYPES: tuple[str, ...] = ("google_storage_bucket", "google_firestore_database")
+"""Resources `deploy cloud-run destroy` never removes without --include-data."""
+PROJECT_FIX = f"run: sobres config set {GCP_PROJECT.key} <project-id>"
+REGION_FIX = f"run: sobres config set {GCP_REGION.key} us-central1"
+
+WORKLOAD_LIMITS = {
+    "service": "1 vCPU, 1 GiB, request-billed, min 0 / max 1 instance, concurrency 8, 60 s timeout",
+    "jobs": "1 task, parallelism 1, 30 min timeout, 1 platform retry",
+    "schedules": "daily research scan and hourly weekday deadline check",
+}
+COST_ASSUMPTIONS = (
+    "hosting reserve $0-5/month; billing alerts are not spend caps; market data is budgeted "
+    "separately and may dominate; account-wide free tier may already be consumed"
+)
+
+
+# --------------------------------------------------------------------------- #
+# Settings-derived facts
+# --------------------------------------------------------------------------- #
+
+
+def require_project(config: Config) -> str:
+    """OH16: the project is configuration with no default; missing → exit 3 with the fix."""
+    value = config.get(GCP_PROJECT.key)
+    if not value:
+        raise ConfigurationError(
+            f"{GCP_PROJECT.key} is not set ({GCP_PROJECT.env}); cloud commands need a project",
+            hint=PROJECT_FIX,
+        )
+    return str(value)
+
+
+def require_region(config: Config) -> str:
+    value = config.get(GCP_REGION.key)
+    if not value:
+        raise ConfigurationError(
+            f"{GCP_REGION.key} is not set ({GCP_REGION.env}); cloud commands need a region",
+            hint=REGION_FIX,
+        )
+    return str(value)
+
+
+def environment_for(config: Config, requested: str | None) -> str:
+    name = requested or str(config.get(CLOUD_ENV.key) or "")
+    if name not in ENVIRONMENTS:
+        raise UsageError(
+            f"unknown environment {name!r}",
+            hint=f"use --env with one of: {', '.join(ENVIRONMENTS)}",
+        )
+    return name
+
+
+def is_gcp_mode(config: Config) -> bool:
+    return str(config.get(SECRETS_BACKEND.key) or "file") == "gcp"
+
+
+def state_bucket_name(project: str) -> str:
+    """One state bucket per project; environments are prefixes inside it."""
+    return f"{project}-sobres-tfstate"
+
+
+def local_secret_keys(config: Config) -> list[str]:
+    """Secret-valued keys present in the config *file* (not env), for the gcp-mode rule."""
+    try:
+        values = read_config_file(config.path)
+    except ConfigurationError:
+        return []
+    secret_keys = {s.key for s in all_settings() if s.secret and s.key != DB_URL.key}
+    return sorted(k for k in values if k in secret_keys)
+
+
+# --------------------------------------------------------------------------- #
+# Secrets by name
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class CloudSecret:
+    setting: Setting
+    name: str
+    """The Secret Manager secret id in the configured project."""
+    required: bool
+    consumer: str
+    """Which runtime identity reads it (recorded, never the value)."""
+
+
+SECRETS: tuple[CloudSecret, ...] = (
+    CloudSecret(FRED_API_KEY, "sobres-api-key-fred-key", True, "web service and research jobs"),
+    CloudSecret(ALPACA_KEY_ID, "sobres-api-key-alpaca-key", False, "paper-broker profile only"),
+    CloudSecret(
+        ALPACA_SECRET_KEY, "sobres-api-key-alpaca-secret", False, "paper-broker profile only"
+    ),
+)
+
+
+def secret_for(setting_key: str) -> CloudSecret:
+    for secret in SECRETS:
+        if secret.setting.key == setting_key:
+            return secret
+    known = ", ".join(s.setting.key for s in SECRETS)
+    raise UsageError(
+        f"{setting_key!r} is not a cloud secret",
+        hint=f"secrets the hosted profile knows: {known}",
+    )
+
+
+def manual_secret_commands(project: str, secret: CloudSecret) -> str:
+    """The exact ``gcloud`` commands the fix line names (OH12)."""
+    return (
+        f"gcloud secrets create {secret.name} --project={project} "
+        f"--replication-policy=automatic && gcloud secrets versions add {secret.name} "
+        f"--project={project} --data-file=-"
+    )
+
+
+def secret_fix(project: str, secret: CloudSecret) -> str:
+    return (
+        f"run: sobres secrets set {secret.setting.key}  "
+        f"(by hand: {manual_secret_commands(project, secret)})"
+    )
+
+
+@dataclass(frozen=True)
+class SecretStatus:
+    present: bool
+    latest_version: int | None = None
+
+
+def _version_number(name: str) -> int | None:
+    tail = name.rstrip("/").rsplit("/", 1)[-1]
+    return int(tail) if tail.isdigit() else None
+
+
+def secret_status(tools: CloudTools, project: str, secret: CloudSecret) -> SecretStatus:
+    """Present with its newest enabled version number, or missing. Never a value."""
+    result = tools.gcloud(
+        "secrets",
+        "versions",
+        "list",
+        secret.name,
+        f"--project={project}",
+        "--filter=state:enabled",
+        "--format=json",
+    )
+    if not result.ok:
+        return SecretStatus(False)
+    try:
+        versions = json.loads(result.stdout or "[]")
+    except ValueError:
+        return SecretStatus(False)
+    numbers = [n for n in (_version_number(str(v.get("name", ""))) for v in versions) if n]
+    if not numbers:
+        return SecretStatus(False)
+    return SecretStatus(True, max(numbers))
+
+
+def add_secret_version(tools: CloudTools, project: str, secret: CloudSecret, value: str) -> int:
+    """Create the container if it does not exist, then add ``value`` as a version (OH15).
+
+    The value goes to ``gcloud`` on stdin and is not retained here. Returns the new
+    version number.
+    """
+    exists = tools.gcloud(
+        "secrets", "describe", secret.name, f"--project={project}", "--format=value(name)"
+    )
+    if not exists.ok:
+        created = tools.gcloud(
+            "secrets",
+            "create",
+            secret.name,
+            f"--project={project}",
+            "--replication-policy=automatic",
+            "--labels=app=sobres",
+        )
+        if not created.ok:
+            raise ConfigurationError(
+                f"could not create secret {secret.name} in {project}: "
+                f"{_first_line(created.stderr)}",
+                hint="check the project id and that you have roles/secretmanager.admin",
+            )
+    added = tools.gcloud(
+        "secrets",
+        "versions",
+        "add",
+        secret.name,
+        f"--project={project}",
+        "--data-file=-",
+        "--format=value(name)",
+        stdin=value,
+    )
+    if not added.ok:
+        raise ConfigurationError(
+            f"could not add a version to {secret.name}: {_first_line(added.stderr)}",
+            hint="check that you have roles/secretmanager.secretVersionAdder on the secret",
+        )
+    number = _version_number(added.stdout.strip())
+    if number is None:
+        status = secret_status(tools, project, secret)
+        number = status.latest_version or 0
+    return number
+
+
+def _first_line(text: str) -> str:
+    return text.strip().splitlines()[0] if text.strip() else "(no output)"
+
+
+# --------------------------------------------------------------------------- #
+# Doctor checks (cloud=True: only under --cloud and the deployment preflight)
+# --------------------------------------------------------------------------- #
+
+
+def tools_for(ctx: Any) -> CloudTools:
+    """The binaries, or an in-process double a test registered as ``sources["cloud"]``."""
+    double = ctx.sources.get("cloud") if hasattr(ctx, "sources") else None
+    if double is not None:
+        return double  # type: ignore[no-any-return]
+    return CloudTools(ctx.environ)
+
+
+def gcloud_account(tools: CloudTools) -> str | None:
+    result = tools.gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)")
+    if not result.ok:
+        return None
+    first = result.stdout.strip().splitlines()
+    return first[0].strip() if first and first[0].strip() else None
+
+
+def _member_for(account: str) -> str:
+    kind = "serviceAccount" if account.endswith("gserviceaccount.com") else "user"
+    return f"{kind}:{account}"
+
+
+def _gcloud_auth(ctx: Any) -> CheckResult:
+    account = gcloud_account(tools_for(ctx))
+    if account is None:
+        return CheckResult(
+            "fail",
+            "gcloud has no active account",
+            "run: gcloud auth login && gcloud auth application-default login",
+        )
+    return CheckResult("ok", f"authenticated as {account}", detail={"account": account})
+
+
+declare_check(Check("cloud:gcloud", "cloud", _gcloud_auth, cloud=True))
+
+
+def _project(ctx: Any) -> CheckResult:
+    value = ctx.config.get(GCP_PROJECT.key)
+    if not value:
+        return CheckResult("fail", f"{GCP_PROJECT.key} is not set", PROJECT_FIX)
+    project = str(value)
+    result = tools_for(ctx).gcloud("projects", "describe", project, "--format=value(projectId)")
+    if not result.ok:
+        return CheckResult(
+            "fail",
+            f"project {project} is not accessible: {_first_line(result.stderr)}",
+            "check the project id and your access: gcloud projects list",
+        )
+    return CheckResult("ok", f"project {project}", detail={"project": project})
+
+
+declare_check(Check("cloud:project", "cloud", _project, cloud=True))
+
+
+def _region(ctx: Any) -> CheckResult:
+    value = ctx.config.get(GCP_REGION.key)
+    if not value:
+        return CheckResult("fail", f"{GCP_REGION.key} is not set", REGION_FIX)
+    return CheckResult("ok", f"region {value}", detail={"region": str(value)})
+
+
+declare_check(Check("cloud:region", "cloud", _region, cloud=True))
+
+
+def terraform_version(tools: CloudTools) -> tuple[int, ...] | None:
+    result = tools.terraform("version", "-json", cwd=Path.cwd())
+    if not result.ok:
+        return None
+    try:
+        text = str(json.loads(result.stdout)["terraform_version"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    return parse_version(text)
+
+
+def _terraform(ctx: Any) -> CheckResult:
+    version = terraform_version(tools_for(ctx))
+    if version is None:
+        return CheckResult("fail", "terraform did not report a version", TERRAFORM_INSTALL_HINT)
+    text = ".".join(str(v) for v in version)
+    if not terraform_version_in_range(version):
+        return CheckResult(
+            "fail", f"terraform {text} is outside the pinned range", TERRAFORM_INSTALL_HINT
+        )
+    return CheckResult("ok", f"terraform {text}", detail={"version": text})
+
+
+declare_check(Check("cloud:terraform", "cloud", _terraform, cloud=True))
+
+
+def bootstrap_hint(project: str, region: str) -> str:
+    return (
+        f"create it once with the bootstrap module: terraform -chdir={BOOTSTRAP_DIR} init && "
+        f"terraform -chdir={BOOTSTRAP_DIR} apply -var=project={project} -var=region={region}"
+    )
+
+
+def _state_bucket(ctx: Any) -> CheckResult:
+    project = ctx.config.get(GCP_PROJECT.key)
+    if not project:
+        return CheckResult("skip", f"{GCP_PROJECT.key} not set; state bucket unknown")
+    bucket = state_bucket_name(str(project))
+    result = tools_for(ctx).gcloud(
+        "storage", "buckets", "describe", f"gs://{bucket}", "--format=value(name)"
+    )
+    if not result.ok:
+        region = str(ctx.config.get(GCP_REGION.key) or "<region>")
+        return CheckResult(
+            "fail", f"state bucket gs://{bucket} is missing", bootstrap_hint(str(project), region)
+        )
+    return CheckResult("ok", f"state bucket gs://{bucket}", detail={"bucket": bucket})
+
+
+declare_check(Check("cloud:state-bucket", "cloud", _state_bucket, cloud=True))
+
+
+def _iam(ctx: Any) -> CheckResult:
+    project = ctx.config.get(GCP_PROJECT.key)
+    if not project:
+        return CheckResult("skip", f"{GCP_PROJECT.key} not set; IAM not checked")
+    tools = tools_for(ctx)
+    account = gcloud_account(tools)
+    if account is None:
+        return CheckResult("skip", "no active gcloud account; IAM not checked")
+    result = tools.gcloud("projects", "get-iam-policy", str(project), "--format=json")
+    if not result.ok:
+        return CheckResult(
+            "fail",
+            f"could not read the IAM policy of {project}: {_first_line(result.stderr)}",
+            "ask a project owner for roles/viewer at least, then retry",
+        )
+    try:
+        bindings = json.loads(result.stdout or "{}").get("bindings", [])
+    except ValueError:
+        bindings = []
+    member = _member_for(account)
+    roles = sorted(str(b.get("role")) for b in bindings if member in b.get("members", []))
+    grant = (
+        f"grant a deployer role: gcloud projects add-iam-policy-binding {project} "
+        f"--member={member} --role=roles/editor"
+    )
+    if not roles:
+        return CheckResult("fail", f"{account} has no role in {project}", grant)
+    if not any(r in DEPLOYER_ROLES for r in roles):
+        return CheckResult(
+            "warn", f"{account} holds {', '.join(roles)}; Terraform may lack permissions", grant
+        )
+    return CheckResult("ok", f"{account}: {', '.join(roles)}", detail={"roles": roles})
+
+
+declare_check(Check("cloud:iam", "cloud", _iam, cloud=True))
+
+
+def _secret_check(secret: CloudSecret) -> Any:
+    def run(ctx: Any) -> CheckResult:
+        project = ctx.config.get(GCP_PROJECT.key)
+        if not project:
+            return CheckResult("skip", f"{GCP_PROJECT.key} not set; {secret.name} not checked")
+        status = secret_status(tools_for(ctx), str(project), secret)
+        if status.present:
+            return CheckResult(
+                "ok",
+                f"{secret.name} present (version {status.latest_version})",
+                detail={"name": secret.name, "version": status.latest_version},
+            )
+        return CheckResult(
+            "fail" if secret.required else "warn",
+            f"{secret.name} missing" + ("" if secret.required else " (optional)"),
+            secret_fix(str(project), secret),
+            detail={"name": secret.name, "required": secret.required},
+        )
+
+    return run
+
+
+for _secret in SECRETS:
+    declare_check(
+        Check(f"cloud:secret:{_secret.setting.key}", "cloud", _secret_check(_secret), cloud=True)
+    )
+
+CLOUD_CHECKS: tuple[str, ...] = (
+    "cloud:gcloud",
+    "cloud:project",
+    "cloud:region",
+    "cloud:terraform",
+    "cloud:state-bucket",
+    "cloud:iam",
+    *(f"cloud:secret:{s.setting.key}" for s in SECRETS),
+)
+
+
+def _local_secrets(ctx: Any) -> CheckResult:
+    """In gcp mode the config file holds no secret (OH14); in file mode it is the store."""
+    if not is_gcp_mode(ctx.config):
+        return CheckResult("ok", "secrets backend: file (API keys live in the 0600 config file)")
+    found = local_secret_keys(ctx.config)
+    if found:
+        unsets = "; ".join(f"sobres config unset {k}" for k in found)
+        sets = "; ".join(f"sobres secrets set {k}" for k in found)
+        return CheckResult(
+            "fail",
+            f"config file {ctx.config.path} holds secret(s) {', '.join(found)} "
+            f"while {SECRETS_BACKEND.key} is gcp",
+            f"run: {unsets}  then re-enter each with: {sets}",
+            detail={"keys": found},
+        )
+    return CheckResult("ok", "secrets backend: gcp; the config file holds no secret")
+
+
+declare_check(Check("local-secrets", "configuration", _local_secrets))
+
+
+# --------------------------------------------------------------------------- #
+# Terraform through the CLI
+# --------------------------------------------------------------------------- #
+
+DIGEST_MARKER = "@sha256:"
+
+
+def validate_image(image: str) -> str:
+    """The hosted profile deploys an immutable digest, never a floating tag."""
+    ref = image.strip()
+    marker = ref.find(DIGEST_MARKER)
+    digest = ref[marker + len(DIGEST_MARKER) :] if marker > 0 else ""
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise UsageError(
+            f"image {ref!r} is not pinned by digest",
+            hint=(
+                "use <repository>@sha256:<64 hex>; find it with: "
+                "docker buildx imagetools inspect aisolutionslab/sobres:<version>"
+            ),
+        )
+    return ref
+
+
+@dataclass
+class PlanRecord:
+    """What ``plan`` saved: enough for ``apply`` to run exactly that plan or refuse."""
+
+    environment: str
+    project: str
+    region: str
+    mode: str
+    """deploy | remove-compute | unprotect-data | destroy"""
+    created_at: str
+    state_serial: int
+    plan_file: str
+    variables: dict[str, Any]
+    changes: dict[str, list[str]] = field(default_factory=dict)
+    applied_at: str | None = None
+    export_sha256: str | None = None
+
+    @property
+    def total_changes(self) -> int:
+        return sum(len(v) for v in self.changes.values())
+
+    def summary(self) -> str:
+        counts = ", ".join(f"{len(v)} to {k}" for k, v in sorted(self.changes.items()) if v)
+        return counts or "no changes"
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), indent=2, sort_keys=True) + "\n"
+
+    @classmethod
+    def from_json(cls, text: str) -> PlanRecord:
+        data = json.loads(text)
+        return cls(**data)
+
+
+class Deployment:
+    """One environment's Terraform working directory and remote state."""
+
+    def __init__(
+        self,
+        config: Config,
+        tools: CloudTools,
+        *,
+        environment: str | None = None,
+        workdir: Path | None = None,
+    ) -> None:
+        # Settings first, binaries never: a missing project exits 3 before any call (OH16).
+        self.project = require_project(config)
+        self.region = require_region(config)
+        self.environment = environment_for(config, environment)
+        self.tools = tools
+        # Beside the config file: the per-install directory the operator already controls
+        # (SOBRES_CONFIG_FILE), on the volume in the container, isolated in tests.
+        self.workdir = workdir or config.path.parent / "terraform" / self.environment
+        self.module = self.workdir / "module"
+
+    # ---------------------------------------------------------------- layout
+    @property
+    def state_bucket(self) -> str:
+        return state_bucket_name(self.project)
+
+    @property
+    def state_prefix(self) -> str:
+        return f"{STATE_PREFIX}/{self.environment}"
+
+    @property
+    def record_path(self) -> Path:
+        return self.workdir / "plan.json"
+
+    @property
+    def plan_path(self) -> Path:
+        return self.workdir / "plan.tfplan"
+
+    @property
+    def outputs_path(self) -> Path:
+        return self.workdir / "outputs.json"
+
+    def prepare_module(self) -> Path:
+        """Refresh the working copy of the shipped module; refuse local state (OH10)."""
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            MODULE_DIR,
+            self.module,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("bootstrap", "__pycache__", "*.pyc"),
+        )
+        local_state = self.module / "terraform.tfstate"
+        if local_state.exists():
+            raise UsageError(
+                f"{local_state} is local Terraform state; the CLI only runs against the "
+                f"remote state in gs://{self.state_bucket}",
+                hint="move that file away (it was not written by sobres) and re-run plan",
+            )
+        return self.module
+
+    # ------------------------------------------------------------- terraform
+    def init(self) -> None:
+        result = self.tools.terraform(
+            "init",
+            "-input=false",
+            "-reconfigure",
+            f"-backend-config=bucket={self.state_bucket}",
+            f"-backend-config=prefix={self.state_prefix}",
+            cwd=self.module,
+        )
+        if not result.ok:
+            raise ConfigurationError(
+                f"terraform init failed: {_first_line(result.stderr)}",
+                hint="run: sobres doctor --cloud  (the state bucket and gcloud login must pass)",
+            )
+
+    def state_serial(self) -> int:
+        result = self.tools.terraform("state", "pull", cwd=self.module)
+        if not result.ok:
+            raise SobresError(
+                f"terraform state pull failed: {_first_line(result.stderr)}",
+                hint="run: sobres deploy cloud-run check",
+            )
+        text = result.stdout.strip()
+        if not text:
+            return 0
+        try:
+            return int(json.loads(text).get("serial", 0))
+        except (ValueError, TypeError):
+            return 0
+
+    def _variables(
+        self, *, image: str | None, deploy_compute: bool, protect_data: bool
+    ) -> dict[str, Any]:
+        return {
+            "project": self.project,
+            "region": self.region,
+            "environment": self.environment,
+            "image": image or "",
+            "deploy_compute": deploy_compute,
+            "protect_data": protect_data,
+        }
+
+    def plan(
+        self,
+        *,
+        mode: str,
+        image: str | None = None,
+        deploy_compute: bool = True,
+        protect_data: bool = True,
+        destroy: bool = False,
+    ) -> PlanRecord:
+        """``terraform plan -out`` with a resource summary from ``terraform show -json``."""
+        variables = self._variables(
+            image=image, deploy_compute=deploy_compute, protect_data=protect_data
+        )
+        serial = self.state_serial()
+        args = ["plan", "-input=false", "-detailed-exitcode", f"-out={self.plan_path}"]
+        if destroy:
+            args.append("-destroy")
+        for key, value in variables.items():
+            rendered = str(value).lower() if isinstance(value, bool) else str(value)
+            args.append(f"-var={key}={rendered}")
+        result = self.tools.terraform(*args, cwd=self.module)
+        if result.returncode not in (0, 2):
+            raise SobresError(
+                f"terraform plan failed: {_first_line(result.stderr)}",
+                hint="fix the reported problem, then run plan again",
+            )
+        changes = self.plan_changes() if result.returncode == 2 else {}
+        record = PlanRecord(
+            environment=self.environment,
+            project=self.project,
+            region=self.region,
+            mode=mode,
+            created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            state_serial=serial,
+            plan_file=str(self.plan_path),
+            variables=variables,
+            changes=changes,
+        )
+        self.record_path.write_text(record.to_json(), encoding="utf-8")
+        return record
+
+    def plan_changes(self) -> dict[str, list[str]]:
+        result = self.tools.terraform("show", "-json", str(self.plan_path), cwd=self.module)
+        if not result.ok:
+            raise SobresError(
+                f"terraform show failed: {_first_line(result.stderr)}",
+                hint="run plan again",
+            )
+        try:
+            document = json.loads(result.stdout or "{}")
+        except ValueError as exc:
+            raise SobresError("terraform show returned no JSON", hint="run plan again") from exc
+        changes: dict[str, list[str]] = {}
+        for change in document.get("resource_changes", []):
+            actions = [str(a) for a in change.get("change", {}).get("actions", [])]
+            if not actions or actions == ["no-op"] or actions == ["read"]:
+                continue
+            action = "replace" if len(actions) > 1 else actions[0]
+            changes.setdefault(action, []).append(str(change.get("address", "?")))
+        return {k: sorted(v) for k, v in changes.items()}
+
+    def load_record(self) -> PlanRecord | None:
+        if not self.record_path.exists():
+            return None
+        return PlanRecord.from_json(self.record_path.read_text(encoding="utf-8"))
+
+    def save_record(self, record: PlanRecord) -> None:
+        self.record_path.write_text(record.to_json(), encoding="utf-8")
+
+    def apply(self, record: PlanRecord) -> dict[str, Any]:
+        """Apply exactly the saved plan; refuse anything stale (OH10)."""
+        again = f"run: sobres deploy cloud-run plan --env {self.environment}  and review it"
+        if record.applied_at is not None:
+            raise UsageError(
+                f"the saved plan for {self.environment} was already applied at {record.applied_at}",
+                hint=again,
+            )
+        if record.environment != self.environment or record.project != self.project:
+            raise UsageError(
+                f"the saved plan is for {record.project}/{record.environment}, "
+                f"not {self.project}/{self.environment}",
+                hint=again,
+            )
+        if not Path(record.plan_file).exists():
+            raise UsageError(f"the plan file {record.plan_file} is gone", hint=again)
+        serial = self.state_serial()
+        if serial != record.state_serial:
+            raise UsageError(
+                f"the saved plan is stale: state serial was {record.state_serial} at plan time, "
+                f"it is {serial} now",
+                hint=again,
+            )
+        if record.total_changes:
+            result = self.tools.terraform(
+                "apply", "-input=false", record.plan_file, cwd=self.module
+            )
+            if not result.ok:
+                raise SobresError(
+                    f"terraform apply failed: {_first_line(result.stderr)}",
+                    hint="the state is consistent; fix the problem and plan again",
+                )
+        record.applied_at = datetime.now(UTC).isoformat(timespec="seconds")
+        self.save_record(record)
+        outputs = self.outputs()
+        self.outputs_path.write_text(
+            json.dumps(outputs, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        return outputs
+
+    def outputs(self) -> dict[str, Any]:
+        """Terraform outputs feed the CLI; nothing is retyped by hand."""
+        result = self.tools.terraform("output", "-json", cwd=self.module)
+        if not result.ok:
+            return {}
+        try:
+            raw = json.loads(result.stdout or "{}")
+        except ValueError:
+            return {}
+        return {k: v.get("value") for k, v in raw.items() if isinstance(v, dict)}
+
+    def load_outputs(self) -> dict[str, Any]:
+        if not self.outputs_path.exists():
+            return {}
+        data = json.loads(self.outputs_path.read_text(encoding="utf-8"))
+        return dict(data) if isinstance(data, dict) else {}
+
+
+def data_resources_in(changes: dict[str, list[str]]) -> list[str]:
+    """Addresses of protected data resources a plan would delete."""
+    doomed = changes.get("delete", []) + changes.get("replace", [])
+    return sorted(a for a in doomed if a.split(".")[0] in DATA_RESOURCE_TYPES)
+
+
+def verified_export(path: Path) -> str:
+    """OH11: removing data needs a recorded verified export; return its sha256."""
+    if not path.exists() or not path.is_file():
+        raise UsageError(f"export {path} does not exist", hint="run: sobres db export --to <path>")
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    if path.stat().st_size == 0:
+        raise UsageError(f"export {path} is empty", hint="run: sobres db export --to <path>")
+    return digest.hexdigest()
+
+
+def preflight_reports(ctx: Any, *, only: tuple[str, ...] = CLOUD_CHECKS) -> list[CheckReport]:
+    """The cloud checks, as the deployment commands run them before any Terraform call."""
+    from sobres.doctor import run_checks
+
+    return run_checks(ctx, cloud=True, only=list(only))
+
+
+def require_preflight(ctx: Any) -> list[CheckReport]:
+    reports = preflight_reports(ctx)
+    failed = [r for r in reports if r.status == "fail"]
+    if failed:
+        lines = "; ".join(f"{r.name}: {r.message}" for r in failed)
+        fixes = " | ".join(f"{r.name} → {r.fix_hint}" for r in failed if r.fix_hint)
+        raise ConfigurationError(f"cloud preflight failed: {lines}", hint=fixes)
+    return reports
+
+
+def informational_reports(deployment: Deployment) -> list[CheckReport]:
+    """OH9: the workload envelope and the cost assumptions, stated before any spend."""
+    rows = [
+        CheckReport(
+            "environment",
+            "deployment",
+            "ok",
+            f"{deployment.environment} in {deployment.project} ({deployment.region}); "
+            f"state gs://{deployment.state_bucket}/{deployment.state_prefix}",
+            None,
+            detail={
+                "environment": deployment.environment,
+                "project": deployment.project,
+                "region": deployment.region,
+                "state_bucket": deployment.state_bucket,
+            },
+        ),
+        CheckReport(
+            "module",
+            "deployment",
+            "ok",
+            f"terraform module {MODULE_DIR.name}/ ({len(list(MODULE_DIR.glob('*.tf')))} files)",
+            None,
+            detail={"module": str(MODULE_DIR)},
+        ),
+    ]
+    for name, text in WORKLOAD_LIMITS.items():
+        rows.append(CheckReport(f"workload:{name}", "deployment", "ok", text, None))
+    rows.append(
+        CheckReport(
+            "billing",
+            "deployment",
+            "warn",
+            COST_ASSUMPTIONS,
+            "set 50/80/100% budget alerts in the console; application quotas cap spend, "
+            "alerts do not",
+        )
+    )
+    return rows

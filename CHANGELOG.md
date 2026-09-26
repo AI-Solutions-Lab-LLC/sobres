@@ -11,6 +11,25 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Google Cloud deployment from the CLI (0018 wave D4a, #89). Settings
+  `gcp_project`, `gcp_region` (no defaults; a cloud command without a project
+  exits 3 naming the fix), `secrets_backend` (`file` | `gcp`) and `cloud_env`.
+  `sobres doctor --cloud` reports gcloud login, project, the pinned Terraform
+  range, the state bucket, IAM and every Secret Manager secret by name with its
+  fix. `sobres secrets set <setting>` prompts without echo and forwards the value
+  from memory to `gcloud secrets versions add --data-file=-`; the argument form
+  is refused, and in `gcp` mode so is `config set` of a secret. `sobres secrets
+  list` shows names and versions only. `sobres deploy cloud-run
+  check|plan|apply|destroy` drive the Terraform module that now ships inside the
+  package: remote state in the project's own bucket, a saved plan applied exactly
+  or refused (missing, stale, local state, HTTP), and a destroy that keeps the
+  buckets and Firestore database unless `--include-data` is confirmed twice with
+  a verified export on record. CI formats and validates the module with no
+  credentials and never applies it. The hosted runtime itself (D1–D3) and
+  `deploy cloud-run test` (D4b) are still planned.
+
 ### Changed
 
 - Publication is armed. The `PAGES_ENABLED`, `RELEASE_ENABLED` and
