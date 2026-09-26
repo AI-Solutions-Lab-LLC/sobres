@@ -66,7 +66,9 @@ def check(p: CheckParams, ctx: Context) -> DoctorReport:
     from sobres.api import auth  # deferred: FastAPI is a `[web]` extra
 
     reports = run_checks(ctx, offline=p.offline)
-    token_configured = auth.stored_token(ctx.storage.kv) is not None
+    token_configured = (
+        None if ctx.config.cloud_mode else auth.stored_token(ctx.storage.kv) is not None
+    )
     reports += dep.deployment_reports(
         ctx.config, host=p.host, port=p.port, token_configured=token_configured
     )

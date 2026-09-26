@@ -20,7 +20,15 @@ from typing import Any
 import platformdirs
 
 from sobres.core.errors import ConfigurationError
-from sobres.settings import CONFIG_FILE, DB_URL, Setting, all_settings, get_setting
+from sobres.settings import (
+    CONFIG_FILE,
+    DB_URL,
+    GCP_PROJECT,
+    SECRETS_BACKEND,
+    Setting,
+    all_settings,
+    get_setting,
+)
 
 APP_NAME = "sobres"
 CONFIG_FILENAME = "config.toml"
@@ -184,6 +192,29 @@ class Config:
     @property
     def exists(self) -> bool:
         return self.path.exists()
+
+    @property
+    def cloud_mode(self) -> bool:
+        """All-or-nothing: cloud mode keeps no local database and no key in the file.
+
+        ``secrets_backend = gcp`` is the switch `sobres init` sets when the answer to
+        "local or cloud" is cloud. In that mode state lives in the hosted profile and the
+        local install is the operator's terminal for deploying and diagnosing it.
+        """
+        return str(self.get(SECRETS_BACKEND.key) or "file") == "gcp"
+
+    def local_database_conflict(self) -> str | None:
+        """In cloud mode, where a local SQLite database is still configured from, else None."""
+        if not self.cloud_mode:
+            return None
+        url = str(self.get(DB_URL.key) or "")
+        if url and not url.startswith("sqlite:"):
+            return None  # an external backend is not local
+        return self.source(DB_URL.key) if url else "default"
+
+    def cloud_project(self) -> str | None:
+        value = self.get(GCP_PROJECT.key)
+        return str(value) if value else None
 
 
 def resolve(

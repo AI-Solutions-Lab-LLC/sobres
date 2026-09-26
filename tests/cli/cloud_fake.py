@@ -417,6 +417,8 @@ def cloud_environment(
         "SOBRES_GCP_REGION": REGION,
         "SOBRES_SECRETS_BACKEND": backend,
     }
+    if backend == "gcp":
+        overlay["SOBRES_DB_URL"] = ""  # all cloud: a cloud install keeps no local database
     return overlay, state_path
 
 

@@ -18,6 +18,12 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   project, the hosted profile deployed with `sobres deploy cloud-run`). Cloud
   asks for the project id (validated) and region, neither defaulted, and sends
   each key typed to Secret Manager. `--mode local|cloud` answers it up front.
+  The answer is all-or-nothing: cloud mode keeps no SQLite database on the
+  machine (state commands refuse and point at `sobres init --mode local`, the
+  storage doctor lines skip, and a local database still configured is a
+  failing `mode` line), while local mode touches no cloud at all.
+- `sobres update`: the same command as `sobres upgrade`, pulling the newest
+  release from PyPI with whatever installed sobres here.
 - Google Cloud deployment from the CLI (0018 wave D4a, #89). Settings
   `gcp_project`, `gcp_region` (no defaults; a cloud command without a project
   exits 3 naming the fix), `secrets_backend` (`file` | `gcp`) and `cloud_env`.

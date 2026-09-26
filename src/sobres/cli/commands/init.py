@@ -155,15 +155,15 @@ def _current_mode(values: dict[str, Any], explicit: dict[str, str], ctx: Context
 def _ask_mode(ctx: Context, current: Mode) -> Mode:
     """The first question of the wizard: where will sobres run?"""
     ctx.note("")
-    ctx.note("Where will sobres run?")
+    ctx.note("Where will sobres run? One or the other: everything local, or everything cloud.")
     ctx.note(
-        "  local  — everything on this machine: a SQLite database and API keys in the "
-        "config file (mode 0600)"
+        "  local  — everything stays on this machine: a SQLite database and API keys in the "
+        "config file (mode 0600); nothing touches Google Cloud"
     )
     ctx.note(
-        "  cloud  — Google Cloud: API keys stored securely in Secret Manager in your project, "
-        "the hosted profile deployed from this terminal with `sobres deploy cloud-run`; "
-        "local commands keep working"
+        "  cloud  — everything goes to Google Cloud: API keys stored securely in Secret "
+        "Manager in your project, portfolios and runs in the hosted profile you deploy from "
+        "this terminal with `sobres deploy cloud-run`; this machine keeps no database"
     )
     ctx.note(f"  current: {current}")
     while True:
@@ -221,6 +221,10 @@ def _apply_mode(
         changed.append(SECRETS_BACKEND.key)
     if mode != "cloud":
         return
+    if str(values.get(DB_URL.key) or "").startswith("sqlite:"):
+        values.pop(DB_URL.key)  # all cloud: no local database stays configured
+        changed.append(DB_URL.key)
+        ctx.note(f"  {DB_URL.key} removed from the config file: cloud mode keeps no local database")
     for setting, validate, example in (
         (GCP_PROJECT, cloud.validate_project_id, "my-research-lab-42"),
         (GCP_REGION, None, "us-central1"),
@@ -401,8 +405,10 @@ def init(p: InitParams, ctx: Context) -> InitReport:
         clock=ctx.clock,
     )
     try:
-        storage = fresh.storage
-        db_location = storage.location
+        if mode == "cloud":
+            db_location = "none (cloud mode: state lives in the hosted profile)"
+        else:
+            db_location = fresh.storage.location
         reports = run_checks(fresh, offline=p.offline)
     finally:
         fresh.close()

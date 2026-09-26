@@ -50,6 +50,7 @@
     "serve": "/commands/serve",
     "serve.token.rotate": "/commands/serve.token.rotate",
     "upgrade": "/commands/upgrade",
+    "update": "/commands/update",
     "watchlist.add": "/commands/watchlist.add",
     "watchlist.delete": "/commands/watchlist.delete",
     "watchlist.list": "/commands/watchlist.list",

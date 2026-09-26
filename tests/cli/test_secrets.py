@@ -459,3 +459,88 @@ def test_init_asks_local_or_cloud_first_and_cloud_collects_project_and_region(
     assert 'secrets_backend = "gcp"' in (tmp_path / "fresh" / "config.toml").read_text(
         encoding="utf-8"
     )
+
+
+# ------------------------------------------------------ all local, or all cloud
+def test_cloud_mode_keeps_no_local_database_and_local_mode_touches_no_cloud(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path
+) -> None:
+    """Scenario: OH1 Restart and revision replacement (the no-local-fallback half).
+
+    One install is one or the other: in cloud mode nothing on this machine holds
+    portfolios, runs or cached data, and a lingering local database is a failing line.
+    """
+    overlay, state_path = cloud_environment(env, tmp_path)
+    # A local SQLite URL left in the environment of a cloud install is a mix.
+    mixed = cli(
+        "doctor",
+        "--offline",
+        "--format",
+        "json",
+        env_extra={**overlay, "SOBRES_DB_URL": env["SOBRES_DB_URL"]},
+    )
+    checks = {c["name"]: c for c in json.loads(mixed.stdout)["checks"]}
+    assert mixed.exit_code == 1
+    assert checks["mode"]["status"] == "fail"
+    assert (
+        "cloud mode, yet a local SQLite database is configured (db_url from env)"
+        in checks["mode"]["message"]
+    )
+    assert "sobres config unset db_url" in checks["mode"]["fix_hint"]
+    assert "sobres init --mode local" in checks["mode"]["fix_hint"]
+    for name in ("db-url", "db-reachable", "db-schema", "cache", "disk-space"):
+        assert checks[name]["status"] == "skip" and "cloud mode" in checks[name]["message"], name
+    # Pure cloud: no database anywhere; state commands refuse with the way out.
+    pure = overlay
+    clean = cli("doctor", "--offline", "--format", "json", env_extra=pure)
+    checks = {c["name"]: c for c in json.loads(clean.stdout)["checks"]}
+    assert clean.exit_code == 0, clean.stdout
+    assert (
+        checks["mode"]["message"]
+        == f"cloud: no local database; API keys in Secret Manager in {PROJECT}"
+    )
+    for args in (["portfolio", "list"], ["run", "list"], ["cache", "info"], ["db", "info"]):
+        refused = cli(*args, env_extra=pure)
+        assert refused.exit_code == 3, args
+        assert "cloud mode keeps no local database" in refused.stderr
+        assert "sobres init --mode local" in refused.stderr
+    assert not (tmp_path / "data" / "sobres.db").exists()
+    # The operator's tools still work without a database.
+    for args in (
+        ["config", "show"],
+        ["secrets", "list"],
+        ["deploy", "cloud-run", "check", "--project", PROJECT, "--offline"],
+        ["deploy", "check", "--offline", "--host", "127.0.0.1"],
+    ):
+        result = cli(*args, env_extra=pure)
+        assert result.exit_code == 0, (args, result.stderr)
+    # Local mode: the SQLite database, keys in the file, and no cloud call at all.
+    local = {**overlay, "SOBRES_SECRETS_BACKEND": "file", "SOBRES_DB_URL": env["SOBRES_DB_URL"]}
+    before = len(read_state(state_path).get("calls", []))
+    plain = cli("doctor", "--offline", "--format", "json", env_extra=local)
+    checks = {c["name"]: c for c in json.loads(plain.stdout)["checks"]}
+    assert checks["mode"]["message"].startswith("local: SQLite at ")
+    assert checks["db-reachable"]["status"] == "ok"
+    assert (tmp_path / "data" / "sobres.db").exists()
+    assert len(read_state(state_path).get("calls", [])) == before
+
+
+def test_init_cloud_removes_a_local_database_from_the_file(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: OH1 Restart and revision replacement (the setup half)."""
+    overlay, _ = cloud_environment(env, tmp_path, state={"secrets": {}}, backend="file")
+    overlay = {**overlay, "SOBRES_DB_URL": "", "SOBRES_GCP_PROJECT": "", "SOBRES_GCP_REGION": ""}
+    config = Path(env["SOBRES_CONFIG_FILE"])
+    write_config_file(config, {"db_url": "sqlite:///" + (tmp_path / "old.db").as_posix()})
+    _terminal(monkeypatch)
+    answers = "c\ntyped-project-7\nus-central1\n" + SENTINEL_KEY + "\n"
+    result = cli("init", "--offline", input=answers, env_extra=overlay)
+    assert result.exit_code == 0, result.stderr
+    assert (
+        "db_url removed from the config file: cloud mode keeps no local database" in result.stderr
+    )
+    text = config.read_text(encoding="utf-8")
+    assert "db_url" not in text and 'secrets_backend = "gcp"' in text
+    assert "database: none (cloud mode" in result.stdout
+    assert "mode: cloud" in result.stdout

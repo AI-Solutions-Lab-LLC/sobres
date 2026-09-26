@@ -82,7 +82,8 @@ sobres deploy check                            # doctor's checks plus mount, bin
 
 ```bash
 pip install sobres          # (once the first release is published)
-sobres init                             # guided setup: keys, storage — ends by running doctor
+sobres init                             # guided setup: local or cloud, keys — ends by running doctor
+sobres update                           # pull the newest release with the installer that installed it
 sobres doctor                           # every check tells you what's wrong and how to fix it
 ```
 

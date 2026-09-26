@@ -352,7 +352,49 @@ for _setting in all_settings():
         )
 
 
+CLOUD_MODE_SKIP = "cloud mode: no local database; state lives in the hosted profile"
+
+
+def _mode(ctx: Any) -> CheckResult:
+    """One install is all local or all cloud; a mix is a failing line with the fix."""
+    config = ctx.config
+    if not config.cloud_mode:
+        return CheckResult(
+            "ok",
+            f"local: SQLite at {config.db_url.split('://', 1)[-1].lstrip('/') or 'default'}, "
+            "API keys in the config file",
+            detail={"mode": "local"},
+        )
+    conflict = config.local_database_conflict()
+    if conflict is not None and conflict != "default":
+        return CheckResult(
+            "fail",
+            f"cloud mode, yet a local SQLite database is configured (db_url from {conflict})",
+            "one or the other: sobres config unset db_url  (or make it local: "
+            "sobres init --mode local)",
+            detail={"mode": "cloud", "db_url_source": conflict},
+        )
+    project = config.cloud_project()
+    if not project:
+        return CheckResult(
+            "warn",
+            "cloud mode without a project",
+            "run: sobres init --mode cloud  (asks for the project and region)",
+            detail={"mode": "cloud"},
+        )
+    return CheckResult(
+        "ok",
+        f"cloud: no local database; API keys in Secret Manager in {project}",
+        detail={"mode": "cloud", "project": project},
+    )
+
+
+declare_check(Check("mode", "configuration", _mode))
+
+
 def _db_url(ctx: Any) -> CheckResult:
+    if ctx.config.cloud_mode:
+        return CheckResult("skip", CLOUD_MODE_SKIP)
     url = ctx.config.db_url
     scheme = url_scheme(url)
     from sobres.data.storage.base import registered_backends
@@ -370,6 +412,8 @@ declare_check(Check("db-url", "storage", _db_url))
 
 
 def _db_reachable(ctx: Any) -> CheckResult:
+    if ctx.config.cloud_mode:
+        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     if not storage.integrity_check():
         return CheckResult(
@@ -387,6 +431,8 @@ declare_check(Check("db-reachable", "storage", _db_reachable))
 
 
 def _db_schema(ctx: Any) -> CheckResult:
+    if ctx.config.cloud_mode:
+        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     pending = storage.pending_migrations()
     if pending:
@@ -407,6 +453,8 @@ declare_check(Check("db-schema", "storage", _db_schema, fix=_fix_db_schema))
 
 
 def _cache(ctx: Any) -> CheckResult:
+    if ctx.config.cloud_mode:
+        return CheckResult("skip", CLOUD_MODE_SKIP)
     stats = ctx.storage.observations.cache_stats()
     if stats.entries == 0:
         return CheckResult("ok", "cache is empty")
@@ -425,6 +473,8 @@ declare_check(Check("cache", "storage", _cache))
 
 
 def _disk_space(ctx: Any) -> CheckResult:
+    if ctx.config.cloud_mode:
+        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     location = Path(storage.location) if storage.location != ":memory:" else Path.cwd()
     probe = location if location.exists() else location.parent

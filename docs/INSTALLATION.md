@@ -124,6 +124,11 @@ Principles the design holds to:
   backup bucket and Firestore database go only with `--include-data`, a
   verified export whose checksum is recorded, and a second typed confirmation.
   The state bucket always stays.
+- **All local, or all cloud.** The wizard's first answer decides both where
+  keys live and where state lives. Cloud mode keeps no SQLite database on the
+  machine: portfolios, runs and cached data belong to the hosted profile, and a
+  local state command says so and points at `sobres init --mode local`. A
+  local database still configured in cloud mode is a failing doctor line.
 - **One doctor, before and after.** `deploy cloud-run check` (and
   `doctor --cloud`) runs the prerequisites, then, once an apply has been
   recorded, the running service and its image against the last apply, the

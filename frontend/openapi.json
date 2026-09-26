@@ -7405,6 +7405,46 @@
         ]
       }
     },
+    "/api/v1/update": {
+      "post": {
+        "description": "Update sobres from PyPI with the installer that installed it (same as upgrade).",
+        "operationId": "update_api_v1_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpgradeParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update sobres from PyPI with the installer that installed it (same as upgrade).",
+        "tags": [
+          "root"
+        ]
+      }
+    },
     "/api/v1/upgrade": {
       "post": {
         "description": "Upgrade sobres with the installer that installed it.",
