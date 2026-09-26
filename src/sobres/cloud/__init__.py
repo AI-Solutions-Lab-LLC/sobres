@@ -1220,8 +1220,88 @@ def preflight_reports(
     return run_checks(ctx, cloud=True, offline=offline, only=list(only))
 
 
-def require_preflight(ctx: Any) -> list[CheckReport]:
-    reports = preflight_reports(ctx)
+SECURE_STORAGE_NOTE = (
+    "It will be stored securely in Google Secret Manager in your project ({name} in {project}): "
+    "encrypted at rest, read only by the deployed service's own identity, never written to "
+    "this machine, a log, a flag or Terraform state."
+)
+
+
+def is_interactive(ctx: Any) -> bool:
+    return bool(getattr(ctx, "prompt", None) is not None or getattr(ctx, "interactive", False))
+
+
+def offer_missing_secrets(
+    ctx: Any,
+    project: str,
+    *,
+    only: tuple[CloudSecret, ...] = SECRETS,
+    tools: CloudTools | None = None,
+) -> list[str]:
+    """At a terminal, ask for each missing secret and forward it to Secret Manager.
+
+    Explains where the value goes before asking, prompts without echo, and never keeps
+    the value. Optional secrets may be skipped with an empty answer; a required one that
+    is skipped is left missing for the caller to report. Returns the settings stored.
+    """
+    if not is_interactive(ctx):
+        return []
+    tools = tools or tools_for(ctx)
+    stored: list[str] = []
+    for secret in only:
+        if secret_status(tools, project, secret).present:
+            continue
+        ctx.note("")
+        ctx.note(
+            f"{secret.setting.key} is not in Secret Manager in {project}"
+            + ("" if secret.required else " (optional)")
+            + f": {secret.setting.description}"
+        )
+        ctx.note("  " + SECURE_STORAGE_NOTE.format(name=secret.name, project=project))
+        if secret.setting.obtain:
+            ctx.note(f"  obtain: {secret.setting.obtain}")
+        label = f"  {secret.setting.key} (not echoed" + (
+            ")" if secret.required else "; enter to skip)"
+        )
+        value = str(ctx.ask(label, secret=True)).strip()
+        if not value:
+            ctx.note(
+                "  skipped"
+                + (
+                    "; the deployment needs it: run sobres secrets set "
+                    f"{secret.setting.key} when you have it"
+                    if secret.required
+                    else ""
+                )
+            )
+            continue
+        version = add_secret_version(tools, project, secret, value)
+        del value
+        ctx.note(f"  stored as {secret.name} version {version} in project {project}")
+        stored.append(secret.setting.key)
+    return stored
+
+
+def require_preflight(ctx: Any, *, need_secrets: bool = True) -> list[CheckReport]:
+    """The deploy stage's gate: every prerequisite, or exit 3 listing each with its fix.
+
+    A missing secret at a terminal is asked for first (and stored in Secret Manager)
+    rather than reported; without a terminal it is reported with the fix. A destroy does
+    not need the secrets, so it neither asks for nor requires them.
+    """
+    secret_checks = tuple(f"cloud:secret:{s.setting.key}" for s in SECRETS)
+    only = (
+        CLOUD_CHECKS if need_secrets else tuple(c for c in CLOUD_CHECKS if c not in secret_checks)
+    )
+    reports = preflight_reports(ctx, only=only)
+    project = ctx.config.get(GCP_PROJECT.key)
+    missing = [r for r in reports if r.name in secret_checks and r.status in ("fail", "warn")]
+    if need_secrets and missing and project and is_interactive(ctx):
+        wanted = tuple(
+            s for s in SECRETS if f"cloud:secret:{s.setting.key}" in {r.name for r in missing}
+        )
+        if offer_missing_secrets(ctx, str(project), only=wanted):
+            reports = preflight_reports(ctx, only=only)
     failed = [r for r in reports if r.status == "fail"]
     if failed:
         lines = "; ".join(f"{r.name}: {r.message}" for r in failed)

@@ -214,7 +214,7 @@ def destroy(p: CloudRunDestroyParams, ctx: Context) -> MessageResult:
                 hint="run: sobres db export --to <path>  then pass that file",
             )
         export_sha = cloud.verified_export(p.export)
-    cloud.require_preflight(ctx)
+    cloud.require_preflight(ctx, need_secrets=False)  # removing compute needs no secret
     deployment.prepare_module()
     deployment.init()
     lines: list[str] = []

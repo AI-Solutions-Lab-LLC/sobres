@@ -2,7 +2,8 @@
 
 Scenarios: OH14 Doctor names every missing secret and its fix; OH15 Secrets are
 entered once, in memory, never on disk; OH16 Project and region are configuration
-with no default.
+with no default; OH12 Secrets by name only (the prompt half: a missing secret at a
+terminal is asked for and stored in Secret Manager, at setup and before a deploy).
 """
 
 from __future__ import annotations
@@ -237,3 +238,167 @@ def test_no_module_template_or_test_carries_a_project_id_as_a_default() -> None:
             if path.is_file() and path.suffix in {".py", ".tf", ".yml", ".yaml", ".json"}:
                 assert AUDIT_PROJECT not in path.read_text(encoding="utf-8", errors="ignore"), path
     assert STATE_ENV not in {name for s in all_settings() for name in s.env_names}
+
+
+# ------------------------------------------------ prompting at the deploy and setup stages
+def _terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CliRunner's input stream is not a terminal; the wizard and the deploy gate think it is."""
+    from sobres.cli.context import Context
+
+    original_build = Context.build
+
+    def interactive_build(*args: Any, **kwargs: Any) -> Any:
+        context = original_build(*args, **kwargs)
+        context.interactive = True
+        return context
+
+    monkeypatch.setattr(Context, "build", interactive_build)
+
+
+def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securely(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: OH12 Secrets by name only (the prompt half, deploy stage)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}, "serial": 0})
+    _terminal(monkeypatch)
+    # Required FRED key typed, optional Alpaca pair skipped with empty answers.
+    result = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        input=SENTINEL_KEY + "\n\n\n",
+        env_extra=overlay,
+    )
+    assert result.exit_code == 0, result.stderr
+    assert f"fred_api_key is not in Secret Manager in {PROJECT}" in result.stderr
+    assert "stored securely in Google Secret Manager in your project" in result.stderr
+    assert f"({FRED_SECRET} in {PROJECT})" in result.stderr
+    assert "never written to this machine, a log, a flag or Terraform state" in result.stderr
+    assert "fred.stlouisfed.org" in result.stderr  # where to obtain it
+    assert f"stored as {FRED_SECRET} version 1 in project {PROJECT}" in result.stderr
+    assert (
+        "alpaca_key_id is not in Secret Manager" in result.stderr and "(optional)" in result.stderr
+    )
+    assert result.stderr.count("skipped") == 2
+    assert SENTINEL_KEY not in result.stdout + result.stderr
+    versions = read_state(state_path)["secrets"][FRED_SECRET]
+    assert versions == [{"n": 1, "sha256": hashlib.sha256(SENTINEL_KEY.encode()).hexdigest()}]
+    assert "sobres-api-key-alpaca-key" not in read_state(state_path)["secrets"]
+    assert not _files_containing(tmp_path, SENTINEL_KEY, skip=state_path)
+    assert "plan for poc" in result.stdout  # the deploy went on with the secret in place
+    # A required secret skipped at the prompt is still the actionable failure, not a crash.
+    state = read_state(state_path)
+    state["secrets"] = {}
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    skipped = cli(
+        "deploy",
+        "cloud-run",
+        "apply",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        input="\n\n\n",
+        env_extra=overlay,
+    )
+    assert skipped.exit_code == 3
+    assert "the deployment needs it: run sobres secrets set fred_api_key" in skipped.stderr
+    assert f"cloud:secret:fred_api_key: {FRED_SECRET} missing" in skipped.stderr
+    # Removing compute neither asks for nor needs the secrets.
+    gone = cli(
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        PROJECT,
+        env_extra=overlay,
+    )
+    assert gone.exit_code == 0, gone.stderr
+    assert "is not in Secret Manager" not in gone.stderr
+
+
+def test_a_deploy_without_a_terminal_reports_the_missing_secret_instead_of_hanging(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path
+) -> None:
+    """Scenario: OH12 Secrets by name only (the prompt half, no terminal)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}})
+    result = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        input=SENTINEL_KEY + "\n",
+        env_extra=overlay,
+    )
+    assert result.exit_code == 3 and "run: sobres secrets set fred_api_key" in result.stderr
+    assert "is not in Secret Manager" not in result.stderr  # no prompt was rendered
+    assert read_state(state_path)["secrets"] == {}  # stdin was never read as a value
+
+
+def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: OH12 Secrets by name only (the prompt half, setup stage)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}})
+    _terminal(monkeypatch)
+    # The default wizard asks only the essential setting; in gcp mode that goes to the cloud.
+    result = cli("init", "--offline", input=SENTINEL_KEY + "\n", env_extra=overlay)
+    assert result.exit_code == 0, result.stderr
+    assert f"fred_api_key is not in Secret Manager in {PROJECT}" in result.stderr
+    assert "stored securely in Google Secret Manager in your project" in result.stderr
+    assert f"stored as {FRED_SECRET} version 1 in project {PROJECT}" in result.stderr
+    config = Path(env["SOBRES_CONFIG_FILE"])
+    assert config.exists() and "fred_api_key" not in config.read_text(encoding="utf-8")
+    assert SENTINEL_KEY not in result.stdout + result.stderr
+    assert not _files_containing(tmp_path, SENTINEL_KEY, skip=state_path)
+    assert (
+        read_state(state_path)["secrets"][FRED_SECRET][0]["sha256"]
+        == hashlib.sha256(SENTINEL_KEY.encode()).hexdigest()
+    )
+    # Present already: the wizard says so and only replaces on request.
+    again = cli("init", "--offline", input="\n", env_extra=overlay)
+    assert again.exit_code == 0, again.stderr
+    assert f"fred_api_key: present in Secret Manager as {FRED_SECRET} (version 1)" in again.stderr
+    assert len(read_state(state_path)["secrets"][FRED_SECRET]) == 1
+    # A key already in the file is moved out of it, with consent.
+    write_config_file(config, {"fred_api_key": SENTINEL_KEY, "log_level": "INFO"})
+    moved = cli("init", "--offline", input="y\n", env_extra=overlay)
+    assert moved.exit_code == 0, moved.stderr
+    assert "move it to Secret Manager and remove it from the file?" in moved.stdout
+    assert f"stored as {FRED_SECRET} version 2; removed from the file" in moved.stderr
+    text = config.read_text(encoding="utf-8")
+    assert "fred_api_key" not in text and 'log_level = "INFO"' in text
+    # Without a terminal the file is left alone and doctor reports it; --set is refused.
+    stale = cli(
+        "init",
+        "--offline",
+        "--non-interactive",
+        "--set",
+        "fred_api_key=" + SENTINEL_KEY,
+        env_extra=overlay,
+    )
+    assert stale.exit_code == 2 and "run: sobres secrets set fred_api_key" in stale.stderr
+    assert SENTINEL_KEY not in stale.stdout + stale.stderr
+    quiet = cli(
+        "init",
+        "--offline",
+        "--non-interactive",
+        env_extra={**overlay, "SOBRES_FRED_API_KEY": SENTINEL_KEY},
+    )
+    assert quiet.exit_code == 0, quiet.stderr
+    assert "fred_api_key" not in config.read_text(encoding="utf-8")

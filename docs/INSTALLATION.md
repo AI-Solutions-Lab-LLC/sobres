@@ -99,7 +99,12 @@ Principles the design holds to:
   in your project. When one is missing, `sobres doctor --cloud` says which, and
   `sobres secrets set <setting>` asks for it without echo (or reads one line
   from a pipe) and forwards it from memory to
-  `gcloud secrets versions add --data-file=-`. It never writes a value to disk,
+  `gcloud secrets versions add --data-file=-`. You are also asked at the two
+  moments it matters: `sobres init` in gcp mode sends each key you type to
+  Secret Manager instead of the file (and offers to move one it finds there),
+  and `deploy cloud-run plan|apply` asks for any missing secret before it
+  touches Terraform, saying where the value goes. Without a terminal both
+  report the missing name with the fix instead. It never writes a value to disk,
   a flag, a log, a Terraform variable or state; `secrets set <setting> <value>`
   is refused, and so is `config set` of a secret while `secrets_backend` is
   `gcp`.

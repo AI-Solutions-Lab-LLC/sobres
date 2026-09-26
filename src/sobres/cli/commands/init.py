@@ -14,13 +14,14 @@ from typing import Any
 
 from pydantic import Field
 
+from sobres import cloud
 from sobres.cli.commands.doctor import DoctorReport, build_report
 from sobres.cli.context import Context
 from sobres.config import display_value, ensure_secret_mode, read_config_file, write_config_file
-from sobres.core.errors import ConfigurationError
+from sobres.core.errors import ConfigurationError, UsageError
 from sobres.doctor import run_checks
 from sobres.registry import Params, register
-from sobres.settings import Setting, all_settings
+from sobres.settings import DB_URL, GCP_PROJECT, SECRETS_BACKEND, Setting, all_settings
 
 
 class InitParams(Params):
@@ -124,6 +125,57 @@ def _prompt_setting(setting: Setting, current: Any, ctx: Context, *, verify: boo
         return answer
 
 
+def _cloud_project(values: dict[str, Any], explicit: dict[str, str], ctx: Context) -> str | None:
+    """The Secret Manager project when the setup is in gcp mode, else None.
+
+    Read from this run's values first so `sobres init --advanced` that switches the
+    backend forwards the keys asked afterwards; otherwise from the resolved config.
+    """
+    backend = explicit.get(SECRETS_BACKEND.key) or values.get(SECRETS_BACKEND.key)
+    if backend is None:
+        backend = ctx.config.get(SECRETS_BACKEND.key)
+    if str(backend or "file") != "gcp":
+        return None
+    project = explicit.get(GCP_PROJECT.key) or values.get(GCP_PROJECT.key)
+    if project is None:
+        project = ctx.config.get(GCP_PROJECT.key)
+    return str(project) if project else None
+
+
+def _cloud_secret(
+    setting: Setting, values: dict[str, Any], ctx: Context, project: str, changed: list[str]
+) -> None:
+    """In gcp mode a secret setting goes to Secret Manager, never into the file."""
+    secret = cloud.secret_for(setting.key)
+    tools = cloud.tools_for(ctx)
+    if values.get(setting.key) not in (None, ""):
+        ctx.note("")
+        ctx.note(f"{setting.key} is in the config file, and {SECRETS_BACKEND.key} is gcp.")
+        ctx.note("  " + cloud.SECURE_STORAGE_NOTE.format(name=secret.name, project=project))
+        if ctx.ask_confirm(
+            "  move it to Secret Manager and remove it from the file?", default=True
+        ):
+            version = cloud.add_secret_version(tools, project, secret, str(values.pop(setting.key)))
+            changed.append(setting.key)
+            ctx.note(f"  stored as {secret.name} version {version}; removed from the file")
+        return
+    status = cloud.secret_status(tools, project, secret)
+    if status.present:
+        ctx.note("")
+        ctx.note(
+            f"{setting.key}: present in Secret Manager as {secret.name} "
+            f"(version {status.latest_version})"
+        )
+        if ctx.ask_confirm("  replace it with a new version?", default=False):
+            value = str(ctx.ask(f"  {setting.key} (not echoed)", secret=True)).strip()
+            if value:
+                version = cloud.add_secret_version(tools, project, secret, value)
+                del value
+                ctx.note(f"  stored as {secret.name} version {version}")
+        return
+    cloud.offer_missing_secrets(ctx, project, only=(secret,), tools=tools)
+
+
 @register(
     "init",
     "Guided setup: the essentials by default, everything with --advanced; ends by running doctor.",
@@ -155,13 +207,24 @@ def init(p: InitParams, ctx: Context) -> InitReport:
         if interactive and setting.advanced and not p.advanced and setting.key not in explicit:
             skipped_advanced += 1  # neither prompted nor written; an existing value survives
             continue
+        cloud_project = _cloud_project(values, explicit, ctx)
+        is_cloud_secret = setting.secret and setting.key != DB_URL.key and cloud_project is not None
         if setting.key in explicit:
+            if is_cloud_secret:
+                raise UsageError(
+                    f"--set {setting.key} is refused: {SECRETS_BACKEND.key} is gcp and a "
+                    "secret is never taken as an argument or written to the file",
+                    hint=f"run: sobres secrets set {setting.key}  (prompted without echo, "
+                    "stored in Secret Manager)",
+                )
             setting.coerce(explicit[setting.key])
             if values.get(setting.key) != explicit[setting.key]:
                 values[setting.key] = explicit[setting.key]
                 changed.append(setting.key)
             continue
         if not interactive:
+            if is_cloud_secret:
+                continue  # never into the file; `sobres secrets set` or a terminal run stores it
             env_value = next(
                 (ctx.environ[n] for n in setting.env_names if ctx.environ.get(n)), None
             )
@@ -175,6 +238,9 @@ def init(p: InitParams, ctx: Context) -> InitReport:
                         f"set {setting.env} in the environment or pass --set {setting.key}=<value>"
                     ),
                 )
+            continue
+        if is_cloud_secret and cloud_project is not None:
+            _cloud_secret(setting, values, ctx, cloud_project, changed)
             continue
         new = _prompt_setting(setting, values.get(setting.key), ctx, verify=p.verify)
         if new is None:
