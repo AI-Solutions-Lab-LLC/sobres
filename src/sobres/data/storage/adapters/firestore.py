@@ -176,10 +176,14 @@ def _ordered(
     items: list[tuple[str, dict[str, Any]]], order: Sequence[Order]
 ) -> list[tuple[str, dict[str, Any]]]:
     out = list(items)
+    # Least significant key first; each pass is a stable sort, and ``reverse=True`` keeps
+    # that stability for equal keys (reversing the list afterwards would not: it flips the
+    # order of ties decided by the earlier passes, which a coarse clock produces).
     for field_name, descending in reversed(list(order)):
-        out.sort(key=lambda item: (item[1].get(field_name) is None, item[1].get(field_name)))
-        if descending:
-            out.reverse()
+        out.sort(
+            key=lambda item: (item[1].get(field_name) is None, item[1].get(field_name)),
+            reverse=descending,
+        )
     return out
 
 

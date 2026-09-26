@@ -226,8 +226,11 @@ def test_preflight_failures_stop_before_terraform(
     assert f"state bucket gs://{PROJECT}-sobres-tfstate is missing" in result.stderr
     assert "bootstrap" in result.stderr and f"-var=project={PROJECT}" in result.stderr
     assert not any(c[0] in ("init", "plan", "apply") for c in calls(state_path, "terraform"))
-    # Without the binaries at all, every line still carries its install step.
-    bare = {**overlay, "PATH": env.get("PATH", "")}
+    # Without the binaries at all, every line still carries its install step. A PATH with
+    # nothing on it, not the runner's: CI machines may carry a real gcloud.
+    empty_bin = tmp_path / "empty-bin"
+    empty_bin.mkdir()
+    bare = {**overlay, "PATH": str(empty_bin)}
     check = cli(
         "deploy", "cloud-run", "check", "--project", PROJECT, "--format", "json", env_extra=bare
     )
