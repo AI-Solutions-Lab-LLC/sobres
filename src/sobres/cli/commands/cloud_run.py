@@ -12,6 +12,7 @@ a recorded verified export.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import Field
@@ -20,18 +21,42 @@ from sobres import cloud
 from sobres.cli.commands.doctor import DoctorReport, build_report
 from sobres.cli.commands.secrets import terminal_only
 from sobres.cli.context import Context
+from sobres.config import resolve
 from sobres.core.errors import UsageError
 from sobres.registry import Params, register
 from sobres.results import MessageResult
+from sobres.settings import GCP_PROJECT
 
 ENV_HELP = "Environment: smoke or poc (default: the cloud_env setting)."
+PROJECT_HELP = (
+    "Google Cloud project id to act on. Required on every deploy cloud-run command and "
+    "never taken from a setting, so nothing deploys into a project nobody typed."
+)
 
 
-def _deployment(ctx: Context, env: str | None) -> cloud.Deployment:
-    return cloud.Deployment(ctx.config, cloud.tools_for(ctx), environment=env)
+def _scoped(ctx: Context, project: str | None) -> Context:
+    """A context whose configuration names exactly the project the operator typed.
+
+    The preflight checks read ``gcp_project`` from the configuration; scoping it to the
+    explicit argument makes them, Terraform and the secret names agree on one project.
+    """
+    chosen = cloud.resolve_project(ctx.config, project, deploying=True)
+    config = resolve({GCP_PROJECT.key: chosen}, ctx.environ, path=ctx.config.path)
+    return replace(ctx, config=config)
+
+
+def _deployment(
+    ctx: Context, env: str | None, project: str | None
+) -> tuple[Context, cloud.Deployment]:
+    scoped = _scoped(ctx, project)
+    deployment = cloud.Deployment(
+        scoped.config, cloud.tools_for(scoped), project=project, environment=env
+    )
+    return scoped, deployment
 
 
 class CloudRunCheckParams(Params):
+    project: str | None = Field(default=None, description=PROJECT_HELP)
     env: str | None = Field(default=None, description=ENV_HELP)
     strict: bool = Field(default=False, description="Exit 1 on warnings as well as failures.")
 
@@ -43,14 +68,15 @@ class CloudRunCheckParams(Params):
     human_default=True,
 )
 def check(p: CloudRunCheckParams, ctx: Context) -> DoctorReport:
-    deployment = _deployment(ctx, p.env)
-    reports = cloud.preflight_reports(ctx) + cloud.informational_reports(deployment)
+    scoped, deployment = _deployment(ctx, p.env, p.project)
+    reports = cloud.preflight_reports(scoped) + cloud.informational_reports(deployment)
     report = build_report(reports, strict=p.strict)
-    ctx.pending_exit_code = report.exit_code
+    ctx.pending_exit_code = report.exit_code  # on the caller's context, which the CLI reads
     return report
 
 
 class CloudRunPlanParams(Params):
+    project: str | None = Field(default=None, description=PROJECT_HELP)
     env: str | None = Field(default=None, description=ENV_HELP)
     image: str | None = Field(
         default=None,
@@ -63,16 +89,19 @@ class CloudRunPlanParams(Params):
     "Verify prerequisites, then write a saved Terraform plan and print what it changes.",
     result=MessageResult,
     emits_data=False,
-    example="deploy cloud-run plan --env poc --image aisolutionslab/sobres@sha256:<digest>",
+    example=(
+        "deploy cloud-run plan --project <project-id> --env poc "
+        "--image aisolutionslab/sobres@sha256:<digest>"
+    ),
 )
 def plan(p: CloudRunPlanParams, ctx: Context) -> MessageResult:
     terminal_only(ctx, "deploy cloud-run plan")
-    deployment = _deployment(ctx, p.env)
+    ctx, deployment = _deployment(ctx, p.env, p.project)
     if p.image is None:
         raise UsageError(
             "plan needs --image: the hosted profile deploys an immutable digest",
-            hint="run: sobres deploy cloud-run plan --env poc --image "
-            "aisolutionslab/sobres@sha256:<digest>",
+            hint=f"run: sobres deploy cloud-run plan --project {deployment.project} --env poc "
+            "--image aisolutionslab/sobres@sha256:<digest>",
         )
     image = cloud.validate_image(p.image)
     cloud.require_preflight(ctx)
@@ -87,13 +116,14 @@ def plan(p: CloudRunPlanParams, ctx: Context) -> MessageResult:
         lines.extend(f"  {action}: {address}" for address in addresses)
     lines.append(f"saved to {record.plan_file} (state serial {record.state_serial})")
     lines.append(
-        "review it, then: sobres deploy cloud-run apply --env "
-        f"{deployment.environment}  (applies exactly this plan)"
+        f"review it, then: sobres deploy cloud-run apply --project {deployment.project} "
+        f"--env {deployment.environment}  (applies exactly this plan)"
     )
     return MessageResult(message="\n".join(lines))
 
 
 class CloudRunApplyParams(Params):
+    project: str | None = Field(default=None, description=PROJECT_HELP)
     env: str | None = Field(default=None, description=ENV_HELP)
 
 
@@ -102,15 +132,17 @@ class CloudRunApplyParams(Params):
     "Apply the saved plan exactly; refuses a missing or stale plan.",
     result=MessageResult,
     emits_data=False,
+    example="deploy cloud-run apply --project <project-id> --env poc",
 )
 def apply(p: CloudRunApplyParams, ctx: Context) -> MessageResult:
     terminal_only(ctx, "deploy cloud-run apply")
-    deployment = _deployment(ctx, p.env)
+    ctx, deployment = _deployment(ctx, p.env, p.project)
     record = deployment.load_record()
     if record is None:
         raise UsageError(
             f"no saved plan for {deployment.environment}",
-            hint=f"run: sobres deploy cloud-run plan --env {deployment.environment}  first",
+            hint=f"run: sobres deploy cloud-run plan --project {deployment.project} "
+            f"--env {deployment.environment}  first",
         )
     cloud.require_preflight(ctx)
     deployment.prepare_module()
@@ -128,6 +160,7 @@ def apply(p: CloudRunApplyParams, ctx: Context) -> MessageResult:
 
 
 class CloudRunDestroyParams(Params):
+    project: str | None = Field(default=None, description=PROJECT_HELP)
     env: str | None = Field(default=None, description=ENV_HELP)
     confirm: str | None = Field(
         default=None,
@@ -161,10 +194,11 @@ def _confirm(ctx: Context, given: str | None, project: str, what: str) -> None:
     "Remove compute, schedules and bindings; data resources only with --include-data.",
     result=MessageResult,
     emits_data=False,
+    example="deploy cloud-run destroy --project <project-id> --env smoke",
 )
 def destroy(p: CloudRunDestroyParams, ctx: Context) -> MessageResult:
     terminal_only(ctx, "deploy cloud-run destroy")
-    deployment = _deployment(ctx, p.env)
+    ctx, deployment = _deployment(ctx, p.env, p.project)
     export_sha: str | None = None
     if p.include_data:
         if p.export is None:

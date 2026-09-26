@@ -8,6 +8,7 @@ protects data; OH12 Secrets by name only; OH9 Workload and billing disclosure
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -48,19 +49,30 @@ def test_plan_then_apply_the_saved_plan(
     """Scenario: OH10 Plan then apply the saved plan."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
     # An apply with no saved plan is refused with the fix.
-    nothing = cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    nothing = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert nothing.exit_code == 2 and "no saved plan for poc" in nothing.stderr
-    assert "sobres deploy cloud-run plan --env poc" in nothing.stderr
+    assert f"sobres deploy cloud-run plan --project {PROJECT} --env poc" in nothing.stderr
     # plan: prerequisites first, then init against remote state, then a saved plan.
     planned = cli(
-        "deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
     )
     assert planned.exit_code == 0, planned.stderr
     assert f"plan for poc in {PROJECT} (us-central1): 12 to create" in planned.stdout
     for address in DATA_RESOURCES + COMPUTE_RESOURCES:
         assert f"  create: {address}" in planned.stdout
     assert "saved to" in planned.stdout and "(state serial 0)" in planned.stdout
-    assert "sobres deploy cloud-run apply --env poc" in planned.stdout
+    assert f"sobres deploy cloud-run apply --project {PROJECT} --env poc" in planned.stdout
     gcloud_calls = calls(state_path, "gcloud")
     tf_calls = calls(state_path, "terraform")
     assert gcloud_calls[0][:2] == ["auth", "list"]
@@ -80,7 +92,9 @@ def test_plan_then_apply_the_saved_plan(
     assert (_workdir(env) / "module" / "main.tf").exists()
     assert not (_workdir(env) / "module" / "bootstrap").exists()
     # apply runs exactly that plan file.
-    applied = cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    applied = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert applied.exit_code == 0, applied.stderr
     assert "applied deploy plan for poc: 12 to create" in applied.stdout
     assert "service_url: https://sobres-poc-web-abc123-uc.a.run.app" in applied.stdout
@@ -90,19 +104,47 @@ def test_plan_then_apply_the_saved_plan(
     assert outputs["service_url"].startswith("https://")
     assert set(read_state(state_path)["resources"]) == set(DATA_RESOURCES + COMPUTE_RESOURCES)
     # The same plan cannot be applied twice.
-    twice = cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    twice = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert twice.exit_code == 2 and "already applied" in twice.stderr
     # A stale plan (state moved on since it was written) is refused.
-    cli("deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay)
+    cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
     state = read_state(state_path)
     state["serial"] += 1
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    stale = cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    stale = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert stale.exit_code == 2 and "stale" in stale.stderr and "plan --env poc" in stale.stderr
     assert not any(c[0] == "apply" for c in calls(state_path, "terraform")[-3:])
     # A plan for one environment is never applied to another.
-    cli("deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay)
-    other = cli("deploy", "cloud-run", "apply", "--env", "smoke", env_extra=overlay)
+    cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    other = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "smoke", env_extra=overlay
+    )
     assert other.exit_code == 2 and "no saved plan for smoke" in other.stderr
 
 
@@ -118,6 +160,8 @@ def test_plan_refuses_local_state_floating_tags_and_http(
         "deploy",
         "cloud-run",
         "plan",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--image",
@@ -125,22 +169,33 @@ def test_plan_refuses_local_state_floating_tags_and_http(
         env_extra=overlay,
     )
     assert tag.exit_code == 2 and "not pinned by digest" in tag.stderr
-    none = cli("deploy", "cloud-run", "plan", "--env", "poc", env_extra=overlay)
+    none = cli(
+        "deploy", "cloud-run", "plan", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert none.exit_code == 2 and "needs --image" in none.stderr
     assert not state_path.exists()  # refused before any binary ran
     local = _workdir(env) / "module"
     local.mkdir(parents=True)
     (local / "terraform.tfstate").write_text("{}", encoding="utf-8")
     refused = cli(
-        "deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
     )
     assert refused.exit_code == 2 and "local Terraform state" in refused.stderr
     assert not any(c[0] in ("init", "plan") for c in calls(state_path, "terraform"))
     api_ctx = make_context(environ=overlay, surface="api")
     with pytest.raises(UsageError, match="terminal command"):
-        plan(CloudRunPlanParams(env="poc", image=IMAGE), api_ctx)
+        plan(CloudRunPlanParams(project=PROJECT, env="poc", image=IMAGE), api_ctx)
     with pytest.raises(UsageError, match="terminal command"):
-        apply(CloudRunApplyParams(env="poc"), api_ctx)
+        apply(CloudRunApplyParams(project=PROJECT, env="poc"), api_ctx)
 
 
 def test_preflight_failures_stop_before_terraform(
@@ -150,7 +205,18 @@ def test_preflight_failures_stop_before_terraform(
     overlay, state_path = cloud_environment(
         env, tmp_path, state={"unauthenticated": True, "terraform_version": "1.5.7", "buckets": []}
     )
-    result = cli("deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay)
+    result = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
     assert result.exit_code == 3
     assert "cloud:gcloud: gcloud has no active account" in result.stderr
     assert "gcloud auth login" in result.stderr
@@ -160,7 +226,9 @@ def test_preflight_failures_stop_before_terraform(
     assert not any(c[0] in ("init", "plan", "apply") for c in calls(state_path, "terraform"))
     # Without the binaries at all, every line still carries its install step.
     bare = {**overlay, "PATH": env.get("PATH", "")}
-    check = cli("deploy", "cloud-run", "check", "--format", "json", env_extra=bare)
+    check = cli(
+        "deploy", "cloud-run", "check", "--project", PROJECT, "--format", "json", env_extra=bare
+    )
     checks = {c["name"]: c for c in json.loads(check.stdout)["checks"]}
     assert check.exit_code == 1
     assert "not installed" in checks["cloud:gcloud"]["message"]
@@ -174,21 +242,52 @@ def test_destroy_through_the_cli_protects_data(
 ) -> None:
     """Scenario: OH11 Destroy through the CLI protects data."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
-    cli("deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay)
-    cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    cli("deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay)
     everything = set(DATA_RESOURCES + COMPUTE_RESOURCES)
     assert set(read_state(state_path)["resources"]) == everything
     # No confirmation (non-interactive) → nothing removed; wrong confirmation → nothing removed.
-    silent = cli("deploy", "cloud-run", "destroy", "--env", "poc", env_extra=overlay)
+    silent = cli(
+        "deploy", "cloud-run", "destroy", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert silent.exit_code == 2 and "confirmation does not match the project id" in silent.stderr
     wrong = cli(
-        "deploy", "cloud-run", "destroy", "--env", "poc", "--confirm", "other", env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        "other",
+        env_extra=overlay,
     )
     assert wrong.exit_code == 2 and f"type {PROJECT} exactly" in wrong.stderr
     assert set(read_state(state_path)["resources"]) == everything
     # The project id typed back removes compute and leaves every data resource.
     gone = cli(
-        "deploy", "cloud-run", "destroy", "--env", "poc", "--confirm", PROJECT, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        PROJECT,
+        env_extra=overlay,
     )
     assert gone.exit_code == 0, gone.stderr
     for address in COMPUTE_RESOURCES:
@@ -198,7 +297,16 @@ def test_destroy_through_the_cli_protects_data(
     assert "artifact bucket, backup bucket, Firestore database and state bucket stay" in gone.stdout
     assert set(read_state(state_path)["resources"]) == set(DATA_RESOURCES)
     again = cli(
-        "deploy", "cloud-run", "destroy", "--env", "poc", "--confirm", PROJECT, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        PROJECT,
+        env_extra=overlay,
     )
     assert again.exit_code == 0 and "nothing to destroy in poc" in again.stdout
     # Data goes only with --include-data, a verified export and a second confirmation.
@@ -206,6 +314,8 @@ def test_destroy_through_the_cli_protects_data(
         "deploy",
         "cloud-run",
         "destroy",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--confirm",
@@ -219,6 +329,8 @@ def test_destroy_through_the_cli_protects_data(
         "deploy",
         "cloud-run",
         "destroy",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--confirm",
@@ -234,6 +346,8 @@ def test_destroy_through_the_cli_protects_data(
         "deploy",
         "cloud-run",
         "destroy",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--confirm",
@@ -253,6 +367,8 @@ def test_destroy_through_the_cli_protects_data(
         "deploy",
         "cloud-run",
         "destroy",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--confirm",
@@ -277,6 +393,8 @@ def test_destroy_through_the_cli_protects_data(
         "deploy",
         "cloud-run",
         "destroy",
+        "--project",
+        PROJECT,
         "--env",
         "poc",
         "--confirm",
@@ -296,7 +414,16 @@ def test_secrets_by_name_only(cli: Callable[..., Any], env: dict[str, str], tmp_
     """Scenario: OH12 Secrets by name only."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}, "serial": 0})
     blocked = cli(
-        "deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
     )
     assert blocked.exit_code == 3
     assert f"cloud:secret:fred_api_key: {FRED_SECRET} missing" in blocked.stderr
@@ -310,17 +437,30 @@ def test_secrets_by_name_only(cli: Callable[..., Any], env: dict[str, str], tmp_
     stored = cli("secrets", "set", "fred_api_key", input=SENTINEL_KEY + "\n", env_extra=overlay)
     assert stored.exit_code == 0
     planned = cli(
-        "deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
     )
     assert planned.exit_code == 0, planned.stderr
-    applied = cli("deploy", "cloud-run", "apply", "--env", "poc", env_extra=overlay)
+    applied = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
     assert applied.exit_code == 0, applied.stderr
     for argv in calls(state_path, "terraform"):
         joined = " ".join(argv)
         assert SENTINEL_KEY not in joined and "api_key" not in joined.lower()
     for path in (_workdir(env) / "plan.json", _workdir(env) / "outputs.json"):
         assert SENTINEL_KEY not in path.read_text(encoding="utf-8")
-    check = cli("deploy", "cloud-run", "check", "--format", "json", env_extra=overlay)
+    check = cli(
+        "deploy", "cloud-run", "check", "--project", PROJECT, "--format", "json", env_extra=overlay
+    )
     fred = next(
         c for c in json.loads(check.stdout)["checks"] if c["name"] == "cloud:secret:fred_api_key"
     )
@@ -366,7 +506,16 @@ def test_check_discloses_workload_limits_and_cost_assumptions(
     """Scenario: OH9 Workload and billing disclosure (preflight half)."""
     overlay, _ = cloud_environment(env, tmp_path)
     result = cli(
-        "deploy", "cloud-run", "check", "--env", "smoke", "--format", "json", env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "check",
+        "--project",
+        PROJECT,
+        "--env",
+        "smoke",
+        "--format",
+        "json",
+        env_extra=overlay,
     )
     assert result.exit_code == 0, result.stderr
     checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
@@ -380,7 +529,116 @@ def test_check_discloses_workload_limits_and_cost_assumptions(
     assert "market data is budgeted separately" in checks["billing"]["message"]
     assert "application quotas cap spend" in checks["billing"]["fix_hint"]
     assert checks["cloud:secret:alpaca_key_id"]["status"] == "warn"  # optional, said so
-    strict = cli("deploy", "cloud-run", "check", "--strict", env_extra=overlay)
+    strict = cli(
+        "deploy", "cloud-run", "check", "--project", PROJECT, "--strict", env_extra=overlay
+    )
     assert strict.exit_code == 1
-    table = cli("deploy", "cloud-run", "check", env_extra=overlay)
+    table = cli("deploy", "cloud-run", "check", "--project", PROJECT, env_extra=overlay)
     assert "workload:service" in table.stdout and "billing" in table.stdout
+
+
+# ------------------------------------------------------------------- OH16
+def test_the_project_is_an_explicit_input_to_every_deployment(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path
+) -> None:
+    """Scenario: OH16 Project and region are configuration with no default (deploy half).
+
+    A deployment never takes its project from a setting, a variable or a file: the
+    operator types it on every `deploy cloud-run` command, it is validated as a project
+    id, and it must agree with a configured `gcp_project` when one exists.
+    """
+    overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
+    configured = overlay["SOBRES_GCP_PROJECT"]
+    assert configured == PROJECT
+    for verb in ("check", "plan", "apply", "destroy"):
+        args = ["deploy", "cloud-run", verb, "--env", "poc"]
+        if verb == "plan":
+            args += ["--image", IMAGE]
+        result = cli(*args, env_extra=overlay)  # the setting is set, and still not enough
+        assert result.exit_code == 3, (verb, result.stderr)
+        assert "gcp_project was not given" in result.stderr
+        assert "SOBRES_GCP_PROJECT is not consulted" in result.stderr
+        assert "--project <project-id>" in result.stderr
+    assert read_state(state_path).get("calls", []) == []  # nothing was invoked
+    # A project that disagrees with the configured one is refused, not preferred.
+    other = cli(
+        "deploy", "cloud-run", "check", "--project", "another-project-42", env_extra=overlay
+    )
+    assert other.exit_code == 2 and "disagrees with the configured gcp_project" in other.stderr
+    assert read_state(state_path).get("calls", []) == []
+    # A malformed id is refused before anything runs.
+    bad = cli("deploy", "cloud-run", "check", "--project", "My Project", env_extra=overlay)
+    assert bad.exit_code == 2 and "not a Google Cloud project id" in bad.stderr
+    assert read_state(state_path).get("calls", []) == []
+    # With no setting at all, the typed project alone drives every check and Terraform call.
+    unset = {**overlay, "SOBRES_GCP_PROJECT": ""}
+    check = cli(
+        "deploy",
+        "cloud-run",
+        "check",
+        "--project",
+        "typed-project-7",
+        "--format",
+        "json",
+        env_extra=unset,
+    )
+    checks = {c["name"]: c for c in json.loads(check.stdout)["checks"]}
+    assert checks["cloud:project"]["message"] == "project typed-project-7"
+    assert (
+        checks["cloud:state-bucket"]["message"]
+        == "state bucket gs://typed-project-7-sobres-tfstate"
+    )
+    assert checks["environment"]["message"].startswith("poc in typed-project-7")
+    planned = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        "typed-project-7",
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=unset,
+    )
+    assert planned.exit_code == 0, planned.stderr
+    plan_call = next(c for c in calls(state_path, "terraform") if c[0] == "plan")
+    assert "-var=project=typed-project-7" in plan_call
+    init_call = next(c for c in calls(state_path, "terraform") if c[0] == "init")
+    assert "-backend-config=bucket=typed-project-7-sobres-tfstate" in init_call
+    assert _record(env)["project"] == "typed-project-7"
+    # Secrets commands take --project as an override of the setting, under the same rule.
+    listed = cli(
+        "secrets", "list", "--project", "typed-project-7", "--format", "json", env_extra=unset
+    )
+    assert listed.exit_code == 0
+    clash = cli("secrets", "list", "--project", "typed-project-7", env_extra=overlay)
+    assert clash.exit_code == 2 and "disagrees" in clash.stderr
+
+
+def test_nothing_in_the_package_names_a_project() -> None:
+    """Scenario: OH16 Project and region are configuration with no default (package half)."""
+    from sobres.settings import GCP_PROJECT
+
+    assert GCP_PROJECT.default is None
+    src = REPO / "src" / "sobres"
+    project_like = re.compile(r"""["'](?:[a-z][a-z0-9-]{4,28}[a-z0-9])["']""")
+    for path in list(src.rglob("*.py")) + list(src.rglob("*.tf")):
+        text = path.read_text(encoding="utf-8")
+        for match in project_like.finditer(text):
+            token = match.group(0).strip("\"'")
+            # Identifiers that look like project ids but are not: command and check names,
+            # secret names, resource names, labels, region examples.
+            assert not token.endswith(("-project", "-prod", "-dev", "-poc-1")), (path, token)
+            assert not re.search(r"\d{4,}$", token), (path, token)  # a numeric suffix is the tell
+    for path in src.rglob("*.tf"):
+        text = path.read_text(encoding="utf-8")
+        for block in re.findall(r'variable "project" \{(.*?)\n\}', text, re.S):
+            assert not re.search(r"^\s*default\s*=", block, re.M), path
+    assert (
+        'default = ""'
+        not in (cloud.MODULE_DIR / "variables.tf")
+        .read_text(encoding="utf-8")
+        .split('variable "project"')[1]
+        .split("variable ")[0]
+    )

@@ -103,9 +103,13 @@ Principles the design holds to:
   a flag, a log, a Terraform variable or state; `secrets set <setting> <value>`
   is refused, and so is `config set` of a secret while `secrets_backend` is
   `gcp`.
-- **Your project, your region.** `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`
-  have no defaults. A missing project is an exit-3 error naming the setting,
-  raised before `gcloud` or Terraform is touched.
+- **Your project, typed every time.** Every `deploy cloud-run` command takes
+  `--project <id>` and never reads it from a setting, a variable or a file, so
+  nothing can deploy into a project nobody typed; the id is validated, and one
+  that disagrees with a configured `gcp_project` is refused. `SOBRES_GCP_PROJECT`
+  and `SOBRES_GCP_REGION` have no defaults: `doctor --cloud` and `secrets` use
+  the setting (or `--project` as an override), and a missing value is an exit-3
+  error naming the fix, raised before `gcloud` or Terraform is touched.
 - **Plan, then apply that plan.** `plan` writes a saved plan beside your config
   file (`<config dir>/terraform/<env>/`) with its resource summary and the state
   serial; `apply` applies exactly that file and refuses a missing, stale or
@@ -139,17 +143,17 @@ sobres secrets set fred_api_key
 sobres secrets list                            # names and version numbers only, never values
 
 # 4. Provision through Terraform: plan, review, apply exactly that plan
-sobres deploy cloud-run check --env poc        # preflight plus workload limits and cost assumptions
-sobres deploy cloud-run plan --env poc --image aisolutionslab/sobres@sha256:<digest>
-sobres deploy cloud-run apply --env poc        # prints the Terraform outputs (service URL, buckets)
+sobres deploy cloud-run check --project <your-project-id> --env poc   # preflight, limits, costs
+sobres deploy cloud-run plan  --project <your-project-id> --env poc --image aisolutionslab/sobres@sha256:<digest>
+sobres deploy cloud-run apply --project <your-project-id> --env poc   # prints the Terraform outputs
 
 # 5. Planned (D4b): test the remote instance from your machine, open it in your browser
 # sobres deploy cloud-run test --env poc
 # sobres open --remote poc
 
 # 6. Tear down compute; data resources survive unless --include-data is confirmed twice
-sobres deploy cloud-run destroy --env smoke
-sobres deploy cloud-run destroy --env smoke --include-data --export backup.db
+sobres deploy cloud-run destroy --project <your-project-id> --env smoke
+sobres deploy cloud-run destroy --project <your-project-id> --env smoke --include-data --export backup.db
 ```
 
 What Terraform creates and what it costs are in the 0018

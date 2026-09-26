@@ -21,9 +21,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   fix. `sobres secrets set <setting>` prompts without echo and forwards the value
   from memory to `gcloud secrets versions add --data-file=-`; the argument form
   is refused, and in `gcp` mode so is `config set` of a secret. `sobres secrets
-  list` shows names and versions only. `sobres deploy cloud-run
-  check|plan|apply|destroy` drive the Terraform module that now ships inside the
-  package: remote state in the project's own bucket, a saved plan applied exactly
+  list` shows names and versions only. `sobres deploy cloud-run check|plan|apply|destroy` take the project as an explicit
+  `--project <id>` on every call (never from a setting, validated, refused when it
+  disagrees with a configured `gcp_project`) and drive the Terraform module that
+  now ships inside the package: remote state in the project's own bucket, a saved plan applied exactly
   or refused (missing, stale, local state, HTTP), and a destroy that keeps the
   buckets and Firestore database unless `--include-data` is confirmed twice with
   a verified export on record. CI formats and validates the module with no

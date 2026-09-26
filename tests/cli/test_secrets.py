@@ -174,9 +174,13 @@ def test_project_and_region_are_configuration_with_no_default(
     overlay, state_path = cloud_environment(env, tmp_path)
     for missing in ("SOBRES_GCP_PROJECT",):
         without = {**overlay, missing: ""}
+        for args in (["secrets", "list"], ["secrets", "set", "fred_api_key"]):
+            result = cli(*args, input="x\n", env_extra=without)
+            assert result.exit_code == 3, (args, result.stdout, result.stderr)
+            assert "gcp_project is not set (SOBRES_GCP_PROJECT)" in result.stderr
+            assert "run: sobres config set gcp_project <project-id>" in result.stderr
+        # A deployment does not even read the setting: it wants --project, every time.
         for args in (
-            ["secrets", "list"],
-            ["secrets", "set", "fred_api_key"],
             ["deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE],
             ["deploy", "cloud-run", "apply"],
             ["deploy", "cloud-run", "destroy", "--confirm", PROJECT],
@@ -184,17 +188,35 @@ def test_project_and_region_are_configuration_with_no_default(
         ):
             result = cli(*args, input="x\n", env_extra=without)
             assert result.exit_code == 3, (args, result.stdout, result.stderr)
-            assert "gcp_project is not set (SOBRES_GCP_PROJECT)" in result.stderr
-            assert "run: sobres config set gcp_project <project-id>" in result.stderr
+            assert "gcp_project was not given" in result.stderr
+            assert "add: --project <project-id>" in result.stderr
     assert not state_path.exists()  # neither gcloud nor terraform was ever invoked
     no_region = {**overlay, "SOBRES_GCP_REGION": ""}
     result = cli(
-        "deploy", "cloud-run", "plan", "--env", "poc", "--image", IMAGE, env_extra=no_region
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=no_region,
     )
     assert result.exit_code == 3 and "sobres config set gcp_region" in result.stderr
     assert not state_path.exists()
     bad_env = cli(
-        "deploy", "cloud-run", "plan", "--env", "prod", "--image", IMAGE, env_extra=overlay
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "prod",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
     )
     assert bad_env.exit_code == 2 and "smoke, poc" in bad_env.stderr
 

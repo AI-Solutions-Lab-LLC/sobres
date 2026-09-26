@@ -11,11 +11,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
+
 from sobres import cloud
 from sobres.cli.context import Context
 from sobres.core.errors import UsageError
 from sobres.registry import Params, positional, register
 from sobres.results import MessageResult, RecordsResult
+
+PROJECT_HELP = (
+    "Google Cloud project id holding the secrets (default: the gcp_project setting; "
+    "a value that disagrees with it is refused)."
+)
 
 
 def terminal_only(ctx: Context, command: str) -> None:
@@ -34,6 +41,7 @@ class SecretsSetParams(Params):
             "Never pass the value here: it is asked for without echo, or read from a pipe."
         ),
     )
+    project: str | None = Field(default=None, description=PROJECT_HELP)
 
 
 def read_value(ctx: Context, secret: cloud.CloudSecret) -> str:
@@ -63,7 +71,7 @@ def secrets_set(p: SecretsSetParams, ctx: Context) -> MessageResult:
             ),
         )
     secret = cloud.secret_for(p.setting)
-    project = cloud.require_project(ctx.config)
+    project = cloud.resolve_project(ctx.config, p.project)
     value = read_value(ctx, secret)
     if not value:
         raise UsageError(
@@ -82,7 +90,7 @@ def secrets_set(p: SecretsSetParams, ctx: Context) -> MessageResult:
 
 
 class SecretsListParams(Params):
-    pass
+    project: str | None = Field(default=None, description=PROJECT_HELP)
 
 
 @register(
@@ -91,7 +99,7 @@ class SecretsListParams(Params):
     result=RecordsResult,
 )
 def secrets_list(p: SecretsListParams, ctx: Context) -> RecordsResult:
-    project = cloud.require_project(ctx.config)
+    project = cloud.resolve_project(ctx.config, p.project)
     tools = cloud.tools_for(ctx)
     rows = []
     for secret in cloud.SECRETS:

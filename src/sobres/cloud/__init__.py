@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -77,6 +78,20 @@ COST_ASSUMPTIONS = (
 # --------------------------------------------------------------------------- #
 
 
+PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
+"""Google's project-id shape: 6-30 chars, lowercase letters, digits and hyphens, letter first."""
+
+
+def validate_project_id(value: str) -> str:
+    project = value.strip()
+    if not PROJECT_ID.match(project):
+        raise UsageError(
+            f"{project!r} is not a Google Cloud project id",
+            hint="use the project *id* (lowercase, 6-30 characters), not its name or number",
+        )
+    return project
+
+
 def require_project(config: Config) -> str:
     """OH16: the project is configuration with no default; missing → exit 3 with the fix."""
     value = config.get(GCP_PROJECT.key)
@@ -85,7 +100,36 @@ def require_project(config: Config) -> str:
             f"{GCP_PROJECT.key} is not set ({GCP_PROJECT.env}); cloud commands need a project",
             hint=PROJECT_FIX,
         )
-    return str(value)
+    return validate_project_id(str(value))
+
+
+def resolve_project(config: Config, given: str | None, *, deploying: bool = False) -> str:
+    """The project a cloud command acts on.
+
+    A deployment takes it as an explicit ``--project`` argument, every time: no
+    setting, environment variable or file stands in for it, so nothing can deploy
+    into a project nobody typed. The other cloud commands accept ``--project`` as an
+    override of the ``gcp_project`` setting. Either way a value that disagrees with
+    a configured one is refused rather than silently preferred.
+    """
+    if given is None:
+        if deploying:
+            raise ConfigurationError(
+                f"{GCP_PROJECT.key} was not given: a deployment names its project explicitly "
+                f"with --project, and {GCP_PROJECT.env} is not consulted for that",
+                hint="add: --project <project-id>  (the id, never a default)",
+            )
+        return require_project(config)
+    project = validate_project_id(given)
+    configured = config.get(GCP_PROJECT.key)
+    if configured and str(configured) != project:
+        raise UsageError(
+            f"--project {project} disagrees with the configured {GCP_PROJECT.key} "
+            f"{configured} (from {config.source(GCP_PROJECT.key)})",
+            hint=f"pass the configured project, or change it: sobres config set "
+            f"{GCP_PROJECT.key} {project}",
+        )
+    return project
 
 
 def require_region(config: Config) -> str:
@@ -543,11 +587,13 @@ class Deployment:
         config: Config,
         tools: CloudTools,
         *,
+        project: str | None = None,
         environment: str | None = None,
         workdir: Path | None = None,
     ) -> None:
         # Settings first, binaries never: a missing project exits 3 before any call (OH16).
-        self.project = require_project(config)
+        # A deployment's project is the explicit argument it was given, never a default.
+        self.project = resolve_project(config, project, deploying=True)
         self.region = require_region(config)
         self.environment = environment_for(config, environment)
         self.tools = tools

@@ -2051,6 +2051,11 @@ export interface components {
              * @description Environment: smoke or poc (default: the cloud_env setting).
              */
             env?: string | null;
+            /**
+             * Project
+             * @description Google Cloud project id to act on. Required on every deploy cloud-run command and never taken from a setting, so nothing deploys into a project nobody typed.
+             */
+            project?: string | null;
         };
         /** CloudRunCheckParams */
         CloudRunCheckParams: {
@@ -2059,6 +2064,11 @@ export interface components {
              * @description Environment: smoke or poc (default: the cloud_env setting).
              */
             env?: string | null;
+            /**
+             * Project
+             * @description Google Cloud project id to act on. Required on every deploy cloud-run command and never taken from a setting, so nothing deploys into a project nobody typed.
+             */
+            project?: string | null;
             /**
              * Strict
              * @description Exit 1 on warnings as well as failures.
@@ -2094,6 +2104,11 @@ export interface components {
              * @default false
              */
             include_data: boolean;
+            /**
+             * Project
+             * @description Google Cloud project id to act on. Required on every deploy cloud-run command and never taken from a setting, so nothing deploys into a project nobody typed.
+             */
+            project?: string | null;
         };
         /** CloudRunPlanParams */
         CloudRunPlanParams: {
@@ -2107,6 +2122,11 @@ export interface components {
              * @description Image to deploy, pinned by digest: <repository>@sha256:<64 hex>.
              */
             image?: string | null;
+            /**
+             * Project
+             * @description Google Cloud project id to act on. Required on every deploy cloud-run command and never taken from a setting, so nothing deploys into a project nobody typed.
+             */
+            project?: string | null;
         };
         /** CommandsParams */
         CommandsParams: Record<string, never>;
@@ -3738,9 +3758,20 @@ export interface components {
             id: string;
         };
         /** SecretsListParams */
-        SecretsListParams: Record<string, never>;
+        SecretsListParams: {
+            /**
+             * Project
+             * @description Google Cloud project id holding the secrets (default: the gcp_project setting; a value that disagrees with it is refused).
+             */
+            project?: string | null;
+        };
         /** SecretsSetParams */
         SecretsSetParams: {
+            /**
+             * Project
+             * @description Google Cloud project id holding the secrets (default: the gcp_project setting; a value that disagrees with it is refused).
+             */
+            project?: string | null;
             /**
              * Setting
              * @description Setting key, e.g. fred_api_key.
