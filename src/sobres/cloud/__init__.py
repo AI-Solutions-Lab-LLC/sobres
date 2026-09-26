@@ -698,19 +698,7 @@ class Deployment:
             image=image, deploy_compute=deploy_compute, protect_data=protect_data
         )
         serial = self.state_serial()
-        args = ["plan", "-input=false", "-detailed-exitcode", f"-out={self.plan_path}"]
-        if destroy:
-            args.append("-destroy")
-        for key, value in variables.items():
-            rendered = str(value).lower() if isinstance(value, bool) else str(value)
-            args.append(f"-var={key}={rendered}")
-        result = self.tools.terraform(*args, cwd=self.module)
-        if result.returncode not in (0, 2):
-            raise SobresError(
-                f"terraform plan failed: {_first_line(result.stderr)}",
-                hint="fix the reported problem, then run plan again",
-            )
-        changes = self.plan_changes() if result.returncode == 2 else {}
+        changes = self._terraform_plan(variables, out=self.plan_path, destroy=destroy)
         record = PlanRecord(
             environment=self.environment,
             project=self.project,
@@ -725,8 +713,42 @@ class Deployment:
         self.record_path.write_text(record.to_json(), encoding="utf-8")
         return record
 
-    def plan_changes(self) -> dict[str, list[str]]:
-        result = self.tools.terraform("show", "-json", str(self.plan_path), cwd=self.module)
+    def _terraform_plan(
+        self, variables: dict[str, Any], *, out: Path, destroy: bool
+    ) -> dict[str, list[str]]:
+        """``terraform plan -detailed-exitcode -out``; the changes it would make, by action."""
+        args = ["plan", "-input=false", "-detailed-exitcode", f"-out={out}"]
+        if destroy:
+            args.append("-destroy")
+        for key, value in variables.items():
+            rendered = str(value).lower() if isinstance(value, bool) else str(value)
+            args.append(f"-var={key}={rendered}")
+        result = self.tools.terraform(*args, cwd=self.module)
+        if result.returncode not in (0, 2):
+            raise SobresError(
+                f"terraform plan failed: {_first_line(result.stderr)}",
+                hint="fix the reported problem, then run plan again",
+            )
+        return self.plan_changes(out) if result.returncode == 2 else {}
+
+    def drift(self) -> dict[str, list[str]] | None:
+        """What a plan with the last applied variables would change now: drift since apply.
+
+        Reads the working copy and remote state only; the saved plan and its record are
+        untouched. None when nothing was ever applied here.
+        """
+        record = self.load_record()
+        if record is None or record.applied_at is None:
+            return None
+        self.prepare_module()
+        self.init()
+        return self._terraform_plan(
+            dict(record.variables), out=self.workdir / "drift.tfplan", destroy=False
+        )
+
+    def plan_changes(self, plan_path: Path | None = None) -> dict[str, list[str]]:
+        target = plan_path or self.plan_path
+        result = self.tools.terraform("show", "-json", str(target), cwd=self.module)
         if not result.ok:
             raise SobresError(
                 f"terraform show failed: {_first_line(result.stderr)}",
@@ -830,11 +852,372 @@ def verified_export(path: Path) -> str:
     return digest.hexdigest()
 
 
-def preflight_reports(ctx: Any, *, only: tuple[str, ...] = CLOUD_CHECKS) -> list[CheckReport]:
+# --------------------------------------------------------------------------- #
+# After a deploy: what the last apply recorded, checked against what is running
+# --------------------------------------------------------------------------- #
+
+HEALTH_PATH = "/api/v1/health"
+HEALTH_TIMEOUT_S = 5.0
+ACCESSOR_ROLE = "roles/secretmanager.secretAccessor"
+
+
+def deployment_from_config(ctx: Any) -> Deployment | None:
+    """The environment the settings name, or None when no project is configured."""
+    project = ctx.config.get(GCP_PROJECT.key)
+    if not project or not ctx.config.get(GCP_REGION.key):
+        return None
+    return Deployment(ctx.config, tools_for(ctx), project=str(project))
+
+
+@dataclass(frozen=True)
+class Deployed:
+    """The recorded outputs of the last apply, or why there are none to check."""
+
+    deployment: Deployment | None
+    outputs: dict[str, Any]
+    skip: str | None
+
+    @property
+    def compute(self) -> bool:
+        return bool(self.outputs.get("service_url"))
+
+
+def deployed_for(ctx: Any) -> Deployed:
+    deployment = deployment_from_config(ctx)
+    if deployment is None:
+        return Deployed(
+            None, {}, f"{GCP_PROJECT.key} or {GCP_REGION.key} not set; nothing deployed"
+        )
+    outputs = deployment.load_outputs()
+    if not outputs:
+        return Deployed(
+            deployment,
+            {},
+            f"no apply recorded for {deployment.environment} beside {deployment.workdir.parent}; "
+            f"run: sobres deploy cloud-run plan --project {deployment.project} "
+            f"--env {deployment.environment}  then apply",
+        )
+    if not outputs.get("service_url"):
+        return Deployed(
+            deployment,
+            outputs,
+            f"compute is not deployed in {deployment.environment} (service_url is null)",
+        )
+    return Deployed(deployment, outputs, None)
+
+
+def _run_service(tools: CloudTools, project: str, region: str, name: str) -> dict[str, Any] | None:
+    result = tools.gcloud(
+        "run",
+        "services",
+        "describe",
+        name,
+        f"--project={project}",
+        f"--region={region}",
+        "--format=json",
+    )
+    if not result.ok:
+        return None
+    try:
+        return dict(json.loads(result.stdout or "{}"))
+    except ValueError:
+        return None
+
+
+def _ready(resource: dict[str, Any]) -> bool:
+    for condition in resource.get("status", {}).get("conditions", []):
+        if condition.get("type") == "Ready":
+            return str(condition.get("status")) == "True"
+    return False
+
+
+def _deployed_service(ctx: Any) -> CheckResult:
+    deployed = deployed_for(ctx)
+    if deployed.skip or deployed.deployment is None:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    dep = deployed.deployment
+    name = str(deployed.outputs.get("service_name") or "")
+    reapply = (
+        f"run: sobres deploy cloud-run plan --project {dep.project} --env {dep.environment} "
+        f"--image <digest>  then apply"
+    )
+    service = _run_service(dep.tools, dep.project, dep.region, name)
+    if service is None:
+        return CheckResult("fail", f"service {name} is not in {dep.project}/{dep.region}", reapply)
+    containers = service.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
+    running = str(containers[0].get("image", "")) if containers else ""
+    recorded = str(deployed.outputs.get("image") or "")
+    if recorded and running != recorded:
+        return CheckResult(
+            "fail",
+            f"service {name} runs {running or '(unknown image)'}, the last apply recorded "
+            f"{recorded}",
+            reapply,
+            detail={"running": running, "recorded": recorded},
+        )
+    if not _ready(service):
+        return CheckResult(
+            "fail",
+            f"service {name} is not Ready",
+            f"inspect: gcloud run services describe {name} --project={dep.project} "
+            f"--region={dep.region}",
+        )
+    revision = service.get("status", {}).get("latestReadyRevisionName", "?")
+    return CheckResult(
+        "ok",
+        f"service {name} Ready on {revision} with the recorded image",
+        detail={"service": name, "revision": revision, "image": running},
+    )
+
+
+declare_check(Check("deployed:service", "deployed", _deployed_service, cloud=True))
+
+
+def probe_health(url: str) -> tuple[bool, str]:
+    """GET the health endpoint; (ready, message). Never raises."""
+    import httpx
+
+    try:
+        response = httpx.get(url, timeout=HEALTH_TIMEOUT_S, follow_redirects=True)
+    except httpx.HTTPError as exc:
+        return False, f"unreachable ({type(exc).__name__})"
+    if response.status_code != 200:
+        return False, f"HTTP {response.status_code}"
+    try:
+        body = response.json()
+    except ValueError:
+        return False, "HTTP 200 but no JSON body"
+    if body.get("app") != "sobres":
+        return False, "HTTP 200 but not a sobres health document"
+    if not body.get("ready"):
+        failing = [k for k, v in dict(body.get("checks", {})).items() if v == "fail"]
+        return False, "not ready: " + (", ".join(failing) or "health check failed")
+    return True, f"ready, sobres {body.get('version')}"
+
+
+def _deployed_health(ctx: Any) -> CheckResult:
+    deployed = deployed_for(ctx)
+    if deployed.skip or deployed.deployment is None:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    url = str(deployed.outputs["service_url"]).rstrip("/") + HEALTH_PATH
+    ok, message = probe_health(url)
+    if not ok:
+        return CheckResult(
+            "fail",
+            f"{url}: {message}",
+            f"read the service logs: gcloud run services logs read "
+            f"{deployed.outputs.get('service_name')} --project={deployed.deployment.project} "
+            f"--region={deployed.deployment.region} --limit=50",
+        )
+    return CheckResult("ok", f"{url}: {message}", detail={"url": url})
+
+
+declare_check(Check("deployed:health", "deployed", _deployed_health, network=True, cloud=True))
+
+
+def _secret_policy_members(tools: CloudTools, project: str, name: str) -> set[str] | None:
+    result = tools.gcloud(
+        "secrets", "get-iam-policy", name, f"--project={project}", "--format=json"
+    )
+    if not result.ok:
+        return None
+    try:
+        bindings = json.loads(result.stdout or "{}").get("bindings", [])
+    except ValueError:
+        return None
+    return {
+        str(m) for b in bindings if b.get("role") == ACCESSOR_ROLE for m in b.get("members", [])
+    }
+
+
+def _deployed_secret_access(ctx: Any) -> CheckResult:
+    """OH13: the consuming identities, not the operator, can read each bound secret."""
+    deployed = deployed_for(ctx)
+    if deployed.skip or deployed.deployment is None:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    dep = deployed.deployment
+    accounts = {k: str(v) for k, v in dict(deployed.outputs.get("service_accounts") or {}).items()}
+    consumers = [f"serviceAccount:{accounts[k]}" for k in ("web", "jobs") if accounts.get(k)]
+    if not consumers:
+        return CheckResult("skip", "no runtime service accounts recorded")
+    missing: list[str] = []
+    checked = 0
+    for secret in SECRETS:
+        members = _secret_policy_members(dep.tools, dep.project, secret.name)
+        if members is None:
+            if secret.required:
+                missing.append(f"{secret.name} (policy unreadable)")
+            continue
+        checked += 1
+        for member in consumers:
+            if member not in members:
+                missing.append(f"{secret.name} for {member.split(':', 1)[1]}")
+    if missing:
+        return CheckResult(
+            "fail",
+            "runtime identities cannot read: " + "; ".join(missing),
+            f"the bindings are Terraform's: sobres deploy cloud-run plan --project {dep.project} "
+            f"--env {dep.environment} --image <digest>  then apply",
+            detail={"missing": missing},
+        )
+    return CheckResult(
+        "ok",
+        f"{len(consumers)} runtime identities hold {ACCESSOR_ROLE} on {checked} secrets",
+        detail={"consumers": consumers},
+    )
+
+
+declare_check(Check("deployed:secret-access", "deployed", _deployed_secret_access, cloud=True))
+
+
+def _deployed_jobs(ctx: Any) -> CheckResult:
+    deployed = deployed_for(ctx)
+    if deployed.skip or deployed.deployment is None:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    dep = deployed.deployment
+    jobs = {k: str(v) for k, v in dict(deployed.outputs.get("job_names") or {}).items()}
+    if not jobs:
+        return CheckResult("skip", "no jobs recorded")
+    problems: list[str] = []
+    summary: list[str] = []
+    for role, name in sorted(jobs.items()):
+        described = dep.tools.gcloud(
+            "run",
+            "jobs",
+            "describe",
+            name,
+            f"--project={dep.project}",
+            f"--region={dep.region}",
+            "--format=json",
+        )
+        if not described.ok:
+            problems.append(f"{name} missing")
+            continue
+        executions = dep.tools.gcloud(
+            "run",
+            "jobs",
+            "executions",
+            "list",
+            f"--job={name}",
+            f"--project={dep.project}",
+            f"--region={dep.region}",
+            "--limit=1",
+            "--format=json",
+        )
+        try:
+            latest = json.loads(executions.stdout or "[]") if executions.ok else []
+        except ValueError:
+            latest = []
+        if not latest:
+            summary.append(f"{role}: no execution yet")
+            continue
+        status = latest[0].get("status", {})
+        failed = int(status.get("failedCount", 0) or 0)
+        succeeded = int(status.get("succeededCount", 0) or 0)
+        if failed and not succeeded:
+            problems.append(f"{name} last execution failed")
+        else:
+            summary.append(f"{role}: last execution succeeded")
+    if problems:
+        first = next(iter(jobs.values()))
+        return CheckResult(
+            "fail" if any(p.endswith("missing") for p in problems) else "warn",
+            "; ".join(problems),
+            f"logs: gcloud run jobs executions list --job={first} --project={dep.project} "
+            f"--region={dep.region}  (re-apply if a job is missing)",
+        )
+    return CheckResult("ok", "; ".join(summary), detail={"jobs": jobs})
+
+
+declare_check(Check("deployed:jobs", "deployed", _deployed_jobs, cloud=True))
+
+
+def _deployed_schedules(ctx: Any) -> CheckResult:
+    deployed = deployed_for(ctx)
+    if deployed.skip or deployed.deployment is None:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    dep = deployed.deployment
+    jobs = {k: str(v) for k, v in dict(deployed.outputs.get("job_names") or {}).items()}
+    if not jobs:
+        return CheckResult("skip", "no schedules recorded")
+    problems: list[str] = []
+    states: list[str] = []
+    for role, name in sorted(jobs.items()):  # schedules share the job names by design
+        described = dep.tools.gcloud(
+            "scheduler",
+            "jobs",
+            "describe",
+            name,
+            f"--project={dep.project}",
+            f"--location={dep.region}",
+            "--format=json",
+        )
+        if not described.ok:
+            problems.append(f"{name} missing")
+            continue
+        try:
+            document = json.loads(described.stdout or "{}")
+        except ValueError:
+            document = {}
+        state = str(document.get("state", "UNKNOWN"))
+        if state != "ENABLED":
+            problems.append(f"{name} is {state}")
+        else:
+            states.append(f"{role}: {document.get('schedule', '?')} {document.get('timeZone', '')}")
+    if problems:
+        return CheckResult(
+            "warn",
+            "; ".join(problems),
+            f"resume: gcloud scheduler jobs resume <name> --project={dep.project} "
+            f"--location={dep.region}  (re-apply if one is missing)",
+        )
+    return CheckResult("ok", "; ".join(states))
+
+
+declare_check(Check("deployed:schedules", "deployed", _deployed_schedules, cloud=True))
+
+
+def _deployed_drift(ctx: Any) -> CheckResult:
+    deployed = deployed_for(ctx)
+    if deployed.deployment is None or not deployed.outputs:
+        return CheckResult("skip", deployed.skip or "nothing deployed")
+    dep = deployed.deployment
+    changes = dep.drift()
+    if changes is None:
+        return CheckResult("skip", "no applied plan recorded here")
+    if not changes:
+        return CheckResult(
+            "ok", f"no drift: live resources match the last apply in {dep.environment}"
+        )
+    listed = "; ".join(f"{k}: {', '.join(v)}" for k, v in sorted(changes.items()))
+    return CheckResult(
+        "warn",
+        f"drift since the last apply: {listed}",
+        f"review and reconcile: sobres deploy cloud-run plan --project {dep.project} "
+        f"--env {dep.environment} --image <digest>  then apply",
+        detail={"changes": changes},
+    )
+
+
+declare_check(Check("deployed:drift", "deployed", _deployed_drift, cloud=True))
+
+DEPLOYED_CHECKS: tuple[str, ...] = (
+    "deployed:service",
+    "deployed:health",
+    "deployed:secret-access",
+    "deployed:jobs",
+    "deployed:schedules",
+    "deployed:drift",
+)
+
+
+def preflight_reports(
+    ctx: Any, *, only: tuple[str, ...] = CLOUD_CHECKS, offline: bool = False
+) -> list[CheckReport]:
     """The cloud checks, as the deployment commands run them before any Terraform call."""
     from sobres.doctor import run_checks
 
-    return run_checks(ctx, cloud=True, only=list(only))
+    return run_checks(ctx, cloud=True, offline=offline, only=list(only))
 
 
 def require_preflight(ctx: Any) -> list[CheckReport]:

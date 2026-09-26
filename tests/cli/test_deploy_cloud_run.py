@@ -2,7 +2,9 @@
 
 Scenarios: OH10 Plan then apply the saved plan; OH11 Destroy through the CLI
 protects data; OH12 Secrets by name only; OH9 Workload and billing disclosure
-(the preflight half).
+(the preflight half); OH7 Deploy and diagnose the actual image (the diagnosis
+half); OH13 Runtime access and rotation are independently verified (the
+runtime-access half).
 """
 
 from __future__ import annotations
@@ -642,3 +644,166 @@ def test_nothing_in_the_package_names_a_project() -> None:
         .split('variable "project"')[1]
         .split("variable ")[0]
     )
+
+
+# -------------------------------------------------------------- OH7 / OH13
+def _deploy(cli: Callable[..., Any], overlay: dict[str, str]) -> None:
+    planned = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    assert planned.exit_code == 0, planned.stderr
+    applied = cli(
+        "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
+    assert applied.exit_code == 0, applied.stderr
+
+
+def _checks(cli: Callable[..., Any], overlay: dict[str, str], *extra: str) -> dict[str, Any]:
+    result = cli(
+        "deploy",
+        "cloud-run",
+        "check",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--format",
+        "json",
+        *extra,
+        env_extra=overlay,
+    )
+    return {c["name"]: c for c in json.loads(result.stdout)["checks"]}
+
+
+def test_after_an_apply_the_check_diagnoses_the_running_deployment(
+    cli: Callable[..., Any],
+    env: dict[str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scenario: OH7 Deploy and diagnose the actual image (the diagnosis half)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
+    probed: list[str] = []
+    monkeypatch.setattr(
+        cloud, "probe_health", lambda url: (probed.append(url), (True, "ready, sobres test"))[1]
+    )
+    # Before any apply every post-deploy line is a skip that says what to run.
+    before = _checks(cli, overlay)
+    for name in cloud.DEPLOYED_CHECKS:
+        assert before[name]["status"] == "skip", name
+        assert "no apply recorded for poc" in before[name]["message"]
+        assert (
+            f"sobres deploy cloud-run plan --project {PROJECT} --env poc" in before[name]["message"]
+        )
+    _deploy(cli, overlay)
+    after = _checks(cli, overlay)
+    assert after["deployed:service"]["status"] == "ok"
+    assert (
+        "sobres-poc-web Ready on sobres-poc-web-00001-abc with the recorded image"
+        in after["deployed:service"]["message"]
+    )
+    assert after["deployed:health"]["status"] == "ok"
+    assert probed == ["https://sobres-poc-web-abc123-uc.a.run.app/api/v1/health"]
+    assert after["deployed:jobs"]["message"] == "check: no execution yet; scan: no execution yet"
+    assert after["deployed:schedules"]["status"] == "ok"
+    assert "check: 30 22 * * 1-5 America/New_York" in after["deployed:schedules"]["message"]
+    assert (
+        after["deployed:drift"]["message"] == "no drift: live resources match the last apply in poc"
+    )
+    assert (_workdir(env) / "plan.json").exists()
+    assert _record(env)["applied_at"] is not None  # drift detection did not disturb the record
+    # --offline skips only the probe; `doctor --cloud` shows the same lines from the settings.
+    offline = _checks(cli, overlay, "--offline")
+    assert offline["deployed:health"]["status"] == "skip"
+    doctor = cli("doctor", "--cloud", "--offline", "--format", "json", env_extra=overlay)
+    names = {c["name"] for c in json.loads(doctor.stdout)["checks"]}
+    assert set(cloud.DEPLOYED_CHECKS) <= names
+    # The world drifts: a different image, an unready service, a paused schedule, a failed
+    # job, a resource deleted by hand. Each is one actionable line.
+    state = read_state(state_path)
+    state["image"] = "aisolutionslab/sobres@sha256:" + "cd" * 32
+    state["unready"] = True
+    state["paused"] = ["sobres-poc-scan"]
+    state["executions"] = {"sobres-poc-scan": [{"status": {"failedCount": 1, "succeededCount": 0}}]}
+    state["resources"] = [
+        r for r in state["resources"] if not r.startswith("google_service_account.jobs")
+    ]
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    monkeypatch.setattr(cloud, "probe_health", lambda url: (False, "HTTP 503"))
+    drifted = _checks(cli, overlay)
+    service = drifted["deployed:service"]
+    assert service["status"] == "fail" and "the last apply recorded " + IMAGE in service["message"]
+    assert f"plan --project {PROJECT} --env poc" in service["fix_hint"]
+    assert (
+        drifted["deployed:health"]["status"] == "fail"
+        and "HTTP 503" in drifted["deployed:health"]["message"]
+    )
+    assert "gcloud run services logs read sobres-poc-web" in drifted["deployed:health"]["fix_hint"]
+    assert drifted["deployed:jobs"]["status"] == "warn"
+    assert "sobres-poc-scan last execution failed" in drifted["deployed:jobs"]["message"]
+    assert drifted["deployed:schedules"]["status"] == "warn"
+    assert "sobres-poc-scan is PAUSED" in drifted["deployed:schedules"]["message"]
+    assert "gcloud scheduler jobs resume" in drifted["deployed:schedules"]["fix_hint"]
+    drift = drifted["deployed:drift"]
+    assert (
+        drift["status"] == "warn" and "create: google_service_account.jobs[0]" in drift["message"]
+    )
+    # After destroy the compute lines say so instead of failing.
+    gone = cli(
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        PROJECT,
+        env_extra=overlay,
+    )
+    assert gone.exit_code == 0, gone.stderr
+    torn = _checks(cli, overlay)
+    assert torn["deployed:service"]["status"] == "skip"
+    assert "compute is not deployed in poc" in torn["deployed:service"]["message"]
+
+
+def test_runtime_identities_must_hold_secret_access_not_just_the_operator(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: OH13 Runtime access and rotation are independently verified
+    (the runtime-access half)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
+    monkeypatch.setattr(cloud, "probe_health", lambda url: (True, "ready"))
+    _deploy(cli, overlay)
+    good = _checks(cli, overlay)["deployed:secret-access"]
+    assert good["status"] == "ok"
+    assert (
+        "2 runtime identities hold roles/secretmanager.secretAccessor on 1 secrets"
+        in good["message"]
+    )
+    # The operator can read the secret (every preflight line is green) and yet the jobs
+    # identity lost its binding: readiness is incomplete until the consumer can read it.
+    state = read_state(state_path)
+    state["secret_accessors"] = {
+        FRED_SECRET: [f"serviceAccount:sobres-poc-web@{PROJECT}.iam.gserviceaccount.com"]
+    }
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    checks = _checks(cli, overlay)
+    assert checks["cloud:secret:fred_api_key"]["status"] == "ok"
+    bad = checks["deployed:secret-access"]
+    assert bad["status"] == "fail"
+    assert f"{FRED_SECRET} for sobres-poc-jobs@{PROJECT}.iam.gserviceaccount.com" in bad["message"]
+    assert "the bindings are Terraform's" in bad["fix_hint"]
+    strict = cli(
+        "deploy", "cloud-run", "check", "--project", PROJECT, "--env", "poc", env_extra=overlay
+    )
+    assert strict.exit_code == 1

@@ -48,6 +48,13 @@ COMPUTE_RESOURCES = [
     "google_service_account.web[0]",
 ]
 FRED_SECRET = "sobres-api-key-fred-key"
+SERVICE = "google_cloud_run_v2_service.web[0]"
+SERVICE_URL = "https://sobres-poc-web-abc123-uc.a.run.app"
+JOBS = ['google_cloud_run_v2_job.research["check"]', 'google_cloud_run_v2_job.research["scan"]']
+SCHEDULES = [
+    'google_cloud_scheduler_job.research["check"]',
+    'google_cloud_scheduler_job.research["scan"]',
+]
 
 
 # --------------------------------------------------------------------------- #
@@ -92,7 +99,14 @@ def gcloud(args: list[str], stdin: str) -> int:
     return code
 
 
+def _service_accounts(state: dict[str, Any]) -> list[str]:
+    if SERVICE not in set(state.get("resources", [])):
+        return []
+    return [f"sobres-poc-{role}@{PROJECT}.iam.gserviceaccount.com" for role in ("web", "jobs")]
+
+
 def _gcloud(state: dict[str, Any], args: list[str], stdin: str) -> int:
+    resources = set(state.get("resources", []))
     if args[:2] == ["auth", "list"]:
         if state.get("unauthenticated"):
             return 0
@@ -157,6 +171,68 @@ def _gcloud(state: dict[str, Any], args: list[str], stdin: str) -> int:
         number = len(versions) + 1
         versions.append({"n": number, "sha256": hashlib.sha256(stdin.encode("utf-8")).hexdigest()})
         print(f"projects/123/secrets/{name}/versions/{number}")
+        return 0
+    if args[:2] == ["secrets", "get-iam-policy"]:
+        name = args[2]
+        if name not in _secrets(state):
+            print("ERROR: NOT_FOUND", file=sys.stderr)
+            return 1
+        members = [f"serviceAccount:{sa}" for sa in _service_accounts(state)]
+        override = state.get("secret_accessors", {}).get(name)
+        if override is not None:
+            members = list(override)
+        bindings = (
+            [{"role": "roles/secretmanager.secretAccessor", "members": members}] if members else []
+        )
+        print(json.dumps({"bindings": bindings}))
+        return 0
+    if args[:3] == ["run", "services", "describe"]:
+        if SERVICE not in resources:
+            print("ERROR: NOT_FOUND", file=sys.stderr)
+            return 1
+        print(
+            json.dumps(
+                {
+                    "metadata": {"name": args[3]},
+                    "spec": {
+                        "template": {"spec": {"containers": [{"image": state.get("image", IMAGE)}]}}
+                    },
+                    "status": {
+                        "url": SERVICE_URL,
+                        "latestReadyRevisionName": f"{args[3]}-00001-abc",
+                        "conditions": [
+                            {"type": "Ready", "status": "False" if state.get("unready") else "True"}
+                        ],
+                    },
+                }
+            )
+        )
+        return 0
+    if args[:3] == ["run", "jobs", "describe"]:
+        if not resources & set(JOBS):
+            print("ERROR: NOT_FOUND", file=sys.stderr)
+            return 1
+        print(json.dumps({"metadata": {"name": args[3]}}))
+        return 0
+    if args[:4] == ["run", "jobs", "executions", "list"]:
+        job = next(a[len("--job=") :] for a in args if a.startswith("--job="))
+        print(json.dumps(state.get("executions", {}).get(job, [])))
+        return 0
+    if args[:3] == ["scheduler", "jobs", "describe"]:
+        if not resources & set(SCHEDULES):
+            print("ERROR: NOT_FOUND", file=sys.stderr)
+            return 1
+        paused = args[3] in state.get("paused", [])
+        print(
+            json.dumps(
+                {
+                    "name": args[3],
+                    "state": "PAUSED" if paused else "ENABLED",
+                    "schedule": "30 22 * * 1-5",
+                    "timeZone": "America/New_York",
+                }
+            )
+        )
         return 0
     print(f"fake gcloud: unsupported arguments {args}", file=sys.stderr)
     return 1
@@ -260,12 +336,28 @@ def _terraform(state: dict[str, Any], args: list[str]) -> int:
         print("Apply complete!")
         return 0
     if args[:2] == ["output", "-json"]:
+        compute = SERVICE in resources
         outputs: dict[str, Any] = {
             "artifact_bucket": {"value": f"{PROJECT}-sobres-poc-artifacts"},
+            "backup_bucket": {"value": f"{PROJECT}-sobres-poc-backups"},
             "firestore_database": {"value": "sobres-poc"},
+            "secret_names": {"value": {"fred_api_key": FRED_SECRET}},
+            "service_url": {"value": SERVICE_URL if compute else None},
+            "service_name": {"value": "sobres-poc-web" if compute else None},
+            "image": {"value": state.get("image", IMAGE) if compute else None},
+            "job_names": {
+                "value": {"check": "sobres-poc-check", "scan": "sobres-poc-scan"} if compute else {}
+            },
+            "service_accounts": {
+                "value": {
+                    "web": f"sobres-poc-web@{PROJECT}.iam.gserviceaccount.com",
+                    "jobs": f"sobres-poc-jobs@{PROJECT}.iam.gserviceaccount.com",
+                    "scheduler": f"sobres-poc-scheduler@{PROJECT}.iam.gserviceaccount.com",
+                }
+                if compute
+                else {}
+            },
         }
-        if "google_cloud_run_v2_service.web[0]" in resources:
-            outputs["service_url"] = {"value": "https://sobres-poc-web-abc123-uc.a.run.app"}
         print(json.dumps(outputs))
         return 0
     print(f"fake terraform: unsupported arguments {args}", file=sys.stderr)

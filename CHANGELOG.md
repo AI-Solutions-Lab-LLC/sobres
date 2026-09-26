@@ -27,8 +27,11 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   now ships inside the package: remote state in the project's own bucket, a saved plan applied exactly
   or refused (missing, stale, local state, HTTP), and a destroy that keeps the
   buckets and Firestore database unless `--include-data` is confirmed twice with
-  a verified export on record. CI formats and validates the module with no
-  credentials and never applies it. The hosted runtime itself (D1–D3) and
+  a verified export on record. After an apply, `deploy cloud-run check` and `doctor --cloud` also
+  diagnose the running deployment: the service and its image against the last
+  apply, the health endpoint, runtime identities' access to each bound secret,
+  jobs, schedules and Terraform drift, each with its fix. CI formats and
+  validates the module with no credentials and never applies it. The hosted runtime itself (D1–D3) and
   `deploy cloud-run test` (D4b) are still planned.
 
 ### Changed

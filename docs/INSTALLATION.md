@@ -119,6 +119,12 @@ Principles the design holds to:
   backup bucket and Firestore database go only with `--include-data`, a
   verified export whose checksum is recorded, and a second typed confirmation.
   The state bucket always stays.
+- **One doctor, before and after.** `deploy cloud-run check` (and
+  `doctor --cloud`) runs the prerequisites, then, once an apply has been
+  recorded, the running service and its image against the last apply, the
+  health endpoint, whether the *runtime* identities hold access to each bound
+  secret, the jobs' last executions, the schedules' state, and Terraform drift
+  since the apply. Every failing line names the command that fixes it.
 - **The CLI stays primary.** The hosted site is for people who do not use the
   CLI; it exposes the same registry commands (minus terminal-only mutations).
 
@@ -146,6 +152,9 @@ sobres secrets list                            # names and version numbers only,
 sobres deploy cloud-run check --project <your-project-id> --env poc   # preflight, limits, costs
 sobres deploy cloud-run plan  --project <your-project-id> --env poc --image aisolutionslab/sobres@sha256:<digest>
 sobres deploy cloud-run apply --project <your-project-id> --env poc   # prints the Terraform outputs
+sobres deploy cloud-run check --project <your-project-id> --env poc   # now also: service, health,
+                                                                      # runtime secret access, jobs,
+                                                                      # schedules, drift
 
 # 5. Planned (D4b): test the remote instance from your machine, open it in your browser
 # sobres deploy cloud-run test --env poc

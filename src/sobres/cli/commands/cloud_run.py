@@ -25,7 +25,7 @@ from sobres.config import resolve
 from sobres.core.errors import UsageError
 from sobres.registry import Params, register
 from sobres.results import MessageResult
-from sobres.settings import GCP_PROJECT
+from sobres.settings import CLOUD_ENV, GCP_PROJECT
 
 ENV_HELP = "Environment: smoke or poc (default: the cloud_env setting)."
 PROJECT_HELP = (
@@ -34,21 +34,24 @@ PROJECT_HELP = (
 )
 
 
-def _scoped(ctx: Context, project: str | None) -> Context:
-    """A context whose configuration names exactly the project the operator typed.
+def _scoped(ctx: Context, project: str | None, env: str | None) -> Context:
+    """A context whose configuration names exactly the project and environment typed.
 
-    The preflight checks read ``gcp_project`` from the configuration; scoping it to the
-    explicit argument makes them, Terraform and the secret names agree on one project.
+    The cloud checks read ``gcp_project`` and ``cloud_env`` from the configuration; scoping
+    them to the explicit arguments makes the checks, Terraform and the secret names agree.
     """
     chosen = cloud.resolve_project(ctx.config, project, deploying=True)
-    config = resolve({GCP_PROJECT.key: chosen}, ctx.environ, path=ctx.config.path)
+    environment = cloud.environment_for(ctx.config, env)
+    config = resolve(
+        {GCP_PROJECT.key: chosen, CLOUD_ENV.key: environment}, ctx.environ, path=ctx.config.path
+    )
     return replace(ctx, config=config)
 
 
 def _deployment(
     ctx: Context, env: str | None, project: str | None
 ) -> tuple[Context, cloud.Deployment]:
-    scoped = _scoped(ctx, project)
+    scoped = _scoped(ctx, project, env)
     deployment = cloud.Deployment(
         scoped.config, cloud.tools_for(scoped), project=project, environment=env
     )
@@ -58,18 +61,22 @@ def _deployment(
 class CloudRunCheckParams(Params):
     project: str | None = Field(default=None, description=PROJECT_HELP)
     env: str | None = Field(default=None, description=ENV_HELP)
+    offline: bool = Field(default=False, description="Skip the health probe of the service.")
     strict: bool = Field(default=False, description="Exit 1 on warnings as well as failures.")
 
 
 @register(
     "deploy.cloud_run.check",
-    "Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.",
+    "Diagnose before and after a deploy: prerequisites, secrets by name, the running "
+    "service, health, runtime secret access, jobs, schedules, drift, limits and costs.",
     result=DoctorReport,
     human_default=True,
 )
 def check(p: CloudRunCheckParams, ctx: Context) -> DoctorReport:
     scoped, deployment = _deployment(ctx, p.env, p.project)
-    reports = cloud.preflight_reports(scoped) + cloud.informational_reports(deployment)
+    reports = cloud.preflight_reports(
+        scoped, only=cloud.CLOUD_CHECKS + cloud.DEPLOYED_CHECKS, offline=p.offline
+    ) + cloud.informational_reports(deployment)
     report = build_report(reports, strict=p.strict)
     ctx.pending_exit_code = report.exit_code  # on the caller's context, which the CLI reads
     return report

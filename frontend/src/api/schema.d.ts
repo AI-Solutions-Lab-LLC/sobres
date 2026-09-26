@@ -409,8 +409,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.
-         * @description Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.
+         * Diagnose before and after a deploy: prerequisites, secrets by name, the running service, health, runtime secret access, jobs, schedules, drift, limits and costs.
+         * @description Diagnose before and after a deploy: prerequisites, secrets by name, the running service, health, runtime secret access, jobs, schedules, drift, limits and costs.
          */
         post: operations["deploy_cloud_run_check_api_v1_deploy_cloud_run_check_post"];
         delete?: never;
@@ -2064,6 +2064,12 @@ export interface components {
              * @description Environment: smoke or poc (default: the cloud_env setting).
              */
             env?: string | null;
+            /**
+             * Offline
+             * @description Skip the health probe of the service.
+             * @default false
+             */
+            offline: boolean;
             /**
              * Project
              * @description Google Cloud project id to act on. Required on every deploy cloud-run command and never taken from a setting, so nothing deploys into a project nobody typed.

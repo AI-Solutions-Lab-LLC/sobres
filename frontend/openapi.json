@@ -758,6 +758,12 @@
             "description": "Environment: smoke or poc (default: the cloud_env setting).",
             "title": "Env"
           },
+          "offline": {
+            "default": false,
+            "description": "Skip the health probe of the service.",
+            "title": "Offline",
+            "type": "boolean"
+          },
           "project": {
             "anyOf": [
               {
@@ -5055,7 +5061,7 @@
     },
     "/api/v1/deploy/cloud_run/check": {
       "post": {
-        "description": "Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.",
+        "description": "Diagnose before and after a deploy: prerequisites, secrets by name, the running service, health, runtime secret access, jobs, schedules, drift, limits and costs.",
         "operationId": "deploy_cloud_run_check_api_v1_deploy_cloud_run_check_post",
         "requestBody": {
           "content": {
@@ -5087,7 +5093,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Preflight: gcloud, project, Terraform, state bucket, IAM, secrets by name, limits, costs.",
+        "summary": "Diagnose before and after a deploy: prerequisites, secrets by name, the running service, health, runtime secret access, jobs, schedules, drift, limits and costs.",
         "tags": [
           "deploy.cloud_run"
         ]
