@@ -26,7 +26,7 @@ replaces it.
 | Port | `8787` |
 | Entrypoint | `sobres` (no default subcommand: `docker run <image>` prints help) |
 | Health | `HEALTHCHECK` runs `sobres deploy health`, which asks `/api/v1/health` — doctor's own checks |
-| Extras installed | `data`, `econ`, `web`, `otel` — tracing is inert until `OTEL_*` is set |
+| Extras installed | `data`, `econ`, `web`, `otel`, `cloud` — tracing is inert until `OTEL_*` is set; `cloud` is the Firestore adapter the hosted profile opens |
 
 The runtime stage contains the published wheel and nothing else: no Node, no
 compiler. Configuration is runtime-only, from environment variables or a config

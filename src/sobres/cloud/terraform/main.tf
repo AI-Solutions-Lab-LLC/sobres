@@ -26,6 +26,8 @@ locals {
     SOBRES_ARTIFACT_BUCKET = google_storage_bucket.artifacts.name
     SOBRES_BACKUP_BUCKET   = google_storage_bucket.backups.name
     SOBRES_FIRESTORE_DB    = google_firestore_database.main.name
+    # The storage port opens the Firestore adapter from this URL: no local database, no volume.
+    SOBRES_DB_URL = "firestore://${var.project}/${google_firestore_database.main.name}"
   }
   # Only the secrets the runtime consumes are bound; the value never appears here.
   runtime_secrets = {
@@ -98,14 +100,101 @@ resource "google_storage_bucket" "backups" {
 }
 
 resource "google_firestore_database" "main" {
-  project                 = var.project
-  name                    = local.prefix
-  location_id             = var.region
-  type                    = "FIRESTORE_NATIVE"
-  delete_protection_state = var.protect_data ? "DELETE_PROTECTION_ENABLED" : "DELETE_PROTECTION_DISABLED"
-  deletion_policy         = "DELETE"
+  project                           = var.project
+  name                              = local.prefix
+  location_id                       = var.region
+  type                              = "FIRESTORE_NATIVE"
+  concurrency_mode                  = "OPTIMISTIC"
+  app_engine_integration_mode       = "DISABLED"
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"
+  delete_protection_state           = var.protect_data ? "DELETE_PROTECTION_ENABLED" : "DELETE_PROTECTION_DISABLED"
+  deletion_policy                   = "DELETE"
 
   depends_on = [google_project_service.apis]
+}
+
+# Daily managed backups, 30 rolling days (the hosting notes' RPO of 24 h); the CLI's
+# logical export to the backup bucket is the restore-into-a-fresh-namespace path.
+resource "google_firestore_backup_schedule" "daily" {
+  project   = var.project
+  database  = google_firestore_database.main.name
+  retention = "2592000s"
+
+  daily_recurrence {}
+}
+
+# Composite indexes for every query the Firestore storage adapter runs
+# (src/sobres/data/storage/adapters/firestore.py). Single-field indexes are automatic;
+# a filter combined with an ordering on another field, or an ordering on two fields,
+# needs one of these. The adapter and this list change together.
+locals {
+  firestore_indexes = {
+    observation_series_date = {
+      collection = "observation"
+      fields     = [["provider", "ASCENDING"], ["dataset", "ASCENDING"], ["symbol", "ASCENDING"], ["date", "ASCENDING"]]
+    }
+    fetch_log_series_time = {
+      collection = "fetch_log"
+      fields     = [["provider", "ASCENDING"], ["dataset", "ASCENDING"], ["symbol", "ASCENDING"], ["fetched_at", "ASCENDING"]]
+    }
+    run_newest = {
+      collection = "run"
+      fields     = [["created_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    run_by_command_newest = {
+      collection = "run"
+      fields     = [["command", "ASCENDING"], ["created_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    job_newest = {
+      collection = "job"
+      fields     = [["created_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    job_by_state_newest = {
+      collection = "job"
+      fields     = [["state", "ASCENDING"], ["created_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    job_queue = {
+      collection = "job"
+      fields     = [["state", "ASCENDING"], ["created_at", "ASCENDING"], ["id", "ASCENDING"]]
+    }
+    trade_intent_newest = {
+      collection = "trade_intent"
+      fields     = [["created_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    trade_order_newest = {
+      collection = "trade_order"
+      fields     = [["updated_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    trade_order_by_intent = {
+      collection = "trade_order"
+      fields     = [["intent_id", "ASCENDING"], ["updated_at", "DESCENDING"], ["id", "DESCENDING"]]
+    }
+    trade_fill_oldest = {
+      collection = "trade_fill"
+      fields     = [["filled_at", "ASCENDING"], ["id", "ASCENDING"]]
+    }
+    trade_fill_by_symbol = {
+      collection = "trade_fill"
+      fields     = [["symbol", "ASCENDING"], ["filled_at", "ASCENDING"], ["id", "ASCENDING"]]
+    }
+  }
+}
+
+resource "google_firestore_index" "adapter" {
+  for_each = local.firestore_indexes
+
+  project     = var.project
+  database    = google_firestore_database.main.name
+  collection  = each.value.collection
+  query_scope = "COLLECTION"
+
+  dynamic "fields" {
+    for_each = each.value.fields
+    content {
+      field_path = fields.value[0]
+      order      = fields.value[1]
+    }
+  }
 }
 
 # ----------------------------------------------------------------------------

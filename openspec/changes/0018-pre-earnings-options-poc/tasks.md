@@ -221,6 +221,12 @@ proceed without them; live acceptance and any real backtest do not.
 - [ ] New operational ports in Firestore with schema versioning and error
       translation; shared conformance against the emulator and a bounded real
       namespace. → (OH1, OH2, EO7, OP5)
+      Done so far: the Firestore adapter behind the existing storage port
+      (`adapters/firestore.py`) passes the shared conformance suite through its
+      in-memory driver, with schema versioning and error translation; Terraform
+      wires the service to the database, indexes, PITR and daily backups. Open:
+      the emulator and bounded real-namespace runs (need H2), and the options
+      ports EO7/OP5 which do not exist yet.
 
 ### D2 Artifacts and cloud jobs
 

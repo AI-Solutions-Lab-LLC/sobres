@@ -43,7 +43,7 @@ def test_unknown_url_scheme_exits_3_listing_backends() -> None:
     with pytest.raises(ConfigurationError):
         url_scheme("no-scheme-here")
     assert url_scheme("sqlite+pysqlite:///x") == "sqlite"
-    assert registered_backends() == ["sqlite"]
+    assert registered_backends() == ["firestore", "sqlite"]
 
 
 def test_date_range_validates_order() -> None:

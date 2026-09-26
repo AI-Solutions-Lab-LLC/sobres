@@ -32,6 +32,16 @@ output "firestore_database" {
   value       = google_firestore_database.main.name
 }
 
+output "db_url" {
+  description = "The storage URL the service and jobs open (SOBRES_DB_URL); an operator may point a local `sobres` at it with application-default credentials."
+  value       = "firestore://${var.project}/${google_firestore_database.main.name}"
+}
+
+output "firestore_backup_schedule" {
+  description = "Managed daily backup schedule of the database (30 days retained)."
+  value       = google_firestore_backup_schedule.daily.name
+}
+
 output "secret_names" {
   description = "Secret Manager secret ids the runtime is bound to (names, never values)."
   value       = var.secret_names

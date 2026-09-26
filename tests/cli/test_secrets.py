@@ -505,6 +505,15 @@ def test_cloud_mode_keeps_no_local_database_and_local_mode_touches_no_cloud(
         assert "cloud mode keeps no local database" in refused.stderr
         assert "sobres init --mode local" in refused.stderr
     assert not (tmp_path / "data" / "sobres.db").exists()
+    # A cloud install may point at the hosted database itself; that is not a mix.
+    hosted = {**pure, "SOBRES_DB_URL": f"firestore://{PROJECT}/sobres-poc?driver=memory"}
+    wired = cli("doctor", "--offline", "--format", "json", env_extra=hosted)
+    checks = {c["name"]: c for c in json.loads(wired.stdout)["checks"]}
+    assert checks["mode"]["status"] == "ok"
+    assert checks["mode"]["message"].startswith(f"cloud: state in firestore://{PROJECT}/sobres-poc")
+    assert checks["db-url"]["status"] == "skip"  # the storage lines stay the hosted profile's
+    listed = cli("portfolio", "list", "--format", "json", env_extra=hosted)
+    assert listed.exit_code == 0, listed.stderr
     # The operator's tools still work without a database.
     for args in (
         ["config", "show"],

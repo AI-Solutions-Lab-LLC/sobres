@@ -46,7 +46,7 @@ RUN groupadd --gid "${GID}" sobres \
  && mkdir -p /data && chown sobres:sobres /data
 
 COPY --from=wheel-source /wheels/ /tmp/wheels/
-RUN pip install --no-cache-dir "$(ls /tmp/wheels/*.whl)[data,econ,web,otel]" \
+RUN pip install --no-cache-dir "$(ls /tmp/wheels/*.whl)[data,econ,web,otel,cloud]" \
  && rm -rf /tmp/wheels
 
 # Configuration is runtime-only: environment or a config file on the volume.

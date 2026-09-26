@@ -486,8 +486,8 @@ def test_terraform_references_secrets_by_name_and_never_carries_a_value() -> Non
     assert "secret_data" not in main and "google_secret_manager_secret_version" not in main
     assert "never values" in outputs
     # Data resources are protected by a variable the CLI flips only with --include-data.
-    assert "delete_protection_state = var.protect_data" in main
-    assert "force_destroy               = !var.protect_data" in main
+    assert re.search(r"delete_protection_state\s+= var\.protect_data", main)
+    assert re.search(r"force_destroy\s+= !var\.protect_data", main)
     assert 'required_version = ">= 1.9.0, < 2.0.0"' in (cloud.MODULE_DIR / "versions.tf").read_text(
         encoding="utf-8"
     )
@@ -807,3 +807,92 @@ def test_runtime_identities_must_hold_secret_access_not_just_the_operator(
         "deploy", "cloud-run", "check", "--project", PROJECT, "--env", "poc", env_extra=overlay
     )
     assert strict.exit_code == 1
+
+
+# ------------------------------------------------------------------- OH1 / OH2
+def test_the_module_wires_the_service_to_firestore_with_indexes_and_backups() -> None:
+    """Scenario: OH1 Restart and revision replacement (the wiring half)."""
+    main = (cloud.MODULE_DIR / "main.tf").read_text(encoding="utf-8")
+    outputs = (cloud.MODULE_DIR / "outputs.tf").read_text(encoding="utf-8")
+    # The runtime opens the Firestore adapter; nothing points at SQLite or a volume.
+    assert (
+        'SOBRES_DB_URL = "firestore://${var.project}/${google_firestore_database.main.name}"'
+        in main
+    )
+    assert "sqlite" not in main.lower()
+    assert 'output "db_url"' in outputs
+    # Durability: point-in-time recovery and a daily managed backup schedule, 30 days.
+    assert 'point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"' in main
+    assert 'resource "google_firestore_backup_schedule" "daily"' in main
+    assert 'retention = "2592000s"' in main and "daily_recurrence {}" in main
+    # Every composite index the adapter's queries need is declared with the adapter.
+    assert 'resource "google_firestore_index" "adapter"' in main
+    for collection in (
+        "observation",
+        "fetch_log",
+        "run",
+        "job",
+        "trade_intent",
+        "trade_order",
+        "trade_fill",
+    ):
+        assert f'collection = "{collection}"' in main, collection
+    series_index = (
+        '[["provider", "ASCENDING"], ["dataset", "ASCENDING"], '
+        '["symbol", "ASCENDING"], ["date", "ASCENDING"]]'
+    )
+    assert series_index in main
+    assert '[["state", "ASCENDING"], ["created_at", "ASCENDING"], ["id", "ASCENDING"]]' in main
+    # The image the module deploys carries the adapter's SDK.
+    dockerfile = (REPO / "Dockerfile").read_text(encoding="utf-8")
+    assert "[data,econ,web,otel,cloud]" in dockerfile
+
+
+def test_firestore_url_opens_the_adapter_and_names_the_missing_sdk(tmp_path: Path) -> None:
+    """Scenario: OH2 Scoped adapter conformance (the URL half)."""
+    from sobres.core.errors import ConfigurationError
+    from sobres.data.storage.adapters import firestore as adapter
+    from sobres.data.storage.base import OpenOptions, open_storage, registered_backends
+
+    assert "firestore" in registered_backends()
+    target = adapter.parse_url("firestore://typed-project-7/sobres-poc")
+    assert (target.project, target.database, target.driver) == (
+        "typed-project-7",
+        "sobres-poc",
+        "google",
+    )
+    for bad in (
+        "firestore:///sobres-poc",
+        "firestore://typed-project-7/",
+        "firestore://p/d?driver=x",
+    ):
+        with pytest.raises(ConfigurationError):
+            adapter.parse_url(bad)
+    store = open_storage("firestore://typed-project-7/sobres-poc?driver=memory", OpenOptions())
+    try:
+        assert store.location == "firestore://typed-project-7/sobres-poc"
+        assert (
+            store.backend == "firestore" and store.schema_version() == store.code_schema_version()
+        )
+        store.kv.set("hello", {"n": 1})
+        export = tmp_path / "backup.json"
+        store.export_to(export)
+        snapshot = json.loads(export.read_text(encoding="utf-8"))
+        assert snapshot["backend"] == "firestore" and "kv" in snapshot["collections"]
+        assert json.loads(next(iter(snapshot["collections"]["kv"].values()))["value_json"]) == {
+            "n": 1
+        }
+    finally:
+        store.close()
+
+    class _NoSdk(adapter.GoogleDocuments):
+        def __init__(self, project: str, database: str) -> None:
+            raise ConfigurationError("no sdk", hint='run: pip install "sobres[cloud]"')
+
+    original = adapter.GoogleDocuments
+    adapter.GoogleDocuments = _NoSdk  # type: ignore[misc]
+    try:
+        with pytest.raises(ConfigurationError, match="sobres\\[cloud\\]"):
+            open_storage("firestore://typed-project-7/sobres-poc", OpenOptions())
+    finally:
+        adapter.GoogleDocuments = original  # type: ignore[misc]

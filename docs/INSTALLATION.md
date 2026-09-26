@@ -79,14 +79,16 @@ Full details, the volume layout and backups: [DEPLOYING.md](DEPLOYING.md).
 **Partly shipped.** The deployment tooling of OpenSpec 0018 wave D4a is in the
 CLI: the cloud settings, `sobres doctor --cloud`, `sobres secrets set|list` and
 `sobres deploy cloud-run check|plan|apply|destroy` with the Terraform module
-that ships inside the package (`sobres/cloud/terraform/`). What the module
-*provisions* is the hosted profile, and the hosted profile's runtime (scoped
-Firestore repositories, GCS artifacts, Cloud Run Jobs, allowlisted Google
-identity: waves D1–D3) is not built yet. Until it lands, `plan` shows exactly
-what would be created, `apply` in the `smoke` environment is the rehearsal, and
-the deployed service is the same image the container runs, which needs a
-durable store it does not yet have. `deploy cloud-run test` and `open --remote`
-(D4b) are still planned.
+that ships inside the package (`sobres/cloud/terraform/`). The module creates
+the Firestore database (point-in-time recovery, daily managed backups kept 30
+days, the composite indexes the adapter queries need) and points the Cloud Run
+service and jobs at it with `SOBRES_DB_URL=firestore://<project>/<database>`;
+the Firestore storage adapter behind the storage port (`sobres[cloud]`, in the
+image) is what the service opens, and it passes the same conformance suite as
+SQLite. Still planned: the GCS artifact adapter, durable Cloud Run Jobs with
+leases, the allowlisted Google identity boundary (D2–D3), and `deploy cloud-run
+test` / `open --remote` (D4b). Until D3 lands the deployed service still uses
+the local deployment token for sign-in.
 
 Principles the design holds to:
 
@@ -126,9 +128,12 @@ Principles the design holds to:
   The state bucket always stays.
 - **All local, or all cloud.** The wizard's first answer decides both where
   keys live and where state lives. Cloud mode keeps no SQLite database on the
-  machine: portfolios, runs and cached data belong to the hosted profile, and a
-  local state command says so and points at `sobres init --mode local`. A
-  local database still configured in cloud mode is a failing doctor line.
+  machine: portfolios, runs and cached data belong to the hosted profile's
+  Firestore database, and a local state command says so and points at
+  `sobres init --mode local`, unless `SOBRES_DB_URL` names that Firestore
+  database, in which case the local CLI works against the same state with
+  your application-default credentials. A SQLite database still configured in
+  cloud mode is a failing doctor line.
 - **One doctor, before and after.** `deploy cloud-run check` (and
   `doctor --cloud`) runs the prerequisites, then, once an apply has been
   recorded, the running service and its image against the last apply, the
@@ -140,8 +145,11 @@ Principles the design holds to:
 
 Prerequisites: a Google Cloud project with billing, the `gcloud` CLI
 authenticated (`gcloud auth login` and `gcloud auth application-default login`),
-and Terraform 1.9 or newer (below 2.0). No extra is needed: the commands drive
-the two binaries, not an SDK.
+and Terraform 1.9 or newer (below 2.0). The deployment commands drive the two
+binaries and need no extra; `pip install "sobres[cloud]"` (included in
+`sobres[all]`) adds the Firestore SDK, which a local `sobres` needs only to open
+the hosted database directly (`SOBRES_DB_URL` from `deploy cloud-run apply`'s
+`db_url` output).
 
 ```bash
 # 1. Choose cloud in the wizard: it asks for your project id and region (no defaults),

@@ -47,6 +47,7 @@ EXTRAS: dict[str, tuple[str, ...]] = {
     "opt": ("cvxpy",),
     "otel": ("opentelemetry.sdk",),
     "web": ("fastapi", "uvicorn"),
+    "cloud": ("google.cloud.firestore",),
 }
 
 
@@ -364,6 +365,13 @@ def _mode(ctx: Any) -> CheckResult:
             f"local: SQLite at {config.db_url.split('://', 1)[-1].lstrip('/') or 'default'}, "
             "API keys in the config file",
             detail={"mode": "local"},
+        )
+    if config.db_url.startswith("firestore://"):
+        return CheckResult(
+            "ok",
+            f"cloud: state in {config.db_url}, API keys in Secret Manager in "
+            f"{config.cloud_project() or '<project>'}",
+            detail={"mode": "cloud", "db_url": config.db_url},
         )
     conflict = config.local_database_conflict()
     if conflict is not None and conflict != "default":

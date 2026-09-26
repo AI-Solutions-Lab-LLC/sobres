@@ -47,7 +47,8 @@ otel = [
   "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
 web = ["fastapi>=0.115", "uvicorn>=0.30"]
-all = ["sobres[data,econ,opt,otel,web]"]
+cloud = ["google-cloud-firestore>=2.16"]  # the hosted profile's storage adapter
+all = ["sobres[data,econ,opt,otel,web,cloud]"]
 dev = [
   "sobres[all]",
   "pytest>=8.2",

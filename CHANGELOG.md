@@ -22,6 +22,15 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   machine (state commands refuse and point at `sobres init --mode local`, the
   storage doctor lines skip, and a local database still configured is a
   failing `mode` line), while local mode touches no cloud at all.
+- Firestore storage adapter (0018 D1) behind the storage port, selected by
+  `SOBRES_DB_URL=firestore://<project>/<database>` and installed by the new
+  `cloud` extra (in `all` and in the image). It implements every repository
+  (observations, key/value, portfolios, watchlists, goals, runs, jobs, trades)
+  over Firestore documents with an atomic unit of work, and passes the shared
+  storage conformance suite through its in-memory driver. The Terraform module
+  now wires the service and jobs to the database it creates, enables
+  point-in-time recovery, schedules daily managed backups kept 30 days, and
+  declares the composite indexes the adapter's queries need.
 - `sobres update`: the same command as `sobres upgrade`, pulling the newest
   release from PyPI with whatever installed sobres here.
 - Google Cloud deployment from the CLI (0018 wave D4a, #89). Settings
