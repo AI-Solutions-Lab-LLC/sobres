@@ -132,9 +132,23 @@ disk.
 
 ## Access and configuration
 
-Single shared research workspace, two allowlisted Google identities initially.
-Validate Google ID tokens server-side for signature, issuer, audience, expiry and
-verified email; map stable subject IDs to viewer/owner roles. Secure HttpOnly
+Single shared research workspace, two allowlisted identities initially. Sign-in
+is managed by Firebase Authentication (ADR 0001, accepted 26 September 2026):
+Google sign-in and passwordless email links, with Google sending the mail. The
+browser exchanges the Firebase ID token once at `POST /api/v1/auth/session`;
+the server verifies it (signature, issuer, audience, expiry, a recent
+`auth_time`, a verified email) and admits only addresses named in
+`SOBRES_AUTH_ALLOWLIST` (`address[:owner|viewer]`, comma-separated), answering
+with its own HMAC-signed, HttpOnly, Secure, SameSite=Strict cookie bounded to
+eight hours whose CSRF token every state-changing request must echo. The
+signing key is `SOBRES_SESSION_SIGNING_KEY` in Secret Manager, bound to the web
+identity alone; the Firebase browser key (`SOBRES_FIREBASE_WEB_KEY`) is public
+configuration. Terraform enables the Identity Toolkit API and grants
+`allUsers` the invoker role so the sign-in page loads; enabling the Google and
+email-link providers and adding the service host to the authorized domains are
+console steps for the owner (H0), because the Google provider's OAuth client
+secret must never pass through Terraform. Map stable subject IDs to
+viewer/owner roles. Secure HttpOnly
 SameSite cookies, bounded sessions, CSRF protection and logout; local shared-token
 auth must not accidentally bypass the hosted identity boundary. Promotion,
 configuration and paper changes have explicit role checks.

@@ -21,6 +21,7 @@ from sobres import cloud
 from sobres.cli.commands.cloud_run import CloudRunApplyParams, CloudRunPlanParams, apply, plan
 from sobres.core.errors import UsageError
 from tests.cli.cloud_fake import (
+    ALLOWLIST,
     COMPUTE_RESOURCES,
     DATA_RESOURCES,
     FRED_SECRET,
@@ -70,7 +71,7 @@ def test_plan_then_apply_the_saved_plan(
         env_extra=overlay,
     )
     assert planned.exit_code == 0, planned.stderr
-    assert f"plan for poc in {PROJECT} (us-central1): 12 to create" in planned.stdout
+    assert f"plan for poc in {PROJECT} (us-central1): 14 to create" in planned.stdout
     for address in DATA_RESOURCES + COMPUTE_RESOURCES:
         assert f"  create: {address}" in planned.stdout
     assert "saved to" in planned.stdout and "(state serial 0)" in planned.stdout
@@ -98,7 +99,7 @@ def test_plan_then_apply_the_saved_plan(
         "deploy", "cloud-run", "apply", "--project", PROJECT, "--env", "poc", env_extra=overlay
     )
     assert applied.exit_code == 0, applied.stderr
-    assert "applied deploy plan for poc: 12 to create" in applied.stdout
+    assert "applied deploy plan for poc: 14 to create" in applied.stdout
     assert "service_url: https://sobres-poc-web-abc123-uc.a.run.app" in applied.stdout
     apply_call = next(c for c in calls(state_path, "terraform") if c[0] == "apply")
     assert apply_call == ["apply", "-input=false", record["plan_file"]]
@@ -441,6 +442,11 @@ def test_secrets_by_name_only(cli: Callable[..., Any], env: dict[str, str], tmp_
     # The owner adds the value; plan and apply then reference the secret by name only.
     stored = cli("secrets", "set", "fred_api_key", input=SENTINEL_KEY + "\n", env_extra=overlay)
     assert stored.exit_code == 0
+    # The session signing key is the other required secret (D3); same path, never a value in argv.
+    signing = cli(
+        "secrets", "set", "session_signing_key", input=SENTINEL_KEY + "\n", env_extra=overlay
+    )
+    assert signing.exit_code == 0
     planned = cli(
         "deploy",
         "cloud-run",
@@ -790,7 +796,7 @@ def test_runtime_identities_must_hold_secret_access_not_just_the_operator(
     good = _checks(cli, overlay)["deployed:secret-access"]
     assert good["status"] == "ok"
     assert (
-        "2 runtime identities hold roles/secretmanager.secretAccessor on 1 secrets"
+        "2 runtime identities hold roles/secretmanager.secretAccessor on 2 secrets"
         in good["message"]
     )
     # The operator can read the secret (every preflight line is green) and yet the jobs
@@ -899,3 +905,117 @@ def test_firestore_url_opens_the_adapter_and_names_the_missing_sdk(tmp_path: Pat
             open_storage("firestore://typed-project-7/sobres-poc", OpenOptions())
     finally:
         adapter.GoogleDocuments = original  # type: ignore[misc]
+
+
+# --------------------------------------------------------------- OH6 / OH18 (module half)
+def test_the_module_wires_managed_sign_in_without_a_credential() -> None:
+    """Scenario: OH6 Fresh-browser access and internal-request isolation (the wiring half)."""
+    main = (cloud.MODULE_DIR / "main.tf").read_text(encoding="utf-8")
+    variables = (cloud.MODULE_DIR / "variables.tf").read_text(encoding="utf-8")
+    outputs = (cloud.MODULE_DIR / "outputs.tf").read_text(encoding="utf-8")
+    # The hosted runtime is always the managed backend; the allowlist and browser key are
+    # configuration passed as variables, the signing key is a Secret Manager name.
+    assert 'SOBRES_AUTH_BACKEND     = "firebase"' in main
+    assert "SOBRES_AUTH_ALLOWLIST   = var.auth_allowlist" in main
+    assert "SOBRES_FIREBASE_WEB_KEY = var.firebase_web_key" in main
+    assert "SOBRES_SESSION_SIGNING_KEY = var.secret_names.session_signing_key" in main
+    assert 'session_signing_key = "sobres-session-signing-key"' in variables
+    assert "identitytoolkit.googleapis.com" in main
+    # Only the web identity can read the signing key: the jobs bind runtime_secrets alone.
+    assert main.count("for_each = local.web_secrets") == 1
+    assert main.count("for_each = var.deploy_compute ? local.web_secrets : {}") == 2
+    assert "for_each = local.runtime_secrets" in main
+    # The sign-in page must load before anyone has a session: transport is open, the API is not.
+    assert 'resource "google_cloud_run_v2_service_iam_member" "public"' in main
+    assert 'member   = "allUsers"' in main and 'role     = "roles/run.invoker"' in main
+    # The Google provider's OAuth client secret never passes through Terraform.
+    assert "google_identity_platform" not in main
+    assert "client_secret" not in main and "client_secret" not in variables
+    assert 'output "sign_in"' in outputs and "authorize_host" in outputs
+
+
+def test_plan_refuses_a_compute_tier_nobody_could_sign_into(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path
+) -> None:
+    """Scenario: OH20 Sessions end and never bypass (deploy half)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"serial": 0})
+    overlay["SOBRES_AUTH_ALLOWLIST"] = ""
+    blocked = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    assert blocked.exit_code == 3
+    assert "cloud:sign-in" in blocked.stderr and "names nobody" in blocked.stderr
+    assert "sobres config set auth_allowlist" in blocked.stderr
+    assert not any(c[0] in ("init", "plan") for c in calls(state_path, "terraform"))
+    overlay["SOBRES_AUTH_ALLOWLIST"] = ALLOWLIST
+    overlay["SOBRES_FIREBASE_WEB_KEY"] = ""
+    blocked = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    assert blocked.exit_code == 3 and "sobres config set firebase_web_key" in blocked.stderr
+    # With both set, the plan passes them to Terraform as plain variables.
+    overlay["SOBRES_FIREBASE_WEB_KEY"] = "AIzaFakeBrowserKey"
+    planned = cli(
+        "deploy",
+        "cloud-run",
+        "plan",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--image",
+        IMAGE,
+        env_extra=overlay,
+    )
+    assert planned.exit_code == 0, planned.stderr
+    plan_call = next(c for c in calls(state_path, "terraform") if c[0] == "plan")
+    assert f"-var=auth_allowlist={ALLOWLIST}" in plan_call
+    assert "-var=firebase_web_key=AIzaFakeBrowserKey" in plan_call
+    check = cli(
+        "deploy",
+        "cloud-run",
+        "check",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--format",
+        "json",
+        env_extra=overlay,
+    )
+    sign_in = {c["name"]: c for c in json.loads(check.stdout)["checks"]}["cloud:sign-in"]
+    assert sign_in["status"] == "ok" and "2 allowlisted (1 owner)" in sign_in["message"]
+    assert "console.firebase.google.com" in sign_in["detail"]["console"]
+    # Removing compute neither needs nor asks for the sign-in configuration.
+    overlay["SOBRES_AUTH_ALLOWLIST"] = ""
+    gone = cli(
+        "deploy",
+        "cloud-run",
+        "destroy",
+        "--project",
+        PROJECT,
+        "--env",
+        "poc",
+        "--confirm",
+        PROJECT,
+        env_extra=overlay,
+    )
+    assert gone.exit_code == 0, gone.stderr

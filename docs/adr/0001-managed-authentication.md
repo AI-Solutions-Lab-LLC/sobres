@@ -1,7 +1,17 @@
 # ADR 0001: Managed Google sign-in and passwordless email sign-in
 
-**Status: Proposed — awaiting owner decision before OpenSpec integration.**
-Date: 19 September 2026. Audited project: `aisl-509200`; the deployment project is
+**Status: Accepted — 26 September 2026, by JJ (owner).** The recommended
+variant stands: Firebase Authentication with Identity Platform, Google sign-in
+plus passwordless email links, Google-sent mail, in the configured GCP project.
+Integrated into OpenSpec 0018 wave D3 (scenarios OH6, OH18–OH20): the backend
+verifies the Firebase ID token and issues its own signed session cookie, an
+allowlist of verified email addresses with owner/viewer roles decides admission,
+and the Terraform module enables the Identity Toolkit API, opens transport-level
+access so the sign-in page loads, and binds the session signing key to the web
+identity alone. Enabling the two providers and authorizing the service host stay
+console steps for the owner (H0). The Auth Emulator tests and the staging check
+below remain open; the fake verifier proves the server-side boundary offline.
+Proposed 19 September 2026. Audited project: `aisl-509200`; the deployment project is
 whatever `SOBRES_GCP_PROJECT` names (no default).
 This ADR recommends a service; it does not enable it, change the accepted
 authentication contract, provision resources or authorize a paid upgrade.

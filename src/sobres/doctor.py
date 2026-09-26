@@ -31,10 +31,19 @@ from sobres.config import (
     legacy_dirs,
     user_config_dir,
 )
-from sobres.core.errors import SobresError
+from sobres.core.errors import ConfigurationError, SobresError
 from sobres.data.providers import PROVIDERS
 from sobres.data.storage.base import url_scheme
-from sobres.settings import Setting, all_settings, get_setting
+from sobres.settings import (
+    AUTH_ALLOWLIST,
+    AUTH_BACKEND,
+    FIREBASE_WEB_KEY,
+    GCP_PROJECT,
+    SESSION_SIGNING_KEY,
+    Setting,
+    all_settings,
+    get_setting,
+)
 
 Status = Literal["ok", "warn", "fail", "skip"]
 NETWORK_TIMEOUT_S = 5.0
@@ -398,6 +407,70 @@ def _mode(ctx: Any) -> CheckResult:
 
 
 declare_check(Check("mode", "configuration", _mode))
+
+
+def _auth(ctx: Any) -> CheckResult:
+    """Which sign-in the web UI uses, and whether the managed one can actually sign anyone in."""
+    from sobres.api.identity import Allowlist, validate_signing_key
+
+    config = ctx.config
+    backend = str(config.get(AUTH_BACKEND.key) or "token")
+    if backend != "firebase":
+        return CheckResult(
+            "ok",
+            "token: the deployment token `sobres serve` prints (loopback needs none)",
+            detail={"backend": backend},
+        )
+    try:
+        allowlist = Allowlist.parse(config.get(AUTH_ALLOWLIST.key))
+    except ConfigurationError as exc:
+        return CheckResult("fail", f"firebase: {exc}", exc.hint, detail={"backend": backend})
+    if not len(allowlist):
+        return CheckResult(
+            "fail",
+            f"firebase: {AUTH_ALLOWLIST.key} names nobody, so nobody can sign in",
+            f"run: sobres config set {AUTH_ALLOWLIST.key} you@example.com:owner,them@example.com",
+            detail={"backend": backend},
+        )
+    if not config.get(FIREBASE_WEB_KEY.key):
+        return CheckResult(
+            "fail",
+            f"firebase: {FIREBASE_WEB_KEY.key} is not set; the sign-in page cannot load the SDK",
+            f"run: sobres config set {FIREBASE_WEB_KEY.key} <browser key>  "
+            f"({FIREBASE_WEB_KEY.obtain})",
+            detail={"backend": backend},
+        )
+    project = config.get(GCP_PROJECT.key)
+    if not project:
+        return CheckResult(
+            "fail",
+            "firebase: gcp_project is not set (identity tokens are verified against it)",
+            f"run: sobres config set {GCP_PROJECT.key} <project-id>",
+            detail={"backend": backend},
+        )
+    try:
+        validate_signing_key(str(config.get(SESSION_SIGNING_KEY.key) or "") or None)
+    except ConfigurationError as exc:
+        fix = (
+            f"run: sobres secrets set {SESSION_SIGNING_KEY.key}"
+            if config.cloud_mode
+            else f"run: sobres config set {SESSION_SIGNING_KEY.key} <value>"
+        )
+        return CheckResult(
+            "fail",
+            f"firebase: {exc}",
+            f"{fix}  ({SESSION_SIGNING_KEY.obtain})",
+            detail={"backend": backend},
+        )
+    return CheckResult(
+        "ok",
+        f"firebase: {len(allowlist)} allowlisted ({allowlist.owners} owner), sessions signed, "
+        f"project {project}",
+        detail={"backend": backend, "allowlisted": len(allowlist), "owners": allowlist.owners},
+    )
+
+
+declare_check(Check("auth", "configuration", _auth))
 
 
 def _db_url(ctx: Any) -> CheckResult:

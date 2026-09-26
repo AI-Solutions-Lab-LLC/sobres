@@ -42,11 +42,31 @@ background thread or CPU allocated after an HTTP response.
 
 The cloud profile SHALL have tested identity/role isolation, declared settings,
 runtime secrets, health checks and a reproducible immutable-image deployment.
+Sign-in is managed (ADR 0001, accepted 26 September 2026): Firebase
+Authentication with Google sign-in and passwordless email links, verified on
+the server, admitting only verified email addresses named in the allowlist
+setting with an `owner` or `viewer` role, and answering with the server's own
+signed session cookie. The deployment token has no part in the hosted profile.
 
 #### Scenario: OH6 Fresh-browser access and internal-request isolation
 - **WHEN** an allowlisted user logs in, an unlisted user attempts access, or an internal request presents a forged identity/signature
 - **THEN** the service SHALL validate identity/audience/expiry and roles, admit only authorized research actions and reject forged internal requests
 - **AND** browser sessions SHALL use secure cookie/CSRF controls without a local shared-token bypass
+
+#### Scenario: OH18 Managed sign-in exchanged for a server session
+- **WHEN** a browser presents a fresh Firebase identity token (Google or email link) to `POST /api/v1/auth/session`
+- **THEN** the service SHALL verify its signature, issuer, audience, expiry and sign-in freshness, require a verified email address on the allowlist, and answer with an HttpOnly, Secure, SameSite=Strict session cookie bounded to eight hours together with the session's role and CSRF token
+- **AND** a token that fails verification SHALL get 401 and an unverified or unlisted address 403, neither with a cookie; the health endpoint SHALL publish only the public browser configuration (browser key, auth domain, project) and never the signing key
+
+#### Scenario: OH19 Roles gate configuration changes
+- **WHEN** a viewer's session changes a setting or cancels a job, and an owner's session does the same
+- **THEN** the viewer SHALL be refused with 403 naming the owner role while reads and registry commands stay available to both, and the owner SHALL be admitted
+- **AND** a state-changing request that does not echo the session's CSRF token SHALL be refused with 403 whatever cookie it carries
+
+#### Scenario: OH20 Sessions end and never bypass
+- **WHEN** a session cookie is forged, tampered with, signed by another key or expired, or the deployment token is presented as a bearer header or cookie while `auth_backend` is `firebase`
+- **THEN** the request SHALL be refused with 401, and `POST /api/v1/auth/logout` SHALL clear the session cookie
+- **AND** a server started with `auth_backend=firebase` but no allowlist, browser key, project or signing key SHALL refuse to start with exit 3 naming the setting and its fix, and `sobres doctor` SHALL report the same line
 
 #### Scenario: OH7 Deploy and diagnose the actual image
 - **WHEN** the saved Terraform plan is applied through `deploy cloud-run apply` with the chosen project, region, digest, port, secret names and cost limits

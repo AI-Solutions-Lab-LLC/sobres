@@ -43,11 +43,16 @@ COMPUTE_RESOURCES = [
     'google_cloud_scheduler_job.research["check"]',
     'google_cloud_scheduler_job.research["scan"]',
     'google_secret_manager_secret_iam_member.web["SOBRES_FRED_API_KEY"]',
+    'google_secret_manager_secret_iam_member.web["SOBRES_SESSION_SIGNING_KEY"]',
+    "google_cloud_run_v2_service_iam_member.public[0]",
     "google_service_account.jobs[0]",
     "google_service_account.scheduler[0]",
     "google_service_account.web[0]",
 ]
 FRED_SECRET = "sobres-api-key-fred-key"
+SESSION_SECRET = "sobres-session-signing-key"
+ALLOWLIST = "owner@example.com:owner,viewer@example.com"
+FIREBASE_WEB_KEY = "AIzaFakeBrowserKey"
 SERVICE = "google_cloud_run_v2_service.web[0]"
 SERVICE_URL = "https://sobres-poc-web-abc123-uc.a.run.app"
 JOBS = ['google_cloud_run_v2_job.research["check"]', 'google_cloud_run_v2_job.research["scan"]']
@@ -82,7 +87,7 @@ def save_state(state: dict[str, Any]) -> None:
 
 def _secrets(state: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     if "secrets" not in state:
-        state["secrets"] = {FRED_SECRET: [{"n": 1}]}
+        state["secrets"] = {FRED_SECRET: [{"n": 1}], SESSION_SECRET: [{"n": 1}]}
     return state["secrets"]  # type: ignore[no-any-return]
 
 
@@ -178,6 +183,8 @@ def _gcloud(state: dict[str, Any], args: list[str], stdin: str) -> int:
             print("ERROR: NOT_FOUND", file=sys.stderr)
             return 1
         members = [f"serviceAccount:{sa}" for sa in _service_accounts(state)]
+        if name == SESSION_SECRET:  # the module binds the web identity alone to this one
+            members = [m for m in members if "-web@" in m]
         override = state.get("secret_accessors", {}).get(name)
         if override is not None:
             members = list(override)
@@ -341,7 +348,19 @@ def _terraform(state: dict[str, Any], args: list[str]) -> int:
             "artifact_bucket": {"value": f"{PROJECT}-sobres-poc-artifacts"},
             "backup_bucket": {"value": f"{PROJECT}-sobres-poc-backups"},
             "firestore_database": {"value": "sobres-poc"},
-            "secret_names": {"value": {"fred_api_key": FRED_SECRET}},
+            "secret_names": {
+                "value": {"fred_api_key": FRED_SECRET, "session_signing_key": SESSION_SECRET}
+            },
+            "sign_in": {
+                "value": {
+                    "backend": "firebase",
+                    "allowlist": ALLOWLIST,
+                    "auth_domain": f"{PROJECT}.firebaseapp.com",
+                    "authorize_host": SERVICE_URL.removeprefix("https://"),
+                }
+                if compute
+                else None
+            },
             "service_url": {"value": SERVICE_URL if compute else None},
             "service_name": {"value": "sobres-poc-web" if compute else None},
             "image": {"value": state.get("image", IMAGE) if compute else None},
@@ -416,6 +435,9 @@ def cloud_environment(
         "SOBRES_GCP_PROJECT": PROJECT,
         "SOBRES_GCP_REGION": REGION,
         "SOBRES_SECRETS_BACKEND": backend,
+        # The compute tier signs people in through the allowlist and the browser key (D3).
+        "SOBRES_AUTH_ALLOWLIST": ALLOWLIST,
+        "SOBRES_FIREBASE_WEB_KEY": FIREBASE_WEB_KEY,
     }
     if backend == "gcp":
         overlay["SOBRES_DB_URL"] = ""  # all cloud: a cloud install keeps no local database

@@ -15,7 +15,14 @@ from typing import Any
 import pytest
 
 from sobres.registry import all_commands
-from tests.cli.cloud_fake import IMAGE, PROJECT, REGION, install_fake_binaries
+from tests.cli.cloud_fake import (
+    ALLOWLIST,
+    FIREBASE_WEB_KEY,
+    IMAGE,
+    PROJECT,
+    REGION,
+    install_fake_binaries,
+)
 from tests.conftest import SENTINEL_KEY
 
 # One runnable, offline invocation per command. A new command must add an entry
@@ -545,6 +552,8 @@ def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.setitem(ENV, "PATH", str(fakes) + os.pathsep + os.environ.get("PATH", ""))
     monkeypatch.setitem(ENV, "SOBRES_GCP_PROJECT", PROJECT)
     monkeypatch.setitem(ENV, "SOBRES_GCP_REGION", REGION)
+    monkeypatch.setitem(ENV, "SOBRES_AUTH_ALLOWLIST", ALLOWLIST)
+    monkeypatch.setitem(ENV, "SOBRES_FIREBASE_WEB_KEY", FIREBASE_WEB_KEY)
     monkeypatch.setattr(secrets_mod, "read_value", lambda ctx, secret: "a-value-for-the-fake")
     # `serve`/`open` never bind a real socket here: the server is a stand-in that
     # reports ready immediately, and the browser launch is recorded, not run.

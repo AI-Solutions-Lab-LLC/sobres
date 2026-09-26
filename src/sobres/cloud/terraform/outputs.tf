@@ -56,6 +56,16 @@ output "service_accounts" {
   } : {}
 }
 
+output "sign_in" {
+  description = "How the hosted site signs people in: the backend, the allowlist and the Firebase project the browser SDK talks to (never values)."
+  value = var.deploy_compute ? {
+    backend        = "firebase"
+    allowlist      = var.auth_allowlist
+    auth_domain    = "${var.project}.firebaseapp.com"
+    authorize_host = trimprefix(google_cloud_run_v2_service.web[0].uri, "https://")
+  } : null
+}
+
 output "image" {
   description = "The digest-pinned image the compute tier runs."
   value       = var.deploy_compute ? var.image : null
