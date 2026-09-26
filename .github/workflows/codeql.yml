@@ -24,6 +24,13 @@ jobs:
       security-events: write
       actions: read
       contents: read
+    env:
+      # GitHub refuses code-scanning uploads on a private repository unless Code
+      # Security is enabled, and the refusal fails the job after the analysis has
+      # already run. Uploading is therefore opt-in: set the repository variable
+      # CODE_SCANNING_UPLOAD=true once Code Security is on. Without it the analysis
+      # still runs, and its results go to the job summary and a SARIF artifact.
+      UPLOAD: ${{ vars.CODE_SCANNING_UPLOAD == 'true' && 'always' || 'never' }}
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
@@ -33,3 +40,45 @@ jobs:
       - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:python"
+          upload: ${{ env.UPLOAD }}
+          output: codeql-results
+      - name: Summarize findings
+        if: always() && env.UPLOAD == 'never'
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          from pathlib import Path
+
+          sarifs = sorted(Path("codeql-results").glob("*.sarif"))
+          lines = ["## CodeQL findings", ""]
+          if not sarifs:
+              lines.append("No SARIF was produced; see the analyze step.")
+          for sarif in sarifs:
+              run = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]
+              rules = {r["id"]: r for r in run["tool"]["driver"].get("rules", [])}
+              security, other = [], 0
+              for res in run["results"]:
+                  props = rules.get(res["ruleId"], {}).get("properties", {})
+                  if "security" not in props.get("tags", []):
+                      other += 1
+                      continue
+                  loc = res["locations"][0]["physicalLocation"]
+                  uri, line = loc["artifactLocation"]["uri"], loc["region"]["startLine"]
+                  sev = props.get("security-severity", "?")
+                  security.append((res["ruleId"], sev, uri, line))
+                  print(f"::warning file={uri},line={line}::{res['ruleId']} (severity {sev})")
+              lines.append(f"{len(security)} security, {other} quality results.")
+              lines.append("Uploading is off; download the `codeql-sarif` artifact for detail.")
+              lines += ["", "| Rule | Severity | Location |", "|---|---|---|"]
+              lines += [f"| `{r}` | {s} | `{u}:{n}` |" for r, s, u, n in security]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          EOF
+      - name: Keep the SARIF
+        if: always() && env.UPLOAD == 'never'
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-sarif
+          path: codeql-results/
+          if-no-files-found: ignore
