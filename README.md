@@ -69,6 +69,7 @@ the milestone plans in [`openspec/changes/`](openspec/changes/).
 | [0011](openspec/changes/0011-rebrand-sobres/) | Rebrand | One name everywhere: `sobres` | ✅ Done (PyPI name reserved on first publish, #21) |
 | [0016](openspec/changes/0016-broker-execution/) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | ✅ Done (real-money verification is the owner's step, #22) |
 | [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score, paper recommendations, and a restricted Cloud Run profile deployed by Terraform from the CLI | 📝 Proposed, not implemented |
+| [0019](openspec/changes/0019-sec-filings-intelligence/) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
 
 The whole tool also runs from one container — see [docs/DEPLOYING.md](docs/DEPLOYING.md):
 
@@ -314,6 +315,10 @@ accepted on a query string.
 
 Planned, not yet implemented ([0018](openspec/changes/0018-pre-earnings-options-poc/)): Massive and ThetaData for options
 chains, IV and Greeks.
+
+Planned, not yet implemented ([0019](openspec/changes/0019-sec-filings-intelligence/)): SEC EDGAR (keyless, contact email
+in the User-Agent) for filings; Anthropic (API key) for risk-factor labelling and
+change summaries.
 
 ## Architecture
 
