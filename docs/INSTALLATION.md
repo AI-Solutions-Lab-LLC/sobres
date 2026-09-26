@@ -21,7 +21,7 @@ Python 3.11 or newer.
 ```bash
 pip install sobres            # or: pipx install sobres
 sobres --version
-sobres init                   # asks one question; writes the config file with mode 0600
+sobres init                   # asks local or cloud, then one key; config file at mode 0600
 sobres doctor                 # every check is actionable; --format json for scripts
 ```
 
@@ -139,7 +139,10 @@ and Terraform 1.9 or newer (below 2.0). No extra is needed: the commands drive
 the two binaries, not an SDK.
 
 ```bash
-# 1. Point the CLI at your project (no defaults)
+# 1. Choose cloud in the wizard: it asks for your project id and region (no defaults),
+#    sets secrets_backend = gcp, and sends each key you type to Secret Manager
+sobres init                                    # first question: [l]ocal or [c]loud
+#    or, by hand:
 sobres config set gcp_project <your-project-id>
 sobres config set gcp_region us-central1
 sobres config set secrets_backend gcp        # the config file will hold no secrets

@@ -10,7 +10,7 @@ only and exits 3 naming any missing required value.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -21,10 +21,28 @@ from sobres.config import display_value, ensure_secret_mode, read_config_file, w
 from sobres.core.errors import ConfigurationError, UsageError
 from sobres.doctor import run_checks
 from sobres.registry import Params, register
-from sobres.settings import DB_URL, GCP_PROJECT, SECRETS_BACKEND, Setting, all_settings
+from sobres.settings import (
+    DB_URL,
+    GCP_PROJECT,
+    GCP_REGION,
+    SECRETS_BACKEND,
+    Setting,
+    all_settings,
+)
+
+Mode = Literal["local", "cloud"]
+MODE_SETTINGS = (SECRETS_BACKEND.key, GCP_PROJECT.key, GCP_REGION.key)
 
 
 class InitParams(Params):
+    mode: Mode | None = Field(
+        default=None,
+        description=(
+            "Where sobres runs: local (SQLite and API keys in the 0600 config file on this "
+            "machine) or cloud (API keys in Secret Manager in your Google Cloud project, the "
+            "hosted profile deployed with `sobres deploy cloud-run`). Asked first when omitted."
+        ),
+    )
     non_interactive: bool = Field(
         default=False,
         description="Take values from flags and the environment only; never prompt.",
@@ -52,6 +70,7 @@ class InitParams(Params):
 
 
 class InitReport(DoctorReport):
+    mode: str = "local"
     config_path: str = ""
     db_location: str = ""
     first_command: str = ""
@@ -59,6 +78,7 @@ class InitReport(DoctorReport):
 
     def header_lines(self) -> list[str]:
         return [
+            f"mode: {self.mode}",
             f"config: {self.config_path}",
             f"database: {self.db_location}",
             f"changed: {', '.join(self.changed) or 'nothing'}",
@@ -123,6 +143,103 @@ def _prompt_setting(setting: Setting, current: Any, ctx: Context, *, verify: boo
                     return answer
                 return None if current in (None, "") else str(current)
         return answer
+
+
+def _current_mode(values: dict[str, Any], explicit: dict[str, str], ctx: Context) -> Mode:
+    backend = explicit.get(SECRETS_BACKEND.key) or values.get(SECRETS_BACKEND.key)
+    if backend is None:
+        backend = ctx.config.get(SECRETS_BACKEND.key)
+    return "cloud" if str(backend or "file") == "gcp" else "local"
+
+
+def _ask_mode(ctx: Context, current: Mode) -> Mode:
+    """The first question of the wizard: where will sobres run?"""
+    ctx.note("")
+    ctx.note("Where will sobres run?")
+    ctx.note(
+        "  local  — everything on this machine: a SQLite database and API keys in the "
+        "config file (mode 0600)"
+    )
+    ctx.note(
+        "  cloud  — Google Cloud: API keys stored securely in Secret Manager in your project, "
+        "the hosted profile deployed from this terminal with `sobres deploy cloud-run`; "
+        "local commands keep working"
+    )
+    ctx.note(f"  current: {current}")
+    while True:
+        answer = ctx.ask("  [l]ocal or [c]loud (enter to keep current)", default="").strip()
+        letter = answer.lower()[:1]
+        if letter == "":
+            return current
+        if letter == "l":
+            return "local"
+        if letter == "c":
+            return "cloud"
+        ctx.note("  answer l or c")
+
+
+def _ask_required(
+    setting: Setting, current: Any, ctx: Context, *, validate: Any = None, example: str = ""
+) -> str:
+    """Prompt until a valid non-empty value arrives (cloud mode needs project and region)."""
+    ctx.note("")
+    ctx.note(f"{setting.key} — {setting.description}")
+    if setting.obtain:
+        ctx.note(f"  obtain: {setting.obtain}")
+    if example:
+        ctx.note(f"  for example: {example}")
+    if current not in (None, ""):
+        ctx.note(f"  current: {current}")
+    label = f"  {setting.key}" + (" (enter to keep current)" if current not in (None, "") else "")
+    while True:
+        answer = str(ctx.ask(label, secret=False)).strip()
+        if answer == "" and current not in (None, ""):
+            return str(current)
+        if answer == "":
+            ctx.note("  a value is required in cloud mode")
+            continue
+        try:
+            setting.coerce(answer)
+            return str(validate(answer)) if validate is not None else answer
+        except (ConfigurationError, UsageError) as exc:
+            ctx.note(f"  {exc.message}")
+
+
+def _apply_mode(
+    mode: Mode,
+    values: dict[str, Any],
+    explicit: dict[str, str],
+    ctx: Context,
+    changed: list[str],
+    *,
+    interactive: bool,
+) -> None:
+    """Record the choice: the secrets backend, and in cloud mode the project and region."""
+    backend = "gcp" if mode == "cloud" else "file"
+    if SECRETS_BACKEND.key not in explicit and values.get(SECRETS_BACKEND.key, "file") != backend:
+        values[SECRETS_BACKEND.key] = backend
+        changed.append(SECRETS_BACKEND.key)
+    if mode != "cloud":
+        return
+    for setting, validate, example in (
+        (GCP_PROJECT, cloud.validate_project_id, "my-research-lab-42"),
+        (GCP_REGION, None, "us-central1"),
+    ):
+        if setting.key in explicit:
+            continue
+        current = values.get(setting.key) or ctx.config.get(setting.key)
+        if interactive:
+            new = _ask_required(setting, current, ctx, validate=validate, example=example)
+        elif current not in (None, ""):
+            new = str(current)
+        else:
+            raise ConfigurationError(
+                f"cloud mode needs {setting.key} and it is not set",
+                hint=f"set {setting.env} in the environment or pass --set {setting.key}=<value>",
+            )
+        if values.get(setting.key) != new:
+            values[setting.key] = new
+            changed.append(setting.key)
 
 
 def _cloud_project(values: dict[str, Any], explicit: dict[str, str], ctx: Context) -> str | None:
@@ -202,8 +319,14 @@ def init(p: InitParams, ctx: Context) -> InitReport:
     changed: list[str] = []
     # There is no terminal to prompt on inside the container image.
     interactive = ctx.interactive and not p.non_interactive and not ctx.config.get("container")
+    current_mode = _current_mode(values, explicit, ctx)
+    mode: Mode = p.mode or (_ask_mode(ctx, current_mode) if interactive else current_mode)
+    _apply_mode(mode, values, explicit, ctx, changed, interactive=interactive)
     skipped_advanced = 0
     for setting in all_settings():
+        settled = MODE_SETTINGS if mode == "cloud" else (SECRETS_BACKEND.key,)
+        if setting.key in settled and setting.key not in explicit:
+            continue  # settled by the mode question above, never asked twice
         if interactive and setting.advanced and not p.advanced and setting.key not in explicit:
             skipped_advanced += 1  # neither prompted nor written; an existing value survives
             continue
@@ -256,6 +379,14 @@ def init(p: InitParams, ctx: Context) -> InitReport:
             f"{skipped_advanced} advanced settings were not asked; run `sobres init --advanced` "
             "or `sobres config set <key> <value>` to change them"
         )
+    if mode == "cloud":
+        project = values.get(GCP_PROJECT.key) or ctx.config.get(GCP_PROJECT.key)
+        ctx.note("")
+        ctx.note(
+            f"cloud mode: API keys live in Secret Manager in {project}; next, from this "
+            f"terminal: sobres doctor --cloud, then sobres deploy cloud-run check --project "
+            f"{project} --env poc"
+        )
     if changed or not ctx.config.path.exists():
         write_config_file(ctx.config.path, values)
     else:
@@ -278,7 +409,9 @@ def init(p: InitParams, ctx: Context) -> InitReport:
     report = build_report(reports, strict=False)
     ctx.pending_exit_code = report.exit_code
     first = (
-        "sobres data macro DGS10 --start 2020-01-01"
+        "sobres doctor --cloud"
+        if mode == "cloud"
+        else "sobres data macro DGS10 --start 2020-01-01"
         if values.get("fred_api_key")
         else "sobres data prices AAPL MSFT --start 2020-01-01"
     )
@@ -286,6 +419,7 @@ def init(p: InitParams, ctx: Context) -> InitReport:
         checks=report.checks,
         summary=report.summary,
         exit_code=report.exit_code,
+        mode=mode,
         config_path=str(ctx.config.path),
         db_location=db_location,
         first_command=first,

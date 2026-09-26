@@ -13,6 +13,11 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- `sobres init` opens by asking where sobres runs: local (SQLite and keys in
+  the 0600 config file) or cloud (keys in Secret Manager in your Google Cloud
+  project, the hosted profile deployed with `sobres deploy cloud-run`). Cloud
+  asks for the project id (validated) and region, neither defaulted, and sends
+  each key typed to Secret Manager. `--mode local|cloud` answers it up front.
 - Google Cloud deployment from the CLI (0018 wave D4a, #89). Settings
   `gcp_project`, `gcp_region` (no defaults; a cloud command without a project
   exits 3 naming the fix), `secrets_backend` (`file` | `gcp`) and `cloud_env`.

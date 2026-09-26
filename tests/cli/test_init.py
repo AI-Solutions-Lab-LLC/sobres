@@ -131,7 +131,9 @@ def test_guided_wizard_asks_only_essential_settings(
     walked = [q for q in wizard.seen if any(q.strip().startswith(s.key) for s in all_settings())]
     assert [q.strip().split(" ")[0] for q in walked] == ["fred_api_key"]
     advanced = sum(1 for s in all_settings() if s.advanced)
-    assert f"{advanced} advanced settings were not asked" in err.getvalue()
+    # secrets_backend is settled by the opening local-or-cloud question, so it is neither
+    # asked nor counted among the advanced settings left for --advanced.
+    assert f"{advanced - 1} advanced settings were not asked" in err.getvalue()
     assert "sobres init --advanced" in err.getvalue()
 
 
@@ -168,9 +170,13 @@ def test_advanced_flag_walks_every_setting_and_masks_secrets(
     assert (
         len([q for q in wizard.seen if "(enter to skip)" in q or q.strip().startswith("fred")]) >= 1
     )
-    # every declared setting was walked, in order
+    # every declared setting was walked, in order; the secrets backend is settled by the
+    # opening local-or-cloud question and never asked twice
     walked = [q for q in wizard.seen if any(q.strip().startswith(s.key) for s in all_settings())]
-    assert [q.strip().split(" ")[0] for q in walked] == [s.key for s in all_settings()]
+    assert [q.strip().split(" ")[0] for q in walked] == [
+        s.key for s in all_settings() if s.key != "secrets_backend"
+    ]
+    assert any("[l]ocal or [c]loud" in q for q in wizard.seen)
     text = ctx.config.path.read_text(encoding="utf-8")
     assert f'fred_api_key = "{secret_value}"' in text
     # re-run: current values are shown masked and kept when not replaced

@@ -356,8 +356,11 @@ def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
     """Scenario: OH12 Secrets by name only (the prompt half, setup stage)."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}})
     _terminal(monkeypatch)
-    # The default wizard asks only the essential setting; in gcp mode that goes to the cloud.
-    result = cli("init", "--offline", input=SENTINEL_KEY + "\n", env_extra=overlay)
+    # The wizard opens with local-or-cloud (kept: the environment already says gcp), then
+    # the project and region (kept), then the essential setting, which goes to the cloud.
+    keep = "\n\n\n"
+    result = cli("init", "--offline", input=keep + SENTINEL_KEY + "\n", env_extra=overlay)
+    assert "[l]ocal or [c]loud" in result.stdout and "current: cloud" in result.stderr
     assert result.exit_code == 0, result.stderr
     assert f"fred_api_key is not in Secret Manager in {PROJECT}" in result.stderr
     assert "stored securely in Google Secret Manager in your project" in result.stderr
@@ -371,13 +374,13 @@ def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
         == hashlib.sha256(SENTINEL_KEY.encode()).hexdigest()
     )
     # Present already: the wizard says so and only replaces on request.
-    again = cli("init", "--offline", input="\n", env_extra=overlay)
+    again = cli("init", "--offline", input=keep + "\n", env_extra=overlay)
     assert again.exit_code == 0, again.stderr
     assert f"fred_api_key: present in Secret Manager as {FRED_SECRET} (version 1)" in again.stderr
     assert len(read_state(state_path)["secrets"][FRED_SECRET]) == 1
     # A key already in the file is moved out of it, with consent.
     write_config_file(config, {"fred_api_key": SENTINEL_KEY, "log_level": "INFO"})
-    moved = cli("init", "--offline", input="y\n", env_extra=overlay)
+    moved = cli("init", "--offline", input=keep + "y\n", env_extra=overlay)
     assert moved.exit_code == 0, moved.stderr
     assert "move it to Secret Manager and remove it from the file?" in moved.stdout
     assert f"stored as {FRED_SECRET} version 2; removed from the file" in moved.stderr
@@ -402,3 +405,57 @@ def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
     )
     assert quiet.exit_code == 0, quiet.stderr
     assert "fred_api_key" not in config.read_text(encoding="utf-8")
+
+
+def test_init_asks_local_or_cloud_first_and_cloud_collects_project_and_region(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: OH16 Project and region are configuration with no default (setup half)."""
+    overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}}, backend="file")
+    overlay = {**overlay, "SOBRES_GCP_PROJECT": "", "SOBRES_GCP_REGION": ""}
+    _terminal(monkeypatch)
+    # local: the default answer; nothing cloud-related is written or asked.
+    local = cli("init", "--offline", input="\n\n", env_extra=overlay)
+    assert local.exit_code == 0, local.stderr
+    assert "Where will sobres run?" in local.stderr and "[l]ocal or [c]loud" in local.stdout
+    assert "gcp_project —" not in local.stderr and "mode: local" in local.stdout
+    config = Path(env["SOBRES_CONFIG_FILE"])
+    assert "secrets_backend" not in config.read_text(encoding="utf-8")
+    assert not state_path.exists() or "calls" not in read_state(state_path)
+    # cloud: a bad project id is re-asked, the region is required, the key goes to the cloud.
+    answers = "c\nMy Project\ntyped-project-7\n\nus-central1\n" + SENTINEL_KEY + "\n"
+    cloudy = cli("init", "--offline", input=answers, env_extra=overlay)
+    assert cloudy.exit_code == 0, cloudy.stderr
+    assert "is not a Google Cloud project id" in cloudy.stderr
+    assert "a value is required in cloud mode" in cloudy.stderr
+    text = config.read_text(encoding="utf-8")
+    assert 'secrets_backend = "gcp"' in text
+    assert 'gcp_project = "typed-project-7"' in text and 'gcp_region = "us-central1"' in text
+    assert "fred_api_key" not in text
+    assert f"stored as {FRED_SECRET} version 1 in project typed-project-7" in cloudy.stderr
+    assert "mode: cloud" in cloudy.stdout and "try next: sobres doctor --cloud" in cloudy.stdout
+    assert "sobres deploy cloud-run check --project typed-project-7 --env poc" in cloudy.stderr
+    assert SENTINEL_KEY not in cloudy.stdout + cloudy.stderr
+    # --mode answers the question without a prompt; non-interactive cloud needs the project.
+    flagged = cli("init", "--offline", "--mode", "local", input="\n", env_extra=overlay)
+    assert flagged.exit_code == 0 and "[l]ocal or [c]loud" not in flagged.stdout
+    assert 'secrets_backend = "file"' in config.read_text(encoding="utf-8")
+    fresh = {**overlay, "SOBRES_CONFIG_FILE": str(tmp_path / "fresh" / "config.toml")}
+    quiet = cli("init", "--offline", "--non-interactive", "--mode", "cloud", env_extra=fresh)
+    assert quiet.exit_code == 3 and "cloud mode needs gcp_project" in quiet.stderr
+    ok = cli(
+        "init",
+        "--offline",
+        "--non-interactive",
+        "--mode",
+        "cloud",
+        env_extra={
+            **fresh,
+            "SOBRES_GCP_PROJECT": "typed-project-7",
+            "SOBRES_GCP_REGION": "us-central1",
+        },
+    )
+    assert ok.exit_code == 0, ok.stderr
+    assert 'secrets_backend = "gcp"' in (tmp_path / "fresh" / "config.toml").read_text(
+        encoding="utf-8"
+    )

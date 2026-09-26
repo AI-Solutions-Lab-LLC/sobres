@@ -3144,6 +3144,11 @@ export interface components {
              */
             advanced: boolean;
             /**
+             * Mode
+             * @description Where sobres runs: local (SQLite and API keys in the 0600 config file on this machine) or cloud (API keys in Secret Manager in your Google Cloud project, the hosted profile deployed with `sobres deploy cloud-run`). Asked first when omitted.
+             */
+            mode?: ("local" | "cloud") | null;
+            /**
              * Non Interactive
              * @description Take values from flags and the environment only; never prompt.
              * @default false
