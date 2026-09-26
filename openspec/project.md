@@ -265,7 +265,20 @@ Each is one OpenSpec change under `openspec/changes/`.
 | 0014 | `onboarding-defaults` | `init` asks one question, `--start` defaults to five years, usage errors show an example |
 | 0015 | `risk-free-proxy` | Risk-free rate sourced from FRED or Ken French; never an assumed zero |
 | 0016 | `broker-execution` | Saved portfolio → orders through a Sobres-owned broker port; Alpaca adapter, fake broker, average-cost P&L; paper first, live gated |
+| 0018 | `pre-earnings-options-poc` | **Proposed, not implemented** — pre-earnings IV-ramp long calls: point-in-time options backtests with a pre-registered sweep and Greeks attribution, a versioned candidate score, paper recommendations, and a cheap restricted Cloud Run profile provisioned by Terraform from the CLI; see the change's decisions and contradictions files |
 | 0019 | `sec-filings-intelligence` | **Proposed, not implemented** — EDGAR provider under the fair-access policy, 10-K/10-Q item parsing, year-over-year risk-factor and MD&A change scores (cosine, Jaccard, embeddings), 8-K/Form 4/comment-letter features, an LLM labeller behind a port, a filing-date evidence study, and the join into the 0018 score; every feature timestamped to EDGAR acceptance |
+
+0018 extends the CLI/API/UI through a new `options` command family. It does not
+turn 0016's equity broker into an options executor or use 0009's stock forecasts
+as evidence of options profitability. Its proposed cloud profile uses scoped
+Firestore operational repositories and immutable GCS artifacts; SQLite remains
+the local default. This is an explicit proposed storage/profile extension, not
+an assertion that the present full application already runs durably on Cloud Run.
+
+0018 keeps the CLI primary: the hosted site shows registry commands and nothing
+else, and cloud deployment is a human running `sobres deploy cloud-run` from a
+terminal with secrets in Secret Manager and a configurable project
+(`SOBRES_GCP_PROJECT`, no default).
 
 0019 adds the text layer of SEC filings beside 0007's numeric fundamentals. Its
 LLM step labels and summarizes disclosed text through a `LanguageModel` port and
