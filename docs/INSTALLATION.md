@@ -44,6 +44,8 @@ you which are missing and how to obtain each one.
 | FRED | `SOBRES_FRED_API_KEY` | Macro series, the live risk-free rate | https://fred.stlouisfed.org/docs/api/api_key.html |
 | Alpaca (paper) | `SOBRES_ALPACA_KEY_ID`, `SOBRES_ALPACA_SECRET_KEY` | `sobres trade` against a paper account | Alpaca dashboard → Paper Trading → API keys |
 | Options data (planned, 0018) | `SOBRES_MASSIVE_API_KEY` or the ThetaData pair | `sobres options` backtests and scans | Vendor decision pending; see the 0018 change |
+| SEC contact address (planned, 0019) | `SOBRES_SEC_CONTACT_EMAIL` | `sobres filings`; EDGAR requires it in the User-Agent, it is not a secret | Your own email |
+| Anthropic (planned, 0019) | `SOBRES_ANTHROPIC_API_KEY` | The LLM labelling step of `sobres filings` | https://console.anthropic.com |
 
 Secrets live in the config file at mode `0600`, never in the database, and are
 redacted in every output. In the cloud mode of section 4 they live in Secret
