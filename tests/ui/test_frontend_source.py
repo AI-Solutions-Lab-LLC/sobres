@@ -242,3 +242,39 @@ def test_interaction_latency_uses_downsampling_and_canvas() -> None:
     chart = _read("src/charts/BacktestCharts.tsx")
     assert chart.count('sampling: "lttb"') >= 3 and "large: true" in chart
     assert 'renderer: "canvas"' in _read("src/charts/EChart.tsx")
+
+
+# ------------------------------------------------------------- managed sign-in (0018 D3)
+def test_managed_sign_in_loads_the_sdk_on_demand_and_keeps_secrets_out_of_the_page() -> None:
+    """Scenario: OH18 Managed sign-in exchanged for a server session (page half)."""
+    pkg = json.loads(_read("package.json"))
+    assert "firebase" in pkg["dependencies"]
+    vite = _read("vite.config.ts")
+    assert 'firebase: ["firebase/app", "firebase/auth"]' in vite  # its own lazy chunk
+    for name, text in _sources().items():
+        if not name.startswith("auth/"):
+            assert 'from "firebase' not in text, f"{name} imports the Firebase SDK eagerly"
+    gate = _read("src/components/SignInGate.tsx")
+    assert 'import("@/auth/firebase")' in gate  # fetched only when a server names the backend
+    assert "/api/v1/auth/session" in gate and "Continue with Google" in gate
+    assert "sign-in link" in gate
+    firebase = _read("src/auth/firebase.ts")
+    # The browser key comes from the server's health document, never from the bundle.
+    assert "apiKey: config.api_key" in firebase and not re.search(
+        r"AIza[0-9A-Za-z_-]{20,}", firebase
+    )
+    # An emailed link never carries the address; it stays in this browser only.
+    assert "url: `${window.location.origin}/`" in firebase and "sobres.signin.email" in firebase
+    # The identity token is exchanged once; the server cookie is the session.
+    assert firebase.count("await auth.signOut(instance)") == 2
+    app = _read("src/App.tsx")
+    assert "/api/v1/auth/me" in app and "SignInGate" in app and "sign out" in app
+
+
+def test_state_changing_requests_echo_the_csrf_token() -> None:
+    """Scenario: OH19 Roles gate configuration changes (client half)."""
+    client = _read("src/api/client.ts")
+    assert 'headers.set("X-CSRF-Token", csrfToken)' in client
+    assert 'method !== "GET"' in client
+    assert "let csrfToken: string | null = null;" in client  # memory only, never storage
+    assert "localStorage" not in client

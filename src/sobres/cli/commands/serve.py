@@ -24,6 +24,7 @@ from sobres.cli.context import Context
 from sobres.core.errors import ConfigurationError, UsageError
 from sobres.registry import Params, positional, register
 from sobres.results import MessageResult
+from sobres.settings import AUTH_BACKEND
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -104,7 +105,10 @@ def run_server(host: str, port: int, ctx: Context, *, ready: threading.Event | N
 
     if ctx.surface == "api":
         raise UsageError("the server cannot start itself over HTTP")
-    require_token = not auth.is_loopback(host)
+    managed = str(ctx.config.get(AUTH_BACKEND.key) or "token") == "firebase"
+    require_token = not auth.is_loopback(host) and not managed
+    if managed:
+        ctx.note("managed sign-in (firebase): the allowlist decides who gets in; no token")
     if require_token:
         fresh = auth.ensure_token(ctx.storage.kv)
         if fresh is not None:

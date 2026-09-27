@@ -239,6 +239,19 @@ proceed without them; live acceptance and any real backtest do not.
 - [ ] Allowlisted Google identity and roles, secure session and CSRF boundary;
       restricted registry/UI/startup profile without default SQLite or the
       thread worker. → `tests/api/test_hosted_options.py` (OP2, OP6, OH1, OH6)
+      Done so far (ADR 0001 accepted 26 September 2026): managed sign-in through
+      Firebase Authentication — `auth_backend`, `auth_allowlist` (verified email
+      → owner/viewer), `firebase_web_key`, `session_signing_key` (Secret Manager,
+      bound to the web identity only); `POST /auth/session` verifies the ID
+      token behind an `IdentityVerifier` port (`cloud/identity.py`) and issues
+      the signed HttpOnly session cookie with its CSRF token; owner-only
+      settings changes and job cancellation; no deployment-token path in
+      firebase mode; the SPA's sign-in page (Google, email link) loads the SDK
+      on demand; Terraform enables the Identity Toolkit API and public transport
+      access. → `tests/api/test_hosted_identity.py` (OH6, OH18–OH20). Open: the
+      restricted registry/startup profile without the thread worker (with D2),
+      Auth Emulator tests and the staging sign-in check, the role checks on
+      promotion and paper changes once those commands exist (OP2).
 
 ### D4 Deployment and recovery (blocked by H2, H3)
 

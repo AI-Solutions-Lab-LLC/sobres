@@ -28,6 +28,11 @@ locals {
     SOBRES_FIRESTORE_DB    = google_firestore_database.main.name
     # The storage port opens the Firestore adapter from this URL: no local database, no volume.
     SOBRES_DB_URL = "firestore://${var.project}/${google_firestore_database.main.name}"
+    # Managed sign-in (ADR 0001, 0018 D3): the hosted profile never uses the deployment
+    # token. Who gets in is the allowlist; the browser key is public configuration.
+    SOBRES_AUTH_BACKEND     = "firebase"
+    SOBRES_AUTH_ALLOWLIST   = var.auth_allowlist
+    SOBRES_FIREBASE_WEB_KEY = var.firebase_web_key
   }
   # Only the secrets the runtime consumes are bound; the value never appears here.
   runtime_secrets = {
@@ -35,12 +40,17 @@ locals {
     SOBRES_ALPACA_KEY_ID     = var.secret_names.alpaca_key_id
     SOBRES_ALPACA_SECRET_KEY = var.secret_names.alpaca_secret_key
   }
+  # The web service alone signs browser sessions; the jobs never see this key.
+  web_secrets = merge(local.runtime_secrets, {
+    SOBRES_SESSION_SIGNING_KEY = var.secret_names.session_signing_key
+  })
   service_apis = [
     "run.googleapis.com",
     "firestore.googleapis.com",
     "secretmanager.googleapis.com",
     "cloudscheduler.googleapis.com",
     "storage.googleapis.com",
+    "identitytoolkit.googleapis.com", # Firebase Authentication / Identity Platform
   ]
 }
 
@@ -268,14 +278,14 @@ resource "google_storage_bucket_iam_member" "jobs_backups" {
 # Secret containers exist before this module runs (`sobres secrets set`); the
 # module reads them by name and grants access to exactly the consuming identity.
 data "google_secret_manager_secret" "runtime" {
-  for_each = var.deploy_compute ? local.runtime_secrets : {}
+  for_each = var.deploy_compute ? local.web_secrets : {}
 
   project   = var.project
   secret_id = each.value
 }
 
 resource "google_secret_manager_secret_iam_member" "web" {
-  for_each = var.deploy_compute ? local.runtime_secrets : {}
+  for_each = var.deploy_compute ? local.web_secrets : {}
 
   project   = var.project
   secret_id = data.google_secret_manager_secret.runtime[each.key].secret_id
@@ -342,7 +352,7 @@ resource "google_cloud_run_v2_service" "web" {
       }
 
       dynamic "env" {
-        for_each = local.runtime_secrets
+        for_each = local.web_secrets
         content {
           name = env.key
           value_source {
@@ -372,6 +382,20 @@ resource "google_cloud_run_v2_service" "web" {
     google_project_service.apis,
     google_secret_manager_secret_iam_member.web,
   ]
+}
+
+# The sign-in page must be reachable before anyone has a session, so transport-level
+# access is open; every API route past /health and /auth enforces the application's
+# own identity boundary (allowlisted, verified sign-in; signed HttpOnly cookie; CSRF).
+# Nothing about the data is public: without a session the API answers 401.
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  count = local.compute_count
+
+  project  = var.project
+  location = var.region
+  name     = google_cloud_run_v2_service.web[0].name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }
 
 # ----------------------------------------------------------------------------

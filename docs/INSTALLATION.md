@@ -10,7 +10,7 @@ show, the CLI can compute, and the other way round.
 | [1. The CLI](#1-the-cli) | Daily use on your own machine | Shipped (1.1.0) |
 | [2. The local web UI](#2-the-local-web-ui) | The same commands in a browser on your machine | Shipped (1.1.0) |
 | [3. Docker](#3-docker) | Running it on a server you control | Shipped (1.1.0); see [DEPLOYING.md](DEPLOYING.md) |
-| [4. Google Cloud from the CLI](#4-google-cloud-from-the-cli) | A hosted site for people who do not use the CLI, deployed by a human from their terminal | **Planned** — OpenSpec [0018](../openspec/changes/0018-pre-earnings-options-poc/); the commands below do not exist yet |
+| [4. Google Cloud from the CLI](#4-google-cloud-from-the-cli) | A hosted site for people who do not use the CLI, deployed by a human from their terminal | **Partly shipped** — OpenSpec [0018](../openspec/changes/0018-pre-earnings-options-poc/) waves D4a and D3: deploy, secrets and managed sign-in are in the CLI; the hosted runtime's jobs and artifacts (D2) and `deploy cloud-run test` (D4b) are not |
 
 Nothing here is investment advice. Every report the tool prints says so.
 
@@ -87,10 +87,14 @@ days, the composite indexes the adapter queries need) and points the Cloud Run
 service and jobs at it with `SOBRES_DB_URL=firestore://<project>/<database>`;
 the Firestore storage adapter behind the storage port (`sobres[cloud]`, in the
 image) is what the service opens, and it passes the same conformance suite as
-SQLite. Still planned: the GCS artifact adapter, durable Cloud Run Jobs with
-leases, the allowlisted Google identity boundary (D2–D3), and `deploy cloud-run
-test` / `open --remote` (D4b). Until D3 lands the deployed service still uses
-the local deployment token for sign-in.
+SQLite. Sign-in on the hosted site is managed (D3, ADR 0001): Firebase
+Authentication with "Continue with Google" or an emailed sign-in link, verified
+by the server, admitting only the addresses in `auth_allowlist` with an `owner`
+or `viewer` role, and answering with the server's own signed HttpOnly session
+cookie; the deployment token has no part in it. Still planned: the GCS
+artifact adapter, durable Cloud Run Jobs with leases and the restricted
+startup profile (D2, the rest of D3), and `deploy cloud-run test` /
+`open --remote` (D4b).
 
 Principles the design holds to:
 
@@ -169,7 +173,15 @@ sobres doctor --cloud
 
 # 3. Add the missing secrets; each prompt is no-echo and goes straight to Secret Manager
 sobres secrets set fred_api_key
+sobres secrets set session_signing_key         # signs browser sessions; generate: python -c "import secrets; print(secrets.token_urlsafe(32))"
 sobres secrets list                            # names and version numbers only, never values
+
+# 3b. Who may sign in, and the Firebase browser key (public configuration, not a secret).
+#     In the Firebase console for the same project: enable Google and Email link
+#     (passwordless) sign-in, add a web app and copy its apiKey; after the first apply,
+#     add the service host (outputs: sign_in.authorize_host) to the authorized domains.
+sobres config set auth_allowlist you@example.com:owner,them@example.com   # viewer is the default role
+sobres config set firebase_web_key <apiKey from the Firebase console>
 
 # 4. Provision through Terraform: plan, review, apply exactly that plan
 sobres deploy cloud-run check --project <your-project-id> --env poc   # preflight, limits, costs

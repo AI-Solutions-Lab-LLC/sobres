@@ -41,12 +41,15 @@ from sobres.doctor import Check, CheckReport, CheckResult, declare_check
 from sobres.settings import (
     ALPACA_KEY_ID,
     ALPACA_SECRET_KEY,
+    AUTH_ALLOWLIST,
     CLOUD_ENV,
     DB_URL,
+    FIREBASE_WEB_KEY,
     FRED_API_KEY,
     GCP_PROJECT,
     GCP_REGION,
     SECRETS_BACKEND,
+    SESSION_SIGNING_KEY,
     Setting,
     all_settings,
 )
@@ -184,6 +187,8 @@ class CloudSecret:
     required: bool
     consumer: str
     """Which runtime identity reads it (recorded, never the value)."""
+    identities: tuple[str, ...] = ("web", "jobs")
+    """The service-account roles Terraform binds as accessors; the check verifies exactly these."""
 
 
 SECRETS: tuple[CloudSecret, ...] = (
@@ -191,6 +196,13 @@ SECRETS: tuple[CloudSecret, ...] = (
     CloudSecret(ALPACA_KEY_ID, "sobres-api-key-alpaca-key", False, "paper-broker profile only"),
     CloudSecret(
         ALPACA_SECRET_KEY, "sobres-api-key-alpaca-secret", False, "paper-broker profile only"
+    ),
+    CloudSecret(
+        SESSION_SIGNING_KEY,
+        "sobres-session-signing-key",
+        True,
+        "web service (signs the browser session after a managed sign-in; ADR 0001)",
+        identities=("web",),
     ),
 )
 
@@ -490,6 +502,68 @@ for _secret in SECRETS:
         Check(f"cloud:secret:{_secret.setting.key}", "cloud", _secret_check(_secret), cloud=True)
     )
 
+ALLOWLIST_FIX = (
+    f"run: sobres config set {AUTH_ALLOWLIST.key} you@example.com:owner,them@example.com"
+)
+API_KEY_FIX = (
+    f"run: sobres config set {FIREBASE_WEB_KEY.key} <browser key>  ({FIREBASE_WEB_KEY.obtain})"
+)
+
+
+def sign_in_configuration(config: Config) -> tuple[str, str]:
+    """The allowlist and the browser key the hosted profile signs people in with (D3).
+
+    Both are plain configuration, passed to Terraform as variables; neither is a secret.
+    Missing, the compute tier must not be planned: a site nobody can sign into is not a
+    deployment, so this exits 3 with the fix rather than applying something unusable.
+    """
+    from sobres.api.identity import Allowlist
+
+    allowlist = str(config.get(AUTH_ALLOWLIST.key) or "").strip()
+    if not len(Allowlist.parse(allowlist)):
+        raise ConfigurationError(
+            f"{AUTH_ALLOWLIST.key} names nobody; the hosted site could not sign anyone in",
+            hint=ALLOWLIST_FIX,
+        )
+    api_key = str(config.get(FIREBASE_WEB_KEY.key) or "").strip()
+    if not api_key:
+        raise ConfigurationError(
+            f"{FIREBASE_WEB_KEY.key} is not set; the sign-in page could not load the SDK",
+            hint=API_KEY_FIX,
+        )
+    return allowlist, api_key
+
+
+def _sign_in(ctx: Any) -> CheckResult:
+    """Managed sign-in is configuration: the allowlist, the browser key, and the console
+    steps Terraform cannot take (enable the providers; authorize the service's host)."""
+    from sobres.api.identity import Allowlist
+
+    try:
+        allowlist_text, _ = sign_in_configuration(ctx.config)
+    except ConfigurationError as exc:
+        return CheckResult("fail", f"sign-in: {exc}", exc.hint)
+    allowlist = Allowlist.parse(allowlist_text)
+    project = ctx.config.get(GCP_PROJECT.key) or "<project>"
+    return CheckResult(
+        "ok",
+        f"sign-in: firebase, {len(allowlist)} allowlisted ({allowlist.owners} owner); "
+        f"enable Google and email-link sign-in for {project} in the Firebase console and "
+        "authorize the service host after the first apply (outputs: sign_in)",
+        detail={
+            "backend": "firebase",
+            "allowlisted": len(allowlist),
+            "owners": allowlist.owners,
+            "console": f"https://console.firebase.google.com/project/{project}/authentication",
+        },
+    )
+
+
+declare_check(Check("cloud:sign-in", "cloud", _sign_in, cloud=True))
+
+COMPUTE_CHECKS: tuple[str, ...] = ("cloud:sign-in",)
+"""Prerequisites of the compute tier only: a destroy neither needs nor asks for them."""
+
 CLOUD_CHECKS: tuple[str, ...] = (
     "cloud:gcloud",
     "cloud:project",
@@ -498,6 +572,7 @@ CLOUD_CHECKS: tuple[str, ...] = (
     "cloud:state-bucket",
     "cloud:iam",
     *(f"cloud:secret:{s.setting.key}" for s in SECRETS),
+    *COMPUTE_CHECKS,
 )
 
 
@@ -596,6 +671,7 @@ class Deployment:
         self.project = resolve_project(config, project, deploying=True)
         self.region = require_region(config)
         self.environment = environment_for(config, environment)
+        self.config = config
         self.tools = tools
         # Beside the config file: the per-install directory the operator already controls
         # (SOBRES_CONFIG_FILE), on the volume in the container, isolated in tests.
@@ -675,6 +751,9 @@ class Deployment:
     def _variables(
         self, *, image: str | None, deploy_compute: bool, protect_data: bool
     ) -> dict[str, Any]:
+        # The compute tier signs people in through the allowlist and the browser key;
+        # both are configuration the operator set (exit 3 with the fix when absent).
+        allowlist, api_key = sign_in_configuration(self.config) if deploy_compute else ("", "")
         return {
             "project": self.project,
             "region": self.region,
@@ -682,6 +761,8 @@ class Deployment:
             "image": image or "",
             "deploy_compute": deploy_compute,
             "protect_data": protect_data,
+            "auth_allowlist": allowlist,
+            "firebase_web_key": api_key,
         }
 
     def plan(
@@ -1049,9 +1130,12 @@ def _deployed_secret_access(ctx: Any) -> CheckResult:
                 missing.append(f"{secret.name} (policy unreadable)")
             continue
         checked += 1
-        for member in consumers:
-            if member not in members:
-                missing.append(f"{secret.name} for {member.split(':', 1)[1]}")
+        # Exactly the identities Terraform binds for this secret: the jobs never hold the
+        # session signing key, and a missing binding for a real consumer is a failure.
+        for role in secret.identities:
+            member = f"serviceAccount:{accounts.get(role, '')}"
+            if accounts.get(role) and member not in members:
+                missing.append(f"{secret.name} for {accounts[role]}")
     if missing:
         return CheckResult(
             "fail",
@@ -1290,9 +1374,8 @@ def require_preflight(ctx: Any, *, need_secrets: bool = True) -> list[CheckRepor
     not need the secrets, so it neither asks for nor requires them.
     """
     secret_checks = tuple(f"cloud:secret:{s.setting.key}" for s in SECRETS)
-    only = (
-        CLOUD_CHECKS if need_secrets else tuple(c for c in CLOUD_CHECKS if c not in secret_checks)
-    )
+    compute_only = secret_checks + COMPUTE_CHECKS
+    only = CLOUD_CHECKS if need_secrets else tuple(c for c in CLOUD_CHECKS if c not in compute_only)
     reports = preflight_reports(ctx, only=only)
     project = ctx.config.get(GCP_PROJECT.key)
     missing = [r for r in reports if r.name in secret_checks and r.status in ("fail", "warn")]

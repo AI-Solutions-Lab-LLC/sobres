@@ -452,6 +452,76 @@ CLOUD_ENV = declare(
     )
 )
 
+AUTH_BACKEND = declare(
+    Setting(
+        key="auth_backend",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_AUTH_BACKEND",
+        description=(
+            "How the web UI signs people in: 'token' (the deployment token `sobres serve` "
+            "prints; the local and Compose default) or 'firebase' (managed Google and "
+            "email-link sign-in through Firebase Authentication, the hosted profile; ADR 0001)."
+        ),
+        default="token",
+        choices=("token", "firebase"),
+    )
+)
+
+AUTH_ALLOWLIST = declare(
+    Setting(
+        key="auth_allowlist",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_AUTH_ALLOWLIST",
+        description=(
+            "Who may sign in with the firebase backend: comma-separated verified email "
+            "addresses, each optionally followed by :owner or :viewer (default viewer). "
+            "Owners may change settings and cancel jobs; viewers run and read. Nobody else "
+            "gets a session, whatever the identity provider says."
+        ),
+        default=None,
+        obtain="the Google or email-link addresses of the people who share the workspace",
+    )
+)
+
+FIREBASE_WEB_KEY = declare(
+    Setting(
+        key="firebase_web_key",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_FIREBASE_WEB_KEY",
+        description=(
+            "The Firebase web app's browser key (the console calls it apiKey), sent to the "
+            "sign-in page so the SDK can reach Firebase Authentication. Public configuration, "
+            "not a credential: it identifies the project and grants nothing by itself. "
+            "Required with auth_backend=firebase."
+        ),
+        default=None,
+        obtain=(
+            "Firebase console → Project settings → Your apps → Web app → apiKey "
+            "(restrict it to the Identity Toolkit API)"
+        ),
+    )
+)
+
+SESSION_SIGNING_KEY = declare(
+    Setting(
+        key="session_signing_key",
+        advanced=True,
+        browser_editable=False,
+        env="SOBRES_SESSION_SIGNING_KEY",
+        description=(
+            "Signs the browser session cookie the firebase backend issues after a verified "
+            "sign-in. Random, at least 32 bytes, one per environment; rotating it signs "
+            "everyone out. Required with auth_backend=firebase."
+        ),
+        secret=True,
+        default=None,
+        obtain='generate one: python -c "import secrets; print(secrets.token_urlsafe(32))"',
+    )
+)
+
 CONTAINER = declare(
     Setting(
         key="container",

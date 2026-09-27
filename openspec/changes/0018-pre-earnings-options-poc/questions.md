@@ -28,6 +28,12 @@ there, not silently applied.
 | S13 | Data vendors | Sharon has no accounts or keys for Massive or ThetaData. "Let's talk about this." | Still open: see Q13 below and contradiction C2. Offline work does not wait on it. |
 | S14 | Guide's calendar and percentages | "No data. Just ignore this crap." | The 30–60%, 44% and 12–25% figures and the bank-date table are dropped from every requirement. The exchange calendar is the only calendar. |
 
+## Decided by JJ — 26 September 2026
+
+| ID | Question | JJ's answer | What changed |
+|---|---|---|---|
+| J1 | Sign-in for the hosted site (ADR 0001) | **Accept the ADR**: Firebase Authentication with Identity Platform — Google sign-in and passwordless email links, Google sends the mail — on top of the Firestore storage that already ships. | D3's identity boundary: `auth_backend=firebase`, an allowlist of verified email addresses with owner/viewer roles, the server's own signed HttpOnly session cookie with a CSRF token, no deployment-token path in the hosted profile; new scenarios OH18–OH20. Enabling the providers and authorizing the service host are console steps recorded under H0. |
+
 ## Still open
 
 | ID | Question | Proposed default until answered | Needed before |

@@ -13,6 +13,26 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- Managed sign-in for the hosted profile (0018 D3, ADR 0001 accepted 26
+  September 2026, #91). With `auth_backend = firebase` the web UI offers
+  "Continue with Google" and an emailed sign-in link through Firebase
+  Authentication; the server verifies the identity token (signature, issuer,
+  audience, expiry, a recent sign-in, a verified address) behind an
+  `IdentityVerifier` port, admits only the addresses in `auth_allowlist`
+  (`address[:owner|viewer]`), and issues its own HMAC-signed, HttpOnly, Secure,
+  SameSite=Strict session cookie bounded to eight hours whose CSRF token every
+  state-changing request must echo. Viewers run and read; owners also change
+  settings and cancel jobs. The deployment token is not honoured in any form in
+  this mode. New settings `auth_backend`, `auth_allowlist`, `firebase_web_key`
+  (the public browser key) and `session_signing_key` (a Secret Manager secret in
+  cloud mode, bound to the web identity alone), each with a doctor line and its
+  fix; `sobres doctor` gains an `auth` line and `doctor --cloud` a
+  `cloud:sign-in` line. The Terraform module sets the hosted runtime to the
+  firebase backend, passes the allowlist and browser key as variables (plan
+  refuses a compute tier nobody could sign into), enables the Identity Toolkit
+  API and opens transport-level access so the sign-in page loads while every
+  API route past health and auth stays closed. The Firebase SDK is a lazy
+  chunk the page fetches only from a server that names the backend.
 - `sobres init` opens by asking where sobres runs: local (SQLite and keys in
   the 0600 config file) or cloud (keys in Secret Manager in your Google Cloud
   project, the hosted profile deployed with `sobres deploy cloud-run`). Cloud

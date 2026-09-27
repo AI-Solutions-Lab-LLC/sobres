@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Link, NavLink, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { api, setCsrfToken } from "@/api/client";
 import { TokenGate } from "@/components/TokenGate";
+import { SignInGate } from "@/components/SignInGate";
+import type { FirebaseWebConfig } from "@/auth/firebase";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import { HomeView } from "@/views/HomeView";
@@ -15,15 +17,42 @@ import { JobsView } from "@/views/JobsView";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
+interface Health {
+  token_required: boolean;
+  auth?: { backend: "token" | "firebase"; firebase: FirebaseWebConfig | null };
+}
+
+interface Me {
+  signed_in: boolean;
+  backend: string;
+  email?: string;
+  role?: "owner" | "viewer";
+  csrf?: string;
+}
+
 function Shell() {
   const { preference, setPreference } = useTheme();
   const [gate, setGate] = useState<"checking" | "open" | "locked">("checking");
+  const [firebase, setFirebase] = useState<FirebaseWebConfig | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const refreshMe = async () => {
+    const who = await api.get<Me>("/api/v1/auth/me");
+    setCsrfToken(who.csrf ?? null);
+    setMe(who);
+    return who;
+  };
   useEffect(() => {
     const onUnauthorized = () => setGate("locked");
     window.addEventListener("sobres:unauthorized", onUnauthorized);
     api
-      .get<{ token_required: boolean }>("/api/v1/health")
+      .get<Health>("/api/v1/health")
       .then(async (h) => {
+        if (h.auth?.backend === "firebase" && h.auth.firebase) {
+          // Managed sign-in: the session cookie and its CSRF token come from the server.
+          setFirebase(h.auth.firebase);
+          const who = await refreshMe();
+          return setGate(who.signed_in ? "open" : "locked");
+        }
         if (!h.token_required) return setGate("open");
         try {
           await api.get("/api/v1/commands");
@@ -35,7 +64,23 @@ function Shell() {
       .catch(() => setGate("open"));
     return () => window.removeEventListener("sobres:unauthorized", onUnauthorized);
   }, []);
+  const signOut = async () => {
+    await api.post("/api/v1/auth/logout", {});
+    setCsrfToken(null);
+    setMe(null);
+    setGate("locked");
+  };
   if (gate === "checking") return <p className="p-6">connecting…</p>;
+  if (gate === "locked" && firebase) {
+    return (
+      <SignInGate
+        config={firebase}
+        onDone={() => {
+          refreshMe().then(() => setGate("open"));
+        }}
+      />
+    );
+  }
   if (gate === "locked") return <TokenGate onDone={() => setGate("open")} />;
   const nav = [
     ["/", "commands"],
@@ -60,6 +105,11 @@ function Shell() {
           <button className="text-fg-muted hover:text-fg" onClick={() => setPreference(preference === "dark" ? "light" : "dark")} aria-label="toggle theme">
             {preference === "dark" ? "☾" : "☀"}
           </button>
+          {firebase && me?.signed_in && (
+            <button className="text-fg-muted hover:text-fg" onClick={signOut} aria-label="sign out" title={`${me.email} (${me.role})`}>
+              sign out
+            </button>
+          )}
         </nav>
       </header>
       <main>

@@ -95,7 +95,9 @@ deployment token; a proxy does not replace it.
 The same image deploys to Cloud Run through the CLI, from a terminal, with
 secrets in Secret Manager and Terraform state in your own project:
 `sobres doctor --cloud`, `sobres secrets set`, then
-`sobres deploy cloud-run plan|apply`. See
+`sobres deploy cloud-run plan|apply`. The hosted site signs people in through
+Firebase Authentication (Google or an emailed link) against an allowlist you
+configure, never the deployment token. See
 [INSTALLATION.md §4](INSTALLATION.md#4-google-cloud-from-the-cli) for the
 commands, what is shipped and what is still planned.
 

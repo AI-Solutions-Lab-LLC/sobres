@@ -58,14 +58,38 @@ variable "protect_data" {
 variable "secret_names" {
   description = "Secret Manager secret ids the runtime reads, by setting. Containers are created by `sobres secrets set`; this module binds and references them by name."
   type = object({
-    fred_api_key      = string
-    alpaca_key_id     = string
-    alpaca_secret_key = string
+    fred_api_key        = string
+    alpaca_key_id       = string
+    alpaca_secret_key   = string
+    session_signing_key = string
   })
   default = {
-    fred_api_key      = "sobres-api-key-fred-key"
-    alpaca_key_id     = "sobres-api-key-alpaca-key"
-    alpaca_secret_key = "sobres-api-key-alpaca-secret"
+    fred_api_key        = "sobres-api-key-fred-key"
+    alpaca_key_id       = "sobres-api-key-alpaca-key"
+    alpaca_secret_key   = "sobres-api-key-alpaca-secret"
+    session_signing_key = "sobres-session-signing-key"
+  }
+}
+
+variable "auth_allowlist" {
+  description = "Who may sign in (SOBRES_AUTH_ALLOWLIST): comma-separated verified email addresses, each optionally :owner or :viewer. Configuration, not a credential; the CLI refuses to plan compute without it."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.deploy_compute || length(trimspace(var.auth_allowlist)) > 0
+    error_message = "auth_allowlist names nobody: run `sobres config set auth_allowlist you@example.com:owner`."
+  }
+}
+
+variable "firebase_web_key" {
+  description = "The Firebase web app's browser key (SOBRES_FIREBASE_WEB_KEY): public configuration that identifies the project to the sign-in SDK. Not a credential and not stored in Secret Manager."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.deploy_compute || length(var.firebase_web_key) > 0
+    error_message = "firebase_web_key is not set: run `sobres config set firebase_web_key <browser key>`."
   }
 }
 

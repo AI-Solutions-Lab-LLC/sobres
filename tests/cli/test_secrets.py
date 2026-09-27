@@ -261,7 +261,8 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
     """Scenario: OH12 Secrets by name only (the prompt half, deploy stage)."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}, "serial": 0})
     _terminal(monkeypatch)
-    # Required FRED key typed, optional Alpaca pair skipped with empty answers.
+    # Required FRED key typed, optional Alpaca pair skipped with empty answers, then the
+    # required session signing key (D3) typed.
     result = cli(
         "deploy",
         "cloud-run",
@@ -272,7 +273,7 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
         "poc",
         "--image",
         IMAGE,
-        input=SENTINEL_KEY + "\n\n\n",
+        input=SENTINEL_KEY + "\n\n\n" + SENTINEL_KEY + "\n",
         env_extra=overlay,
     )
     assert result.exit_code == 0, result.stderr
@@ -304,7 +305,7 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
         PROJECT,
         "--env",
         "poc",
-        input="\n\n\n",
+        input="\n\n\n\n",
         env_extra=overlay,
     )
     assert skipped.exit_code == 3

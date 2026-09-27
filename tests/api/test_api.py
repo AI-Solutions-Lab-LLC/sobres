@@ -301,6 +301,10 @@ def test_unsafe_settings_are_refused_over_http_but_not_from_the_cli(
         "gcp_region",
         "secrets_backend",
         "cloud_env",
+        "auth_backend",  # who may sign in, and how, is never edited from the browser (0018 D3)
+        "auth_allowlist",
+        "firebase_web_key",
+        "session_signing_key",
     }
     assert all(listed[k]["browser_editable"] is False for k in locked)
     assert listed["fred_api_key"]["browser_editable"] is True
