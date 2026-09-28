@@ -68,6 +68,14 @@ Save reports under `docs/reviews/pr-<number>/` with:
 - Copy-paste self-testing instructions with expected successes and current failures.
 - An exact draft GitHub review. Post only when authorized in the session; avoid duplicate comments and stale line locations. Never merge or publish a release as part of a review.
 
+## Pull requests close an issue
+
+Every pull request closes a GitHub issue, fixes and release PRs included: `Closes #<n>`
+(or `Fixes`/`Resolves`) in the body. `Refs #<n>` does not link. If no issue exists,
+create it before drafting the PR (`gh issue create`: what is wrong, why it matters, how we
+know it is done). `.codex/hooks.json` blocks `gh pr create` without a link, and CI fails an
+unlinked PR. Rule and rationale: `.claude/rules/pr-issue-link.md`.
+
 ## Python formatting — every edit
 
 After modifying any Python file, always run both commands before completion or commit:
