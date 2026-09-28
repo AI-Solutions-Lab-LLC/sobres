@@ -41,6 +41,8 @@ that installed it.
 
 ### Requirement: Upgrades keep configuration and data
 
+An upgrade SHALL leave the config file and database in place and SHALL say so.
+
 #### Scenario: Upgrade keeps config and data
 - **WHEN** `sobres upgrade` completes
 - **THEN** its message SHALL state that the config file and database were kept and

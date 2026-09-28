@@ -156,9 +156,10 @@ def _collect_keys(p: DoctorParams, ctx: Context) -> bool:
             return False
         ctx.note("")
         names = ", ".join(s.key for s in unset)
+        several = len(unset) != 1
         if not ctx.ask_confirm(
-            f"{len(unset)} API key{'s' if len(unset) != 1 else ''} not set ({names}). "
-            "Enter them now? Typing is hidden.",
+            f"{len(unset)} API key{'s' if several else ''} not set ({names}). "
+            f"Enter {'them' if several else 'it'} now? Typing is hidden.",
             default=True,
         ):
             ctx.note("  later: sobres doctor --keys")

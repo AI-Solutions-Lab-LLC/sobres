@@ -11,6 +11,63 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-09-28
+
+Setup now gets you connected. `sobres init` asks for every key that unlocks
+something (FRED, the Alpaca paper-trading pair, Massive), shows what each one
+buys and the exact page that issues it, hides what you type, and verifies it.
+`sobres uninstall` removes your keys and data along with the package, which
+`pip uninstall` cannot do. OpenSpec [0020](openspec/changes/0020-keys-and-clean-uninstall/).
+
+### Added
+
+- `sobres init` asks for `alpaca_key_id`, `alpaca_secret_key`,
+  `alpaca_environment` and the new `massive_api_key` by default, after
+  `fred_api_key`. They were advanced settings, so trading never came up during
+  setup. Each key prompt prints a `why:` line on what it unlocks and an
+  `obtain:` line with the sign-up and key pages
+  (https://fredaccount.stlouisfed.org/apikeys,
+  https://app.alpaca.markets/paper/dashboard/overview,
+  https://massive.com/dashboard/keys). Every prompt is still skippable with
+  Enter. `trading_live_enabled` stays advanced.
+- `massive_api_key` (`SOBRES_MASSIVE_API_KEY`): a secret setting verified with
+  one request to `https://api.massive.com`, the key sent only in an
+  `Authorization: Bearer` header. In cloud mode it maps to the optional Secret
+  Manager secret `sobres-api-key-massive-key`, bound to no runtime until the 0018
+  options adapter reads it. No command uses Massive data yet.
+- The Alpaca pair is verified as a pair: `init` offers one `GET /v2/account`
+  against the chosen environment once both keys are entered, and `sobres doctor`
+  gains `setting-live:alpaca_credentials`.
+- `sobres doctor` in a terminal offers to enter any API key that is not set,
+  without echo, saves it at mode 0600 and re-runs the checks. `--keys` asks for
+  every key again; `--no-prompt-keys`, `--format json|csv`, a pipe and the API
+  never prompt. Fix hints for keys now point at `sobres doctor --keys` first, so
+  the suggested command keeps the key out of shell history.
+- `sobres uninstall`: lists every path, asks (or `--yes`), then removes the
+  config file, the SQLite database with its `-wal`/`-shm`/`-journal` sidecars
+  and migration backups, the log file and its rotations, and the default sobres
+  directories once empty, and finally runs `pip uninstall -y sobres`,
+  `pipx uninstall sobres` or `uv tool uninstall sobres`. `--dry-run`,
+  `--keep-data` and `--files-only` narrow it. It never removes a directory
+  holding files it did not name, never touches a PostgreSQL or Firestore
+  database, and never touches Google Cloud. Terminal only.
+- `DATA.md` lists every data provider, what it supplies, its key and its doctor
+  line, and explains why `provider:*` lines report 400, 401 or 429 as reachable.
+
+### Changed
+
+- `sobres upgrade` says the config file and database were kept and points at
+  `sobres doctor` for any key the new version asks for.
+- `docs/INSTALLATION.md`, the README install section and the landing page cover
+  the three keys, upgrading and uninstalling; the extras table adds `data` and
+  `cloud`.
+
+### Fixed
+
+- `sobres upgrade` split its pip command on spaces, so an interpreter under a
+  path with a space (a virtualenv in `My Drive`, `Program Files`) could not
+  upgrade. Upgrade and uninstall now run argv lists.
+
 ## [1.2.0] - 2026-09-28
 
 sobres can now run in your own Google Cloud project as well as on your
@@ -344,7 +401,8 @@ functions are the compatibility surface.
 - Distributed as `quantfolio-cli` because the `quantfolio` name on PyPI is held
   by an unrelated package. The import package and CLI are both `quantfolio`.
 
-[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v0.0.1...v1.0.0

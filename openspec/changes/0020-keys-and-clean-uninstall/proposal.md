@@ -1,7 +1,7 @@
 ---
 change: 0020-keys-and-clean-uninstall
 depends_on: [0014-onboarding-defaults, 0016-broker-execution, 0018-pre-earnings-options-poc]
-status: proposed
+status: implemented
 ---
 
 # Every key asked for up front, and an uninstall that leaves nothing behind
@@ -54,7 +54,8 @@ $ sobres uninstall                         # lists every path, asks, deletes, th
 4. `sobres doctor`, run in a terminal with human output, offers to prompt for
    every unset essential secret, stores the answers the way `init` would
    (config file, or Secret Manager in cloud mode), and re-runs the checks.
-   `--format json|csv`, a pipe, and the API never prompt.
+   `--keys` re-enters all of them; `--no-prompt-keys`, `--format json|csv`, a
+   pipe, and the API never prompt.
 5. `sobres uninstall` (terminal only): lists what it will remove, requires
    confirmation (`--yes` to skip), removes it, then runs `pip uninstall -y
    sobres`, `pipx uninstall sobres` or `uv tool uninstall sobres`. `--keep-data`
@@ -63,7 +64,10 @@ $ sobres uninstall                         # lists every path, asks, deletes, th
 6. `sobres upgrade` says the config and database were kept and points at
    `sobres doctor` for any new key.
 7. Installation docs, README quickstart and the landing page's install steps
-   cover the three keys and the uninstall path.
+   cover the three keys and the uninstall path. A root `DATA.md` lists every
+   data provider, its key, and its doctor line.
+8. Upgrade and uninstall run argv lists rather than a string split on spaces,
+   so an interpreter under a path with a space (`My Drive`) works.
 
 ## Non-goals
 
@@ -81,8 +85,9 @@ $ sobres uninstall                         # lists every path, asks, deletes, th
   skippable with Enter, and the skip line says what stops working.
 - Deleting user data is irreversible. The command lists exact paths first, and
   refuses to run without a terminal unless `--yes` is given. It deletes only
-  sobres-owned paths: the default directories, the configured config file, and a
-  SQLite file the configuration names. Never a directory it did not create.
+  sobres-owned paths: the configured config file, a SQLite file the configuration
+  names with its sidecars and backups, the log file, and the default directories
+  once empty. Never a directory holding files it did not name.
 - Sales copy in the wizard must not claim an unshipped capability (non-negotiable
   4). The Massive pitch says what the key is for and that the options research
   using it is in progress.

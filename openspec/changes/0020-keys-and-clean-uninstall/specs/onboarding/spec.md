@@ -61,6 +61,9 @@ live validator, a doctor check, and a Secret Manager name.
 
 ### Requirement: The Alpaca pair is verified as a pair
 
+A key id proves nothing alone, so the tool SHALL verify the key id and secret
+together, with one authenticated request, wherever both are known.
+
 #### Scenario: Wizard verifies the Alpaca pair
 - **WHEN** both Alpaca keys are entered in the wizard and the user consents to
   verification
@@ -74,6 +77,9 @@ live validator, a doctor check, and a Secret Manager name.
 
 ### Requirement: `sobres doctor` offers to collect missing keys
 
+`sobres doctor` SHALL let a person at a terminal supply any essential key that is
+unset, without echo, and SHALL never prompt when its output is meant for a program.
+
 #### Scenario: Doctor prompts for missing keys in a terminal
 - **WHEN** `sobres doctor` runs in a terminal with human output and an essential
   secret is unset, and the user accepts the offer
@@ -81,6 +87,6 @@ live validator, a doctor check, and a Secret Manager name.
   answers as `init` would, and report checks that reflect the stored values
 
 #### Scenario: Doctor never prompts for machine output
-- **WHEN** `sobres doctor` runs with `--format json`, `--format csv`, `--no-keys`,
+- **WHEN** `sobres doctor` runs with `--format json`, `--format csv`, `--no-prompt-keys`,
   without a terminal, or through the API
 - **THEN** it SHALL NOT prompt and stdout SHALL be unchanged
