@@ -38,6 +38,7 @@ def git(*a):
     return r.stdout if r.returncode == 0 else ""
 
 texts = []
+unreadable = []  # body files named with shell variables or created later in the same command
 if tool == "Bash":
     command = str(args.get("command") or "")
     # Only `gh pr create` in command position counts, so text that merely mentions it
@@ -54,10 +55,10 @@ if tool == "Bash":
         path = nxt if w in ("--body-file", "-F") else w.split("=", 1)[1] if w.startswith("--body-file=") else ""
         if path and path != "-":
             try:
-                with open(os.path.expanduser(path), encoding="utf-8") as fh:
+                with open(os.path.expandvars(os.path.expanduser(path)), encoding="utf-8") as fh:
                     texts.append(fh.read())
             except OSError:
-                pass
+                unreadable.append(path)
     if any(w.startswith("--fill") for w in words):
         base = ""
         if "--base" in words and words.index("--base") + 1 < len(words):
@@ -71,6 +72,17 @@ else:
     sys.exit(0)
 
 if any(LINK.search(t) for t in texts):
+    sys.exit(0)
+if unreadable:
+    # Cannot see the body, so do not guess: let it through and say what CI will check.
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "additionalContext": (
+            "pr-issue-link: could not read the PR body file " + ", ".join(unreadable)
+            + " before the command runs, so the issue link was not checked here. Make sure the "
+            "body says Closes #<n>; the CI issue gate will fail the PR otherwise."
+        ),
+    }}))
     sys.exit(0)
 
 reason = (

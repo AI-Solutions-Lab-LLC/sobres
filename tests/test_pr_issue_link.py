@@ -155,3 +155,13 @@ def test_both_harnesses_run_the_hook() -> None:
         ]
         assert any(".claude/hooks/pr-issue-link.sh" in c for c in commands)
     assert (REPO / ".claude" / "rules" / "pr-issue-link.md").exists()
+
+
+@posix_only
+def test_an_unreadable_body_file_is_left_to_ci(tmp_path: Path) -> None:
+    # A path built from a shell variable cannot be read before the command runs. The hook
+    # must not guess: it lets the call through with a note, and the CI gate decides.
+    out = json.loads(_hook(_bash("gh pr create --body-file $UNSET_DIR/body.md"), tmp_path))
+    decision = out["hookSpecificOutput"]
+    assert "permissionDecision" not in decision
+    assert "could not read the PR body file" in decision["additionalContext"]
