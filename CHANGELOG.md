@@ -11,6 +11,15 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-09-28
+
+sobres can now run in your own Google Cloud project as well as on your
+machine. `sobres init` asks which, keys go to Secret Manager in cloud mode,
+`sobres deploy cloud-run` drives the bundled Terraform module, Firestore is a
+second storage backend, and the hosted web UI signs people in with Google or an
+emailed link. Install the cloud pieces with `pip install "sobres[cloud]"` (also
+in `sobres[all]`).
+
 ### Added
 
 - Managed sign-in for the hosted profile (0018 D3, ADR 0001 accepted 26
@@ -335,6 +344,8 @@ functions are the compatibility surface.
 - Distributed as `quantfolio-cli` because the `quantfolio` name on PyPI is held
   by an unrelated package. The import package and CLI are both `quantfolio`.
 
-[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v0.0.1...v1.0.0
 [0.0.1]: https://github.com/espin086/Stocks/releases/tag/v0.0.1
