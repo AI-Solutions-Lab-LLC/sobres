@@ -1,0 +1,52 @@
+name: PR issue link
+
+# Every pull request closes a GitHub issue (.claude/rules/pr-issue-link.md). The count
+# comes from GitHub's own closingIssuesReferences, so issues linked from the PR sidebar
+# count too and a keyword pointing at an issue that does not exist does not. Editing the
+# PR body re-runs the check. Make "Closes an issue" a required status check on main.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: pr-issue-link-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  issue-link:
+    name: Closes an issue
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Count the issues this PR closes
+        id: links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The $-names in the query are GraphQL variables, not shell ones.
+          # shellcheck disable=SC2016
+          count=$(gh api graphql \
+            -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -F pr="$PR_NUMBER" \
+            -f query='query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) { closingIssuesReferences(first: 1) { totalCount } }
+              }
+            }' \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount') || count=""
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Require a linked issue
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          LINKED_ISSUES: ${{ steps.links.outputs.count }}
+        run: python .github/scripts/check_pr_issue_link.py
