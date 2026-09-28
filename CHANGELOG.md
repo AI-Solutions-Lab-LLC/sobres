@@ -11,6 +11,32 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-09-28
+
+The first code of the pre-earnings options research
+([0018](openspec/changes/0018-pre-earnings-options-poc/), slice A1, #109). It is
+pure library code under `sobres.core.options`, with no new command yet. Research
+tooling, not investment advice.
+
+### Added
+
+- `sobres.core.options.models`: frozen models for the options research. Every
+  timestamp must be timezone-aware; a naive one is a usage error, because a
+  replay that guesses a zone is a lookahead bug.
+- `sobres.core.options.calendar`: exchange-session arithmetic for earnings
+  windows. T-1 is the last NYSE session strictly before the release's New York
+  date, so a Tuesday release before the open or after the close both give
+  Monday. Holidays and early closes follow the NYSE schedule; a special closure
+  is passed in explicitly.
+- `sobres.core.options.eligibility`: contract and event eligibility (OD2, OD4)
+  that returns the specific rejection reason instead of assuming a contract is
+  usable.
+- `sobres.core.options.universe`: the universe by market cap, sector and study
+  window (EO13, OD13). A cap or sector taken from today's data carries a flag
+  into the result.
+- `scripts/dev-env.sh`: the commit gate now runs from each checkout's own
+  `.venv`, so a second worktree no longer borrows another checkout's tools.
+
 ## [1.3.0] - 2026-09-28
 
 Setup now gets you connected. `sobres init` asks for every key that unlocks
@@ -401,7 +427,8 @@ functions are the compatibility surface.
 - Distributed as `quantfolio-cli` because the `quantfolio` name on PyPI is held
   by an unrelated package. The import package and CLI are both `quantfolio`.
 
-[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.0.0...v1.1.0
