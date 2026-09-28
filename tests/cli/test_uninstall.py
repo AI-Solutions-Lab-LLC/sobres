@@ -67,8 +67,11 @@ def test_uninstall_lists_confirms_and_removes(
     for name, path in paths.items():
         assert str(path) in result.stderr, name  # listed before removal
         assert not path.exists(), name
-    assert calls == [[sys.executable, "-m", "pip", "uninstall", "-y", "sobres"]]
-    assert "sobres is uninstalled" in result.stdout
+    if sys.platform == "win32":  # the running sobres.exe is locked, so the step is printed
+        assert calls == [] and "now run:" in result.stdout
+    else:
+        assert calls == [[sys.executable, "-m", "pip", "uninstall", "-y", "sobres"]]
+        assert "sobres is uninstalled" in result.stdout
     assert "SENTINEL-uninstall" not in result.stdout + result.stderr
 
 
@@ -155,6 +158,9 @@ def test_uninstall_is_terminal_only(make_context: Callable[..., Context]) -> Non
     assert ctx.config.path.exists()
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the package step is printed, not run, on Windows"
+)
 def test_a_failed_package_step_is_reported_with_the_command(
     cli: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -172,3 +178,20 @@ def test_sqlite_file_parses_only_sqlite_urls() -> None:
     assert sqlite_file("sqlite:///:memory:") is None
     assert sqlite_file("postgresql://h/db") is None
     assert sqlite_file("firestore://p/d") is None
+
+
+def test_the_log_file_is_released_before_it_is_removed(tmp_path: Path) -> None:
+    """Windows cannot delete a file the process holds open (WinError 32)."""
+    import logging
+
+    from sobres.observability.logging import configure_logging, get_logger, release_log_file
+
+    log = tmp_path / "logs" / "sobres.log"
+    configure_logging("INFO", "json", log_file=log)
+    get_logger("test").info("held open")
+    assert any(isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers)
+    release_log_file()
+    assert not any(isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers)
+    log.unlink()  # raises PermissionError on Windows if the handler were still open
+    assert not log.exists()
+    get_logger("test").warning("stderr logging still works")

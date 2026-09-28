@@ -22,6 +22,7 @@ from sobres.cli.context import Context
 from sobres.config import user_config_dir, user_data_dir
 from sobres.core.errors import UsageError
 from sobres.doctor import UNINSTALL_ARGV, UNINSTALL_COMMANDS, detect_installer
+from sobres.observability.logging import release_log_file
 from sobres.registry import Params, register
 from sobres.results import MessageResult
 from sobres.settings import LOG_FILE
@@ -159,6 +160,7 @@ def uninstall(p: UninstallParams, ctx: Context) -> MessageResult:
                 hint="sobres uninstall --dry-run lists it",
             )
     ctx.close()  # release the database file before deleting it
+    release_log_file()  # and the log file: Windows cannot delete a file held open
     for target in targets:
         _remove(target)
     removed_dirs = _remove_empty_default_dirs()
