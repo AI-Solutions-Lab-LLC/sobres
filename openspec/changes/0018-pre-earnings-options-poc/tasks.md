@@ -49,15 +49,15 @@ proceed without them; live acceptance and any real backtest do not.
 
 ### A1 Contracts, calendar and universe models
 
-- [ ] Owned models: `EarningsEventVersion`, `OptionContract`, `OptionQuote`,
+- [x] Owned models: `EarningsEventVersion`, `OptionContract`, `OptionQuote`,
       `IvObservation`, `UniverseMember` (cap, sector, as-of flags), `FeatureSnapshot`,
       `StrategyVersion`, `ScoreVersion`, `SweepManifest`, `RecommendationRevision`,
       `PaperPosition`; synthetic fixtures clearly labelled.
       → `tests/data/test_options_contracts.py` (OD1, OD2, OD4)
-- [ ] Session arithmetic: T offsets before the release's New York date, BMO/AMC,
+- [x] Session arithmetic: T offsets before the release's New York date, BMO/AMC,
       holidays, early closes, DST, revised dates.
-      → `tests/core/test_options_calendar.py` (EO2, EO3)
-- [ ] Universe resolution with point-in-time market cap and sector flags.
+      → `tests/core/test_options_calendar.py` (EO2; EO3 needs the recommendation ledger, C1/C3)
+- [x] Universe resolution with point-in-time market cap and sector flags.
       → `tests/data/test_options_universe.py` (EO13, OD13)
 
 ### A2 Ports, adapters and conformance (live acceptance blocked by H1)

@@ -13,6 +13,13 @@ case "$command" in
 esac
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$root" || exit 0
+# Always test with this checkout's own dev environment (.venv), never the PATH interpreter.
+if venv_bin=$(bash scripts/dev-env.sh 2>/dev/null); then
+  export PATH="$venv_bin:$PATH"
+else
+  printf '[commit gate] could not build .venv with scripts/dev-env.sh\n' >&2
+  exit 2
+fi
 fail=0
 run() {
   local name=$1; shift
