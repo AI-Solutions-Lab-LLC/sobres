@@ -229,6 +229,21 @@ text-mode file read or write (`tests/architecture/test_encoding.py` enforces it)
 relative paths for comparison with `.as_posix()`, and mark POSIX-only tests (file modes,
 `os.getuid`) with `skipif(sys.platform == "win32")`.
 
+## When CI fails
+
+Fix the failing test, not the whole suite:
+
+1. Name the failure: `gh run view <run-id> --log-failed | grep FAILED` gives the node ids and
+   the runner (`Test 3.12 on windows-latest`).
+2. Reproduce just that test: `python -m pytest "tests/x.py::test_y"`. A failure that only
+   happens on another OS (Windows from a Mac) runs there instead with
+   `gh workflow run test-one.yml --ref <branch> -f tests="<node id>" -f os=windows-latest`.
+3. Fix it, and re-run only that test until it is green.
+4. Push, then re-run only what failed: `gh run rerun <run-id> --failed`. Never re-run the
+   whole matrix to learn about one test.
+5. The full suite runs once, as the PR's CI, before merge. A red required job is never merged
+   or released around, and a platform skip needs a reason that names the platform difference.
+
 ## Commands
 
 ```bash

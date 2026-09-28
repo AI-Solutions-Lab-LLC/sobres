@@ -1,0 +1,55 @@
+name: Run selected tests
+
+# Re-run only the tests that failed, on the runner where they failed, instead of the
+# whole matrix. Actions → "Run selected tests" → Run workflow, or from a terminal:
+#
+#   gh workflow run test-one.yml --ref <branch> \
+#     -f tests="tests/cli/test_uninstall.py::test_uninstall_lists_confirms_and_removes" \
+#     -f os=windows-latest -f python=3.12
+#   gh run watch "$(gh run list --workflow test-one.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+#
+# A green run here is a fast check, not a merge gate: the PR's full CI still has to pass.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "pytest node ids or paths, space-separated"
+        required: true
+        type: string
+      os:
+        description: "Runner"
+        required: true
+        default: ubuntu-latest
+        type: choice
+        options: [ubuntu-latest, macos-latest, windows-latest]
+      python:
+        description: "Python version"
+        required: true
+        default: "3.12"
+        type: choice
+        options: ["3.11", "3.12", "3.13"]
+
+permissions:
+  contents: read
+
+jobs:
+  selected:
+    name: ${{ inputs.tests }} on ${{ inputs.os }} / ${{ inputs.python }}
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: pytest (selected tests only)
+        shell: bash
+        env:
+          TESTS: ${{ inputs.tests }}
+        # Word-split into arguments; the input is never evaluated as shell.
+        run: |
+          read -ra selected <<< "$TESTS"
+          python -m pytest -p no:cacheprovider -v "${selected[@]}"
