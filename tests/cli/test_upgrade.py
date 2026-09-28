@@ -54,7 +54,14 @@ def test_yes_runs_the_command(cli: Callable[..., Any], monkeypatch: pytest.Monke
     monkeypatch.setattr(subprocess, "run", lambda cmd, check: (calls.append(cmd), _Done())[1])
     result = cli("upgrade", "--yes")
     assert result.exit_code == 0 and calls and calls[0][-1] == "sobres"
+    # An argv list, so an interpreter path with a space ("My Drive") stays one argument.
+    import sys
+
+    assert calls[0][0] == sys.executable
     assert "pending migrations apply on the next command" in result.stdout
+    # Scenario: Upgrade keeps config and data (0020).
+    assert "config file and database were kept" in result.stdout
+    assert "sobres doctor" in result.stdout
 
     class _Failed:
         returncode = 3

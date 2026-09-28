@@ -1559,6 +1559,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uninstall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the config file, API keys and local database, then uninstall the package.
+         * @description Remove the config file, API keys and local database, then uninstall the package.
+         */
+        post: operations["uninstall_api_v1_uninstall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/update": {
         parameters: {
             query?: never;
@@ -2345,11 +2365,23 @@ export interface components {
              */
             fix: boolean;
             /**
+             * Keys
+             * @description Ask, without echo, for every API key (FRED, Alpaca, Massive), including ones already set, and save them.
+             * @default false
+             */
+            keys: boolean;
+            /**
              * Offline
              * @description Skip network-dependent checks (reported as skipped).
              * @default false
              */
             offline: boolean;
+            /**
+             * Prompt Keys
+             * @description In a terminal, offer to enter any API key that is not set (--no-prompt-keys to never ask).
+             * @default true
+             */
+            prompt_keys: boolean;
             /**
              * Strict
              * @description Exit 1 on warnings as well as failures.
@@ -3934,6 +3966,33 @@ export interface components {
              * @description Use this token instead of a generated one (must be strong).
              */
             token?: string | null;
+        };
+        /** UninstallParams */
+        UninstallParams: {
+            /**
+             * Dry Run
+             * @description List what would be removed and the package command; change nothing.
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Files Only
+             * @description Remove the files but leave the package installed.
+             * @default false
+             */
+            files_only: boolean;
+            /**
+             * Keep Data
+             * @description Keep the database and its backups; remove the rest.
+             * @default false
+             */
+            keep_data: boolean;
+            /**
+             * Yes
+             * @description Skip the confirmation prompt.
+             * @default false
+             */
+            yes: boolean;
         };
         /** UpgradeParams */
         UpgradeParams: {
@@ -6682,6 +6741,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StatusParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    uninstall_api_v1_uninstall_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UninstallParams"];
             };
         };
         responses: {

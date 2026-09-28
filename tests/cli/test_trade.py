@@ -311,7 +311,8 @@ def test_credentials_are_secrets_and_missing_keys_are_actionable(
 
     for key in ("alpaca_key_id", "alpaca_secret_key"):
         setting = get_setting(key)
-        assert setting.secret and not setting.browser_editable and setting.advanced
+        # Essential since 0020: asked by the default wizard, still never browser-editable.
+        assert setting.secret and not setting.browser_editable and not setting.advanced
     assert get_setting("alpaca_environment").choices == ("paper", "live")
     assert get_setting("trading_live_enabled").default is False
     shown = cli("config", "set", "alpaca_secret_key", "SENTINEL-alpaca-secret")

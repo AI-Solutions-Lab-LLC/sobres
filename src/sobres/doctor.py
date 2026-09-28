@@ -13,6 +13,7 @@ checks rather than their own, so there is one definition of "this install works"
 from __future__ import annotations
 
 import importlib.util
+import shlex
 import shutil
 import sys
 from collections.abc import Callable, Sequence
@@ -35,6 +36,9 @@ from sobres.core.errors import ConfigurationError, SobresError
 from sobres.data.providers import PROVIDERS
 from sobres.data.storage.base import url_scheme
 from sobres.settings import (
+    ALPACA_ENVIRONMENT,
+    ALPACA_KEY_ID,
+    ALPACA_SECRET_KEY,
     AUTH_ALLOWLIST,
     AUTH_BACKEND,
     FIREBASE_WEB_KEY,
@@ -259,12 +263,21 @@ def detect_installer(environ: dict[str, str] | None = None) -> str:
     return "pip"
 
 
-UPGRADE_COMMANDS: dict[str, str] = {
-    "pip": f"{sys.executable} -m pip install --upgrade sobres",
-    "pipx": "pipx upgrade sobres",
-    "uv": "uv tool upgrade sobres",
-    "container": "docker pull aisolutionslab/sobres:latest",
+# argv lists, never a string split on spaces: the interpreter path may contain one
+# (a virtualenv under "My Drive", "Program Files").
+UPGRADE_ARGV: dict[str, list[str]] = {
+    "pip": [sys.executable, "-m", "pip", "install", "--upgrade", "sobres"],
+    "pipx": ["pipx", "upgrade", "sobres"],
+    "uv": ["uv", "tool", "upgrade", "sobres"],
+    "container": ["docker", "pull", "aisolutionslab/sobres:latest"],
 }
+UNINSTALL_ARGV: dict[str, list[str]] = {
+    "pip": [sys.executable, "-m", "pip", "uninstall", "-y", "sobres"],
+    "pipx": ["pipx", "uninstall", "sobres"],
+    "uv": ["uv", "tool", "uninstall", "sobres"],
+}
+UPGRADE_COMMANDS: dict[str, str] = {k: shlex.join(v) for k, v in UPGRADE_ARGV.items()}
+UNINSTALL_COMMANDS: dict[str, str] = {k: shlex.join(v) for k, v in UNINSTALL_ARGV.items()}
 
 
 def _installer(ctx: Any) -> CheckResult:
@@ -304,6 +317,14 @@ def _fix_config_file(ctx: Any) -> str | None:
 declare_check(Check("config-file", "configuration", _config_file, fix=_fix_config_file))
 
 
+def set_hint(setting: Setting, placeholder: str = "<value>") -> str:
+    """How to supply a setting. A secret is typed at a hidden prompt, not into shell history."""
+    command = f"sobres config set {setting.key} {placeholder}"
+    if setting.secret and not setting.advanced:
+        return f"run: sobres doctor --keys  (asked without echo; or: {command})"
+    return f"run: {command}"
+
+
 def _setting_check(setting: Setting) -> Callable[[Any], CheckResult]:
     def run(ctx: Any) -> CheckResult:
         value = ctx.config.get(setting.key)
@@ -312,15 +333,14 @@ def _setting_check(setting: Setting) -> Callable[[Any], CheckResult]:
             return CheckResult(
                 "fail",
                 f"{setting.key} is required and not set",
-                f"run: sobres config set {setting.key} <value>"
-                + (f"  (obtain: {setting.obtain})" if setting.obtain else ""),
+                set_hint(setting) + (f"  (obtain: {setting.obtain})" if setting.obtain else ""),
             )
         if value in (None, ""):
             affected = f"; without it: {', '.join(setting.affects)}" if setting.affects else ""
             return CheckResult(
                 "ok" if not setting.affects else "warn",
                 f"{setting.key} not set{affected}",
-                f"run: sobres config set {setting.key} <value>" if setting.affects else None,
+                set_hint(setting) if setting.affects else None,
             )
         shown = "present" if setting.secret else str(value)
         return CheckResult("ok", f"{setting.key}: {shown} (from {source})")
@@ -344,7 +364,7 @@ def _setting_live_check(setting: Setting) -> Callable[[Any], CheckResult]:
         return CheckResult(
             "fail",
             f"{setting.key}: {outcome.message}",
-            f"run: sobres config set {setting.key} <KEY>  (obtain: {setting.obtain})",
+            f"{set_hint(setting, '<KEY>')}  (obtain: {setting.obtain})",
         )
 
     return run
@@ -360,6 +380,29 @@ for _setting in all_settings():
                 network=True,
             )
         )
+
+
+def _alpaca_credentials(ctx: Any) -> CheckResult:
+    """The key id and secret only prove anything together: one ``GET /v2/account``."""
+    key_id = ctx.config.get(ALPACA_KEY_ID.key)
+    secret = ctx.config.get(ALPACA_SECRET_KEY.key)
+    missing = [s.key for s, v in ((ALPACA_KEY_ID, key_id), (ALPACA_SECRET_KEY, secret)) if not v]
+    if missing:
+        return CheckResult("skip", f"{' and '.join(missing)} not set; the pair is not verified")
+    environment = str(ctx.config.get(ALPACA_ENVIRONMENT.key) or "paper")
+    outcome = ctx.verify_broker_credentials(str(key_id), str(secret), environment)
+    if outcome.ok:
+        return CheckResult("ok", outcome.message)
+    return CheckResult(
+        "fail",
+        outcome.message,
+        f"re-enter the pair: sobres doctor --keys  (obtain: {ALPACA_KEY_ID.obtain})",
+    )
+
+
+declare_check(
+    Check("setting-live:alpaca_credentials", "settings", _alpaca_credentials, network=True)
+)
 
 
 CLOUD_MODE_SKIP = "cloud mode: no local database; state lives in the hosted profile"

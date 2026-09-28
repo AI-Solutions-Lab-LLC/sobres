@@ -1172,10 +1172,22 @@
             "title": "Fix",
             "type": "boolean"
           },
+          "keys": {
+            "default": false,
+            "description": "Ask, without echo, for every API key (FRED, Alpaca, Massive), including ones already set, and save them.",
+            "title": "Keys",
+            "type": "boolean"
+          },
           "offline": {
             "default": false,
             "description": "Skip network-dependent checks (reported as skipped).",
             "title": "Offline",
+            "type": "boolean"
+          },
+          "prompt_keys": {
+            "default": true,
+            "description": "In a terminal, offer to enter any API key that is not set (--no-prompt-keys to never ask).",
+            "title": "Prompt Keys",
             "type": "boolean"
           },
           "strict": {
@@ -4009,6 +4021,37 @@
           }
         },
         "title": "TokenRotateParams",
+        "type": "object"
+      },
+      "UninstallParams": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "List what would be removed and the package command; change nothing.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "files_only": {
+            "default": false,
+            "description": "Remove the files but leave the package installed.",
+            "title": "Files Only",
+            "type": "boolean"
+          },
+          "keep_data": {
+            "default": false,
+            "description": "Keep the database and its backups; remove the rest.",
+            "title": "Keep Data",
+            "type": "boolean"
+          },
+          "yes": {
+            "default": false,
+            "description": "Skip the confirmation prompt.",
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "title": "UninstallParams",
         "type": "object"
       },
       "UpgradeParams": {
@@ -7483,6 +7526,46 @@
         "summary": "Ask the broker about every open or unresolved order and record what it says.",
         "tags": [
           "trade"
+        ]
+      }
+    },
+    "/api/v1/uninstall": {
+      "post": {
+        "description": "Remove the config file, API keys and local database, then uninstall the package.",
+        "operationId": "uninstall_api_v1_uninstall_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UninstallParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove the config file, API keys and local database, then uninstall the package.",
+        "tags": [
+          "root"
         ]
       }
     },

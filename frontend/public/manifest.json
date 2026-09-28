@@ -49,6 +49,7 @@
     "run.show": "/commands/run.show",
     "serve": "/commands/serve",
     "serve.token.rotate": "/commands/serve.token.rotate",
+    "uninstall": "/commands/uninstall",
     "upgrade": "/commands/upgrade",
     "update": "/commands/update",
     "watchlist.add": "/commands/watchlist.add",

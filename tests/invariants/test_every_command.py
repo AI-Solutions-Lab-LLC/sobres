@@ -415,6 +415,7 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     "trade.positions": ["trade", "positions"],
     "trade.preview": ["trade", "preview", "core", "--budget", "1000"],
     "trade.status": ["trade", "status"],
+    "uninstall": ["uninstall", "--dry-run"],
     "update": ["update", "--check"],
     "upgrade": ["upgrade", "--check"],
     "watchlist.add": ["watchlist", "add", "tech", "NVDA", "AMD"],
