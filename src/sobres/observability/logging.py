@@ -145,6 +145,20 @@ def configure_logging(
     _configured.update(level=numeric, stream=target, file=log_file)
 
 
+def release_log_file() -> None:
+    """Close and detach the log-file handler; stderr logging carries on.
+
+    Windows refuses to delete a file a process still holds open, so ``sobres uninstall``
+    calls this before it removes the log file and its rotations.
+    """
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if isinstance(handler, logging.FileHandler):
+            root.removeHandler(handler)
+            handler.close()
+    _configured["file"] = None
+
+
 def get_logger(name: str) -> Any:
     """A bound structlog logger. ``configure_logging`` must have run once."""
     if _configured["level"] is None:
