@@ -209,6 +209,17 @@ to `main` that does not change the version publishes nothing.
   `tests/test_packaging.py` pins this, and `tests/test_rebrand.py` fails on
   any residual old name.
 
+## Every pull request closes an issue
+
+No PR without `Closes #<n>` (or `Fixes`/`Resolves`) in its body, fixes and release PRs
+included. If no issue exists, create it first with `gh issue create`, or start from the
+issue with `gh issue develop <n> --checkout`. `Refs #<n>` does not link. Why, and how to
+handle a slice of a bigger issue: `.claude/rules/pr-issue-link.md`.
+
+`.claude/hooks/pr-issue-link.sh` denies `gh pr create` without a link (Codex runs the same
+script from `.codex/hooks.json`), and the `PR issue link` workflow fails any PR whose
+GitHub `closingIssuesReferences` is empty.
+
 ## The commit gate
 
 CI's lint, format and type checks run **before** a commit exists, twice over:
