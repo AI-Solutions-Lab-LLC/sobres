@@ -93,6 +93,10 @@ buys and the exact page that issues it, hides what you type, and verifies it.
 - `sobres upgrade` split its pip command on spaces, so an interpreter under a
   path with a space (a virtualenv in `My Drive`, `Program Files`) could not
   upgrade. Upgrade and uninstall now run argv lists.
+- `sobres uninstall` on Windows failed with `WinError 32` when a log file was
+  configured: the process still held the file it was deleting. The log-file
+  handler is now closed first. This is also why 1.3.0's first release run
+  stopped at the Windows test job and published nothing.
 
 ## [1.2.0] - 2026-09-28
 
