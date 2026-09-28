@@ -1,3 +1,6 @@
+<!-- Required: the issue this PR closes. Create it first if none exists (gh issue create). -->
+Closes #
+
 ## What
 
 <!-- One or two sentences. What does this change do? -->
@@ -17,6 +20,7 @@
 
 ## Checklist
 
+- [ ] The body says `Closes #<issue>` (`Refs` does not link); see `.claude/rules/pr-issue-link.md`
 - [ ] Every new behavior has a scenario in a spec delta
 - [ ] Every scenario has a test that references it
 - [ ] `pytest -m "not network"` passes offline
