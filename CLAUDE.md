@@ -209,6 +209,15 @@ to `main` that does not change the version publishes nothing.
   `tests/test_packaging.py` pins this, and `tests/test_rebrand.py` fails on
   any residual old name.
 
+## Development environment
+
+Every checkout and git worktree of this repo builds its own `.venv` with
+`bash scripts/dev-env.sh` (idempotent; it prints the venv's `bin` directory). Run tests,
+ruff and mypy from that environment (`.venv/bin/python -m pytest`), never from a global or
+PATH interpreter. A global install of `sobres` or a different Click/Typer version gives
+failures that are not in the code (the CLI/API parity tests differ on Click 8.1 versus 8.5).
+The commit gate builds and uses the `.venv` for you.
+
 ## The commit gate
 
 CI's lint, format and type checks run **before** a commit exists, twice over:
