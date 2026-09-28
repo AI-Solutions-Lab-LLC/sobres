@@ -102,6 +102,7 @@ EXPECTED_COMMANDS = [
     "trade.positions",
     "trade.preview",
     "trade.status",
+    "uninstall",
     "update",
     "upgrade",
     "watchlist.add",

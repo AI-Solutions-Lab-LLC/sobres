@@ -61,6 +61,8 @@ class Setting:
     choices: tuple[str, ...] = ()
     advanced: bool = False
     """Not asked by `sobres init` unless --advanced; still settable everywhere else."""
+    pitch: str | None = None
+    """What supplying this value gets the user, printed by `sobres init` above the prompt."""
     browser_editable: bool = True
     """False for settings the web UI must not change (where data lives, where traces go,
     which file is the config); ``PUT /api/v1/settings`` refuses them. The CLI is unaffected."""
@@ -180,9 +182,17 @@ FRED_API_KEY = declare(
         env="SOBRES_FRED_API_KEY",
         aliases=("FRED_API_KEY",),
         description="Unlocks FRED macro series and the live risk-free rate.",
+        pitch=(
+            "Free, and the one key every analysis benefits from: 800,000+ Federal Reserve "
+            "series (rates, inflation, employment, GDP) and the live 3-month T-bill rate "
+            "behind every Sharpe ratio, instead of a stale fallback."
+        ),
         secret=True,
         required=False,
-        obtain="https://fred.stlouisfed.org/docs/api/api_key.html",
+        obtain=(
+            "https://fredaccount.stlouisfed.org/apikeys  (free: create an account, then "
+            "Request API Key)"
+        ),
         affects=("data.macro",),
         validate_live=_validate_fred_key,
     )
@@ -190,20 +200,28 @@ FRED_API_KEY = declare(
 
 
 def _validate_alpaca(value: str) -> LiveResult:
-    # A key id alone cannot be checked; the pair is verified by `sobres doctor` through
-    # the alpaca provider check and by `trade preview`.
-    return LiveResult(bool(value.strip()), "key id recorded; the pair is checked on first use")
+    # A key id alone cannot be checked; the pair is verified once the secret is known, by
+    # the wizard and by the `setting-live:alpaca_credentials` doctor line.
+    return LiveResult(bool(value.strip()), "key id recorded; the pair is checked with the secret")
 
 
 ALPACA_KEY_ID = declare(
     Setting(
         key="alpaca_key_id",
-        advanced=True,
         browser_editable=False,
         env="SOBRES_ALPACA_KEY_ID",
         description="Alpaca API key id (paper or live; they differ). Enables `sobres trade`.",
+        pitch=(
+            "Turns sobres from analysis into action: preview, place and track the orders your "
+            "optimized portfolio calls for, with positions and fills reconciled. Starts on a "
+            "free paper account with simulated money, so you can trade the plan before any "
+            "real dollar moves."
+        ),
         secret=True,
-        obtain="https://app.alpaca.markets/paper/dashboard/overview  (Paper Trading -> API keys)",
+        obtain=(
+            "https://app.alpaca.markets/signup  (free), then "
+            "https://app.alpaca.markets/paper/dashboard/overview  -> API Keys -> Generate"
+        ),
         affects=("trade.preview",),
         validate_live=_validate_alpaca,
     )
@@ -212,12 +230,19 @@ ALPACA_KEY_ID = declare(
 ALPACA_SECRET_KEY = declare(
     Setting(
         key="alpaca_secret_key",
-        advanced=True,
         browser_editable=False,
         env="SOBRES_ALPACA_SECRET_KEY",
         description="Alpaca API secret key matching the key id.",
+        pitch=(
+            "The other half of the pair: with both, `sobres trade` can act on your account. "
+            "Typed without echo, stored only in the 0600 config file (or Secret Manager in "
+            "cloud mode), and never printed."
+        ),
         secret=True,
-        obtain="shown once when the key is created at Alpaca",
+        obtain=(
+            "shown once, next to the key id, when you Generate it at "
+            "https://app.alpaca.markets/paper/dashboard/overview"
+        ),
         affects=("trade.preview",),
     )
 )
@@ -225,11 +250,42 @@ ALPACA_SECRET_KEY = declare(
 ALPACA_ENVIRONMENT = declare(
     Setting(
         key="alpaca_environment",
-        advanced=True,
         env="SOBRES_ALPACA_ENVIRONMENT",
         description="Which Alpaca account the credentials address: paper (default) or live.",
         default="paper",
         choices=("paper", "live"),
+    )
+)
+
+
+def _validate_massive_key(value: str) -> LiveResult:
+    # Imported lazily so the settings registry never depends on the data layer.
+    from sobres.data.massive import validate_api_key
+
+    return validate_api_key(value)
+
+
+MASSIVE_API_KEY = declare(
+    Setting(
+        key="massive_api_key",
+        env="SOBRES_MASSIVE_API_KEY",
+        description=(
+            "Massive (formerly Polygon.io) market-data API key: stocks, options contracts "
+            "and quotes."
+        ),
+        pitch=(
+            "Exchange-grade US market data, including the options contracts and quotes the "
+            "pre-earnings options research (0018) is being built on. That work is in "
+            "progress; add the key now and it is verified and ready when it lands. The free "
+            "plan gives every US ticker, end-of-day bars and 2 years of history at 5 calls a "
+            "minute; paid plans add options data and up to 20+ years."
+        ),
+        secret=True,
+        obtain=(
+            "https://massive.com/dashboard/signup  (free tier available), then "
+            "https://massive.com/dashboard/keys"
+        ),
+        validate_live=_validate_massive_key,
     )
 )
 

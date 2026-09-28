@@ -22,6 +22,9 @@ from sobres.core.errors import ConfigurationError, UsageError
 from sobres.doctor import run_checks
 from sobres.registry import Params, register
 from sobres.settings import (
+    ALPACA_ENVIRONMENT,
+    ALPACA_KEY_ID,
+    ALPACA_SECRET_KEY,
     DB_URL,
     GCP_PROJECT,
     GCP_REGION,
@@ -100,6 +103,8 @@ def _prompt_setting(setting: Setting, current: Any, ctx: Context, *, verify: boo
     """Return the value to store (None to leave as is / unset)."""
     ctx.note("")
     ctx.note(f"{setting.key} — {setting.description}")
+    if setting.pitch:
+        ctx.note(f"  why: {setting.pitch}")
     if setting.obtain:
         ctx.note(f"  obtain: {setting.obtain}")
     if setting.affects:
@@ -143,6 +148,55 @@ def _prompt_setting(setting: Setting, current: Any, ctx: Context, *, verify: boo
                     return answer
                 return None if current in (None, "") else str(current)
         return answer
+
+
+def essential_keys() -> list[Setting]:
+    """The API keys a user supplies themselves: the secrets `init` asks for by default."""
+    return [s for s in all_settings() if s.secret and not s.advanced]
+
+
+def verify_alpaca_pair(values: dict[str, Any], ctx: Context) -> None:
+    """A key id proves nothing alone; with its secret, one ``GET /v2/account`` does."""
+    key_id, secret = values.get(ALPACA_KEY_ID.key), values.get(ALPACA_SECRET_KEY.key)
+    if not key_id or not secret:
+        return
+    environment = str(values.get(ALPACA_ENVIRONMENT.key) or ALPACA_ENVIRONMENT.default)
+    if not ctx.ask_confirm(
+        f"  verify the Alpaca pair against your {environment} account with one request now?",
+        default=True,
+    ):
+        return
+    outcome = ctx.verify_broker_credentials(str(key_id), str(secret), environment)
+    ctx.note(f"  {outcome.message}")
+    if not outcome.ok:
+        ctx.note(
+            "  kept as entered; fix it with: sobres doctor --keys  "
+            "(paper and live keys are different pairs)"
+        )
+
+
+def prompt_for_keys(ctx: Context, settings: list[Setting], *, verify: bool = True) -> list[str]:
+    """Ask for each key without echo and store it where `init` would; return what changed.
+
+    Local mode writes the 0600 config file. `sobres doctor` calls this for keys it finds
+    missing, so an upgrade that adds a key needs no second setup pass.
+    """
+    values: dict[str, Any] = dict(read_config_file(ctx.config.path))
+    changed: list[str] = []
+    for setting in settings:
+        new = _prompt_setting(setting, values.get(setting.key), ctx, verify=verify)
+        if new is not None and values.get(setting.key) != new:
+            values[setting.key] = new
+            changed.append(setting.key)
+    if verify and {ALPACA_KEY_ID.key, ALPACA_SECRET_KEY.key} & set(changed):
+        verify_alpaca_pair({**_resolved_values(ctx), **values}, ctx)
+    if changed:
+        write_config_file(ctx.config.path, values)
+    return changed
+
+
+def _resolved_values(ctx: Context) -> dict[str, Any]:
+    return {r.setting.key: r.value for r in ctx.config.items()}
 
 
 def _current_mode(values: dict[str, Any], explicit: dict[str, str], ctx: Context) -> Mode:
@@ -377,6 +431,14 @@ def init(p: InitParams, ctx: Context) -> InitReport:
         elif values.get(setting.key) != new:
             values[setting.key] = new
             changed.append(setting.key)
+    alpaca_changed = {ALPACA_KEY_ID.key, ALPACA_SECRET_KEY.key} & set(changed)
+    if (
+        interactive
+        and p.verify
+        and alpaca_changed
+        and _cloud_project(values, explicit, ctx) is None
+    ):
+        verify_alpaca_pair(values, ctx)
     if skipped_advanced:
         ctx.note("")
         ctx.note(

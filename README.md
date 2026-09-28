@@ -82,11 +82,29 @@ sobres deploy check                            # doctor's checks plus mount, bin
 ## Install
 
 ```bash
-pip install sobres          # (once the first release is published)
-sobres init                             # guided setup: local or cloud, keys — ends by running doctor
-sobres update                           # pull the newest release with the installer that installed it
+pip install sobres                      # or: pipx install sobres
+sobres init                             # local or cloud, then FRED, Alpaca and Massive keys (hidden input)
 sobres doctor                           # every check tells you what's wrong and how to fix it
+sobres update                           # pull the newest release; your config, keys and data are kept
 ```
+
+`sobres init` shows, for each key, what it unlocks and the exact page that issues
+it, then verifies it with one request. All three are free to start and every one
+is skippable:
+
+| Key | Unlocks | Get it |
+|---|---|---|
+| FRED | Macro series and the live risk-free rate | https://fredaccount.stlouisfed.org/apikeys |
+| Alpaca (paper) | `sobres trade`, on simulated money by default | https://app.alpaca.markets/signup, then https://app.alpaca.markets/paper/dashboard/overview → API Keys |
+| Massive | Stocks and options data for the options research in progress ([0018](openspec/changes/0018-pre-earnings-options-poc/)) | https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
+
+Missed one? `sobres doctor` offers every key that is still unset; `sobres doctor
+--keys` re-enters them all.
+
+To remove sobres completely, run `sobres uninstall` rather than `pip uninstall
+sobres`. pip removes only the package; `sobres uninstall` also deletes the config
+file holding your keys and the SQLite database, then runs pip for you
+(`--dry-run` lists what it would remove). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md#uninstall).
 
 Homebrew requires a separate formula/tap; PyPI publishing alone does not enable
 `brew install sobres`. Homebrew distribution is deferred.
@@ -212,8 +230,7 @@ for you. Elastic-net and boosted-tree forecasters and the FRED macro preset are
 ## Quickstart: invest a saved portfolio (paper first)
 
 ```bash
-sobres config set alpaca_key_id <PAPER_KEY_ID>          # paper keys from app.alpaca.markets
-sobres config set alpaca_secret_key <PAPER_SECRET>
+sobres doctor --keys                                    # paper keys, typed without echo and verified
 sobres portfolio save core --tickers AAPL MSFT --weights 0.6 0.4
 sobres trade preview core --budget 1000                 # no side effects; prints a plan hash
 sobres trade execute core --budget 1000 --plan <hash>   # records the intent, then submits
@@ -273,12 +290,9 @@ removes cached observations only and says what it preserved.
 
 **No API key is required** for the core tool. Prices come from yfinance and factor
 returns from the Ken French Data Library, both keyless. A free
-[FRED key](https://fred.stlouisfed.org/docs/api/api_key.html) unlocks macro series
-and the live risk-free rate — `sobres init` asks for it and offers to verify it, or:
-
-```bash
-sobres config set fred_api_key <YOUR_KEY>
-```
+[FRED key](https://fredaccount.stlouisfed.org/apikeys) unlocks macro series
+and the live risk-free rate. `sobres init` asks for it and offers to verify it;
+later, `sobres doctor --keys` does the same without echoing the key.
 
 ## Quickstart: the web UI
 
@@ -314,7 +328,9 @@ accepted on a query string.
 | [World Bank ICP](https://data.worldbank.org/indicator/PA.NUS.PPP) / [OECD](https://data.oecd.org/conversion/purchasing-power-parities-ppp.htm) | — | PPP conversion factors and price levels |
 
 Planned, not yet implemented ([0018](openspec/changes/0018-pre-earnings-options-poc/)): Massive and ThetaData for options
-chains, IV and Greeks.
+chains, IV and Greeks. The Massive key can already be stored and verified.
+
+Every provider, what it supplies, and its doctor line: [DATA.md](DATA.md).
 
 Planned, not yet implemented ([0019](openspec/changes/0019-sec-filings-intelligence/)): SEC EDGAR (keyless, contact email
 in the User-Agent) for filings; Anthropic (API key) for risk-factor labelling and

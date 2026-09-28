@@ -188,6 +188,16 @@ class Context:
             LiveAlpacaSource(str(key_id), str(secret)), environment, clock=self.clock
         )
 
+    def verify_broker_credentials(self, key_id: str, secret: str, environment: str) -> Any:
+        """One ``GET /v2/account`` against the chosen Alpaca account; never raises.
+
+        Here, not in the callers, because this module is the one composition root allowed
+        to import the vendor adapter.
+        """
+        from sobres.data.brokers.alpaca import validate_credentials
+
+        return validate_credentials(key_id, secret, environment)
+
     def ppp_provider(self) -> Any:
         from sobres.data.ppp_provider import OecdPppProvider, WorldBankPppProvider
         from sobres.settings import PPP_PROVIDER

@@ -61,12 +61,14 @@ variable "secret_names" {
     fred_api_key        = string
     alpaca_key_id       = string
     alpaca_secret_key   = string
+    massive_api_key     = string
     session_signing_key = string
   })
   default = {
     fred_api_key        = "sobres-api-key-fred-key"
     alpaca_key_id       = "sobres-api-key-alpaca-key"
     alpaca_secret_key   = "sobres-api-key-alpaca-secret"
+    massive_api_key     = "sobres-api-key-massive-key" # stored for 0018; not bound to a runtime yet
     session_signing_key = "sobres-session-signing-key"
   }
 }

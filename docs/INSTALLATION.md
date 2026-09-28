@@ -7,7 +7,7 @@ show, the CLI can compute, and the other way round.
 
 | Path | For | Status |
 |---|---|---|
-| [1. The CLI](#1-the-cli) | Daily use on your own machine | Shipped (1.1.0) |
+| [1. The CLI](#1-the-cli) | Daily use on your own machine | Shipped (1.1.0; keys and uninstall in 1.3.0) |
 | [2. The local web UI](#2-the-local-web-ui) | The same commands in a browser on your machine | Shipped (1.1.0) |
 | [3. Docker](#3-docker) | Running it on a server you control | Shipped (1.1.0); see [DEPLOYING.md](DEPLOYING.md) |
 | [4. Google Cloud from the CLI](#4-google-cloud-from-the-cli) | A hosted site for people who do not use the CLI, deployed by a human from their terminal | **Partly shipped** — OpenSpec [0018](../openspec/changes/0018-pre-earnings-options-poc/) waves D4a and D3: deploy, secrets and managed sign-in are in the CLI; the hosted runtime's jobs and artifacts (D2) and `deploy cloud-run test` (D4b) are not |
@@ -18,40 +18,102 @@ Nothing here is investment advice. Every report the tool prints says so.
 
 Python 3.11 or newer.
 
+### Install and set up
+
 ```bash
-pip install sobres            # or: pipx install sobres
+pip install sobres            # or: pipx install sobres   or: uv tool install sobres
 sobres --version
-sobres init                   # asks local or cloud, then one key; config file at mode 0600
-sobres doctor                 # every check is actionable; --format json for scripts
+sobres init                   # local or cloud, then the API keys below, typed without echo
+sobres doctor                 # every check is actionable; offers any key still missing
 ```
 
 `pip install sobres` works with **no API key**: prices, factor data, exchange
-rates and PPP are keyless. Optional extras:
+rates and PPP are keyless. Every key below is optional and every prompt can be
+skipped with Enter. Each one unlocks something, and `sobres init` says what
+before it asks.
+
+| Key | Setting | Unlocks | Get it (free to start) |
+|---|---|---|---|
+| FRED | `SOBRES_FRED_API_KEY` | 800,000+ Federal Reserve series and the live risk-free rate behind every Sharpe ratio | https://fredaccount.stlouisfed.org/apikeys |
+| Alpaca pair | `SOBRES_ALPACA_KEY_ID`, `SOBRES_ALPACA_SECRET_KEY` | `sobres trade`: preview, place and track orders, on a paper account with simulated money by default | Sign up at https://app.alpaca.markets/signup, then https://app.alpaca.markets/paper/dashboard/overview → API Keys → Generate |
+| Massive (formerly Polygon.io) | `SOBRES_MASSIVE_API_KEY` | US stocks and options data for the pre-earnings options research ([0018](../openspec/changes/0018-pre-earnings-options-poc/)), in progress; the key is stored and verified now | Sign up at https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
+| SEC contact address (planned, 0019) | `SOBRES_SEC_CONTACT_EMAIL` | `sobres filings`; EDGAR requires it in the User-Agent, it is not a secret | Your own email |
+| Anthropic (planned, 0019) | `SOBRES_ANTHROPIC_API_KEY` | The LLM labelling step of `sobres filings` | https://console.anthropic.com |
+
+What happens to a key you type:
+
+- The prompt hides it. It never appears on screen, in shell history or in any output.
+- `init` offers one request to verify each key (FRED, Massive) and the Alpaca
+  pair together against `/v2/account` for the environment you chose.
+- It is stored in the config file at mode `0600` (`sobres config path` prints
+  where), never in the database, and redacted everywhere. In the cloud mode of
+  section 4 it goes to Secret Manager instead and the file holds none.
+
+Add or change keys later without rerunning setup:
+
+```bash
+sobres doctor                 # in a terminal: "2 API keys are not set ... Enter them now?"
+sobres doctor --keys          # ask for every key again, including ones already set
+sobres config set massive_api_key <KEY>   # scripted route; the value lands in shell history
+```
+
+Doctor never prompts when its output is `--format json` or `csv`, when stdin is
+not a terminal, or with `--no-prompt-keys`.
+
+### Extras
 
 | Extra | Adds | Install |
 |---|---|---|
 | `econ` | VAR/BVAR forecasts, GARCH, robust regression | `pip install "sobres[econ]"` |
 | `web` | `sobres serve` and `sobres open` | `pip install "sobres[web]"` |
 | `opt` | CVaR and robust objectives (cvxpy) | `pip install "sobres[opt]"` |
+| `data` | Extra macro readers through pandas-datareader | `pip install "sobres[data]"` |
 | `otel` | OpenTelemetry tracing, inert until `OTEL_*` is set | `pip install "sobres[otel]"` |
+| `cloud` | The Firestore storage adapter and Google sign-in verification for section 4 | `pip install "sobres[cloud]"` |
 | `all` | Everything above | `pip install "sobres[all]"` |
 
-Keys, and what each unlocks. `sobres init` asks for them; `sobres doctor` tells
-you which are missing and how to obtain each one.
+pip installs an extra only when you name it, so a plain `pip install sobres`
+has none; `sobres doctor` lists which are installed.
 
-| Key | Setting | Unlocks | Obtain |
-|---|---|---|---|
-| FRED | `SOBRES_FRED_API_KEY` | Macro series, the live risk-free rate | https://fred.stlouisfed.org/docs/api/api_key.html |
-| Alpaca (paper) | `SOBRES_ALPACA_KEY_ID`, `SOBRES_ALPACA_SECRET_KEY` | `sobres trade` against a paper account | Alpaca dashboard → Paper Trading → API keys |
-| Options data (planned, 0018) | `SOBRES_MASSIVE_API_KEY` or the ThetaData pair | `sobres options` backtests and scans | Vendor decision pending; see the 0018 change |
-| SEC contact address (planned, 0019) | `SOBRES_SEC_CONTACT_EMAIL` | `sobres filings`; EDGAR requires it in the User-Agent, it is not a secret | Your own email |
-| Anthropic (planned, 0019) | `SOBRES_ANTHROPIC_API_KEY` | The LLM labelling step of `sobres filings` | https://console.anthropic.com |
+### Upgrade
 
-Secrets live in the config file at mode `0600`, never in the database, and are
-redacted in every output. In the cloud mode of section 4 they live in Secret
-Manager instead and the config file holds none.
+```bash
+sobres upgrade                # detects pip, pipx, uv or the container and runs the matching command
+# or directly: pip install --upgrade sobres
+```
 
-Upgrade with `sobres upgrade`, which detects how it was installed.
+Your config file, keys and database live outside the package, so an upgrade
+keeps them. Database migrations are forward-only and apply on the next command,
+with a backup written first. If the new version asks for a key you have not set,
+`sobres doctor` offers it.
+
+### Uninstall
+
+`pip uninstall sobres` removes the package and nothing else: pip runs no package
+code on uninstall, so the config file with your API keys and the SQLite database
+stay in your user directories. To remove everything, run this instead:
+
+```bash
+sobres uninstall --dry-run    # list exactly what would go; changes nothing
+sobres uninstall              # asks, removes it, then runs pip/pipx/uv uninstall for you
+```
+
+It removes the config file (API keys), the SQLite database with its `-wal`,
+`-shm` and migration backups, the log file if you set one, and the default
+sobres directories once they are empty. Options: `--keep-data` keeps the
+database, `--files-only` leaves the package installed, `--yes` skips the
+question (required when there is no terminal). It never deletes a directory
+holding files it did not create, never touches a PostgreSQL or Firestore
+database, and never touches Google Cloud; `sobres deploy cloud-run destroy`
+owns that.
+
+Already ran `pip uninstall sobres`? The files are here:
+
+| OS | Config file and database |
+|---|---|
+| macOS | `~/Library/Application Support/sobres/` |
+| Linux | `~/.config/sobres/config.toml` and `~/.local/share/sobres/sobres.db` |
+| Windows | `%LOCALAPPDATA%\sobres\sobres\` |
 
 ## 2. The local web UI
 

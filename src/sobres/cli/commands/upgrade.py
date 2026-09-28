@@ -14,7 +14,7 @@ from sobres import doctor as doctor_mod
 from sobres.__about__ import __version__
 from sobres.cli.context import Context
 from sobres.core.errors import UsageError
-from sobres.doctor import UPGRADE_COMMANDS, detect_installer
+from sobres.doctor import UPGRADE_ARGV, UPGRADE_COMMANDS, detect_installer
 from sobres.registry import Params, register
 from sobres.results import MessageResult
 
@@ -62,13 +62,17 @@ def upgrade(p: UpgradeParams, ctx: Context) -> MessageResult:
         )
     if not p.yes and not ctx.ask_confirm("run it now?", default=False):
         raise UsageError("upgrade cancelled", hint=f"run it yourself: {command}")
-    completed = subprocess.run(command.split(), check=False)
+    completed = subprocess.run(UPGRADE_ARGV[installer], check=False)
     if completed.returncode != 0:
         raise UsageError(
             f"upgrade command exited {completed.returncode}", hint=f"run it yourself: {command}"
         )
     return MessageResult(
-        message="upgraded; pending migrations apply on the next command", detail=detail
+        message=(
+            "upgraded; your config file and database were kept, and pending migrations apply "
+            "on the next command. Run `sobres doctor` to add any API key this version asks for."
+        ),
+        detail=detail,
     )
 
 

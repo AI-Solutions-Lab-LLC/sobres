@@ -48,6 +48,7 @@ from sobres.settings import (
     FRED_API_KEY,
     GCP_PROJECT,
     GCP_REGION,
+    MASSIVE_API_KEY,
     SECRETS_BACKEND,
     SESSION_SIGNING_KEY,
     Setting,
@@ -196,6 +197,15 @@ SECRETS: tuple[CloudSecret, ...] = (
     CloudSecret(ALPACA_KEY_ID, "sobres-api-key-alpaca-key", False, "paper-broker profile only"),
     CloudSecret(
         ALPACA_SECRET_KEY, "sobres-api-key-alpaca-secret", False, "paper-broker profile only"
+    ),
+    # Stored now so `init` and `secrets set` accept it in cloud mode; no runtime reads it
+    # until the 0018 options adapter lands, so Terraform binds it to no identity yet.
+    CloudSecret(
+        MASSIVE_API_KEY,
+        "sobres-api-key-massive-key",
+        False,
+        "options research (0018); not bound to the runtime yet",
+        identities=(),
     ),
     CloudSecret(
         SESSION_SIGNING_KEY,

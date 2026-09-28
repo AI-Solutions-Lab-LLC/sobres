@@ -23,6 +23,7 @@ MODULES: tuple[str, ...] = (
     "secrets",
     "serve",
     "trade",
+    "uninstall",
     "upgrade",
     "watchlist",
 )

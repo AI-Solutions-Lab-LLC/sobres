@@ -82,6 +82,20 @@ class DoctorParams(Params):
             "IAM and every Secret Manager secret by name (never a value)."
         ),
     )
+    keys: bool = Field(
+        default=False,
+        description=(
+            "Ask, without echo, for every API key (FRED, Alpaca, Massive), including ones "
+            "already set, and save them."
+        ),
+    )
+    prompt_keys: bool = Field(
+        default=True,
+        description=(
+            "In a terminal, offer to enter any API key that is not set "
+            "(--no-prompt-keys to never ask)."
+        ),
+    )
 
 
 def build_report(reports: list[CheckReport], *, strict: bool) -> DoctorReport:
@@ -106,7 +120,67 @@ def build_report(reports: list[CheckReport], *, strict: bool) -> DoctorReport:
 )
 def doctor(p: DoctorParams, ctx: Context) -> DoctorReport:
     reports = run_checks(ctx, offline=p.offline, fix=p.fix, cloud=p.cloud)
+    if _collect_keys(p, ctx):
+        reports = _rerun(ctx, p)
     report = build_report(reports, strict=p.strict)
     if report.exit_code:
         ctx.pending_exit_code = report.exit_code
     return report
+
+
+def _can_prompt(ctx: Context) -> bool:
+    """Only a person at a terminal reading the human report is ever asked anything.
+
+    ``--format json|csv`` stays one parseable document, and the API never prompts.
+    """
+    return ctx.surface == "cli" and ctx.interactive and ctx.fmt in (None, "table")
+
+
+def _collect_keys(p: DoctorParams, ctx: Context) -> bool:
+    """Offer the API-key prompts; True when something was stored."""
+    if not (p.keys or p.prompt_keys) or not _can_prompt(ctx):
+        return False
+    from sobres.cli.commands.init import essential_keys, prompt_for_keys
+
+    if ctx.config.cloud_mode:
+        if p.keys:
+            ctx.note(
+                "cloud mode keeps API keys in Secret Manager: run `sobres doctor --cloud` "
+                "(it offers each missing one) or `sobres secrets set <key>`"
+            )
+        return False
+    keys = essential_keys()
+    unset = [s for s in keys if ctx.config.get(s.key) in (None, "")]
+    if not p.keys:
+        if not unset:
+            return False
+        ctx.note("")
+        names = ", ".join(s.key for s in unset)
+        if not ctx.ask_confirm(
+            f"{len(unset)} API key{'s' if len(unset) != 1 else ''} not set ({names}). "
+            "Enter them now? Typing is hidden.",
+            default=True,
+        ):
+            ctx.note("  later: sobres doctor --keys")
+            return False
+    changed = prompt_for_keys(ctx, keys if p.keys else unset, verify=not p.offline)
+    if changed:
+        ctx.note(f"\nsaved {', '.join(changed)} to {ctx.config.path} (mode 0600); re-checking")
+    return bool(changed)
+
+
+def _rerun(ctx: Context, p: DoctorParams) -> list[CheckReport]:
+    """Resolve the config again so the report shows the keys just stored."""
+    fresh = Context.build(
+        environ=ctx.environ,
+        config_path=ctx.config.path,
+        sources=ctx.sources,
+        interactive=False,
+        stderr=ctx.stderr,
+        clock=ctx.clock,
+        fmt=ctx.fmt,
+    )
+    try:
+        return run_checks(fresh, offline=p.offline, fix=p.fix, cloud=p.cloud)
+    finally:
+        fresh.close()

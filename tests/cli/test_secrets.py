@@ -255,14 +255,19 @@ def _terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Context, "build", interactive_build)
 
 
+# Since 0020 the wizard also asks for the Alpaca pair, the Alpaca environment and the
+# Massive key by default; these tests skip all four with empty answers.
+SKIP_NEW_KEYS = "\n" * 4
+
+
 def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securely(
     cli: Callable[..., Any], env: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Scenario: OH12 Secrets by name only (the prompt half, deploy stage)."""
     overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}, "serial": 0})
     _terminal(monkeypatch)
-    # Required FRED key typed, optional Alpaca pair skipped with empty answers, then the
-    # required session signing key (D3) typed.
+    # Required FRED key typed, optional Alpaca pair and Massive key skipped with empty
+    # answers, then the required session signing key (D3) typed.
     result = cli(
         "deploy",
         "cloud-run",
@@ -273,7 +278,7 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
         "poc",
         "--image",
         IMAGE,
-        input=SENTINEL_KEY + "\n\n\n" + SENTINEL_KEY + "\n",
+        input=SENTINEL_KEY + "\n\n\n\n" + SENTINEL_KEY + "\n",
         env_extra=overlay,
     )
     assert result.exit_code == 0, result.stderr
@@ -281,12 +286,12 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
     assert "stored securely in Google Secret Manager in your project" in result.stderr
     assert f"({FRED_SECRET} in {PROJECT})" in result.stderr
     assert "never written to this machine, a log, a flag or Terraform state" in result.stderr
-    assert "fred.stlouisfed.org" in result.stderr  # where to obtain it
+    assert "https://fredaccount.stlouisfed.org/apikeys" in result.stderr  # where to obtain it
     assert f"stored as {FRED_SECRET} version 1 in project {PROJECT}" in result.stderr
     assert (
         "alpaca_key_id is not in Secret Manager" in result.stderr and "(optional)" in result.stderr
     )
-    assert result.stderr.count("skipped") == 2
+    assert result.stderr.count("skipped") == 3
     assert SENTINEL_KEY not in result.stdout + result.stderr
     versions = read_state(state_path)["secrets"][FRED_SECRET]
     assert versions == [{"n": 1, "sha256": hashlib.sha256(SENTINEL_KEY.encode()).hexdigest()}]
@@ -305,7 +310,7 @@ def test_a_deploy_at_a_terminal_asks_for_missing_secrets_and_stores_them_securel
         PROJECT,
         "--env",
         "poc",
-        input="\n\n\n\n",
+        input="\n\n\n\n\n",
         env_extra=overlay,
     )
     assert skipped.exit_code == 3
@@ -360,7 +365,9 @@ def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
     # The wizard opens with local-or-cloud (kept: the environment already says gcp), then
     # the project and region (kept), then the essential setting, which goes to the cloud.
     keep = "\n\n\n"
-    result = cli("init", "--offline", input=keep + SENTINEL_KEY + "\n", env_extra=overlay)
+    result = cli(
+        "init", "--offline", input=keep + SENTINEL_KEY + "\n" + SKIP_NEW_KEYS, env_extra=overlay
+    )
     assert "[l]ocal or [c]loud" in result.stdout and "current: cloud" in result.stderr
     assert result.exit_code == 0, result.stderr
     assert f"fred_api_key is not in Secret Manager in {PROJECT}" in result.stderr
@@ -375,13 +382,13 @@ def test_init_in_gcp_mode_stores_secrets_in_secret_manager_never_in_the_file(
         == hashlib.sha256(SENTINEL_KEY.encode()).hexdigest()
     )
     # Present already: the wizard says so and only replaces on request.
-    again = cli("init", "--offline", input=keep + "\n", env_extra=overlay)
+    again = cli("init", "--offline", input=keep + "\n" + SKIP_NEW_KEYS, env_extra=overlay)
     assert again.exit_code == 0, again.stderr
     assert f"fred_api_key: present in Secret Manager as {FRED_SECRET} (version 1)" in again.stderr
     assert len(read_state(state_path)["secrets"][FRED_SECRET]) == 1
     # A key already in the file is moved out of it, with consent.
     write_config_file(config, {"fred_api_key": SENTINEL_KEY, "log_level": "INFO"})
-    moved = cli("init", "--offline", input=keep + "y\n", env_extra=overlay)
+    moved = cli("init", "--offline", input=keep + "y\n" + SKIP_NEW_KEYS, env_extra=overlay)
     assert moved.exit_code == 0, moved.stderr
     assert "move it to Secret Manager and remove it from the file?" in moved.stdout
     assert f"stored as {FRED_SECRET} version 2; removed from the file" in moved.stderr
@@ -416,7 +423,7 @@ def test_init_asks_local_or_cloud_first_and_cloud_collects_project_and_region(
     overlay = {**overlay, "SOBRES_GCP_PROJECT": "", "SOBRES_GCP_REGION": ""}
     _terminal(monkeypatch)
     # local: the default answer; nothing cloud-related is written or asked.
-    local = cli("init", "--offline", input="\n\n", env_extra=overlay)
+    local = cli("init", "--offline", input="\n\n" + SKIP_NEW_KEYS, env_extra=overlay)
     assert local.exit_code == 0, local.stderr
     assert "Where will sobres run?" in local.stderr and "[l]ocal or [c]loud" in local.stdout
     assert "gcp_project —" not in local.stderr and "mode: local" in local.stdout
@@ -425,6 +432,7 @@ def test_init_asks_local_or_cloud_first_and_cloud_collects_project_and_region(
     assert not state_path.exists() or "calls" not in read_state(state_path)
     # cloud: a bad project id is re-asked, the region is required, the key goes to the cloud.
     answers = "c\nMy Project\ntyped-project-7\n\nus-central1\n" + SENTINEL_KEY + "\n"
+    answers += SKIP_NEW_KEYS
     cloudy = cli("init", "--offline", input=answers, env_extra=overlay)
     assert cloudy.exit_code == 0, cloudy.stderr
     assert "is not a Google Cloud project id" in cloudy.stderr
@@ -438,7 +446,9 @@ def test_init_asks_local_or_cloud_first_and_cloud_collects_project_and_region(
     assert "sobres deploy cloud-run check --project typed-project-7 --env poc" in cloudy.stderr
     assert SENTINEL_KEY not in cloudy.stdout + cloudy.stderr
     # --mode answers the question without a prompt; non-interactive cloud needs the project.
-    flagged = cli("init", "--offline", "--mode", "local", input="\n", env_extra=overlay)
+    flagged = cli(
+        "init", "--offline", "--mode", "local", input="\n" + SKIP_NEW_KEYS, env_extra=overlay
+    )
     assert flagged.exit_code == 0 and "[l]ocal or [c]loud" not in flagged.stdout
     assert 'secrets_backend = "file"' in config.read_text(encoding="utf-8")
     fresh = {**overlay, "SOBRES_CONFIG_FILE": str(tmp_path / "fresh" / "config.toml")}
@@ -544,7 +554,7 @@ def test_init_cloud_removes_a_local_database_from_the_file(
     config = Path(env["SOBRES_CONFIG_FILE"])
     write_config_file(config, {"db_url": "sqlite:///" + (tmp_path / "old.db").as_posix()})
     _terminal(monkeypatch)
-    answers = "c\ntyped-project-7\nus-central1\n" + SENTINEL_KEY + "\n"
+    answers = "c\ntyped-project-7\nus-central1\n" + SENTINEL_KEY + "\n" + SKIP_NEW_KEYS
     result = cli("init", "--offline", input=answers, env_extra=overlay)
     assert result.exit_code == 0, result.stderr
     assert (
@@ -554,3 +564,28 @@ def test_init_cloud_removes_a_local_database_from_the_file(
     assert "db_url" not in text and 'secrets_backend = "gcp"' in text
     assert "database: none (cloud mode" in result.stdout
     assert "mode: cloud" in result.stdout
+
+
+def test_massive_key_maps_to_an_optional_unbound_secret(
+    cli: Callable[..., Any], env: dict[str, str], tmp_path: Path
+) -> None:
+    """Scenario: Massive key in cloud mode (0020)."""
+    from sobres import cloud
+
+    secret = cloud.secret_for("massive_api_key")
+    assert secret.name == "sobres-api-key-massive-key"
+    assert secret.required is False and secret.identities == ()
+    main = (cloud.MODULE_DIR / "main.tf").read_text(encoding="utf-8")
+    assert "SOBRES_MASSIVE_API_KEY" not in main  # no runtime reads it until 0018
+    overlay, state_path = cloud_environment(env, tmp_path, state={"secrets": {}})
+    refused = cli(
+        "init",
+        "--offline",
+        "--non-interactive",
+        "--set",
+        "massive_api_key=" + SENTINEL_KEY,
+        env_extra=overlay,
+    )
+    assert refused.exit_code == 2 and "run: sobres secrets set massive_api_key" in refused.stderr
+    assert SENTINEL_KEY not in refused.stdout + refused.stderr
+    assert not _files_containing(tmp_path, SENTINEL_KEY, skip=state_path)  # written nowhere

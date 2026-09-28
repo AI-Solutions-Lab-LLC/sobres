@@ -118,7 +118,11 @@ def _interactive(make_context: Callable[..., Context], wizard: _Wizard, **kw: An
 def test_guided_wizard_asks_only_essential_settings(
     make_context: Callable[..., Context], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Scenario: Guided, in the terminal (0014) — advanced settings are not asked."""
+    """Scenario: Guided, in the terminal (0014) — advanced settings are not asked.
+
+    Scenario: Essential keys are asked by default (0020): FRED, the Alpaca pair and its
+    environment, and Massive, in that order, and nothing else.
+    """
     fred = get_setting("fred_api_key")
     monkeypatch.setattr(fred, "validate_live", lambda v: LiveResult(True, "FRED accepted the key"))
     wizard = _Wizard({"fred_api_key": ["K1"], "log_level": ["INFO"]}, {"verify it": [True]})
@@ -129,12 +133,83 @@ def test_guided_wizard_asks_only_essential_settings(
     assert report.exit_code == 0
     assert report.changed == ["fred_api_key"]  # log_level was never asked
     walked = [q for q in wizard.seen if any(q.strip().startswith(s.key) for s in all_settings())]
-    assert [q.strip().split(" ")[0] for q in walked] == ["fred_api_key"]
+    assert [q.strip().split(" ")[0] for q in walked] == [
+        "fred_api_key",
+        "alpaca_key_id",
+        "alpaca_secret_key",
+        "alpaca_environment",
+        "massive_api_key",
+    ]
     advanced = sum(1 for s in all_settings() if s.advanced)
     # secrets_backend is settled by the opening local-or-cloud question, so it is neither
     # asked nor counted among the advanced settings left for --advanced.
     assert f"{advanced - 1} advanced settings were not asked" in err.getvalue()
     assert "sobres init --advanced" in err.getvalue()
+
+
+def test_each_key_prompt_sells_the_key_and_links_where_to_get_it(
+    make_context: Callable[..., Context],
+) -> None:
+    """Scenario: Each key prompt sells the key and links where to get it.
+
+    Scenario: Keys are never echoed: every secret is asked with hidden input, and the
+    value typed appears in no output.
+    """
+    typed = "SENTINEL-typed-key-0020"
+    asked: dict[str, bool] = {}
+
+    def prompt(question: str, secret: bool) -> str:
+        name = question.strip().split(" ")[0]
+        asked[name] = secret
+        return typed if name == "massive_api_key" else ""
+
+    ctx = make_context(prompt=prompt, confirm=lambda _q: False)
+    ctx.interactive = True
+    err = __import__("io").StringIO()
+    ctx.stderr = err
+    report = init(InitParams(offline=True, verify=False), ctx)
+    text = err.getvalue()
+    for setting in all_settings():
+        if setting.secret and not setting.advanced:
+            assert asked[setting.key] is True, setting.key  # hidden input
+            block = text.split(f"{setting.key} — ", 1)[1].split("\n\n", 1)[0]
+            assert f"why: {setting.pitch}" in block, setting.key
+            obtain_line = block.split("obtain: ", 1)[1].split("\n", 1)[0]
+            assert "https://" in obtain_line, setting.key
+    assert "https://massive.com/dashboard/keys" in text
+    assert "https://app.alpaca.markets/paper/dashboard/overview" in text
+    assert "https://fredaccount.stlouisfed.org/apikeys" in text
+    assert report.changed == ["massive_api_key"]
+    assert typed not in text + report.model_dump_json()
+
+
+def test_wizard_verifies_the_alpaca_pair(
+    make_context: Callable[..., Context], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: Wizard verifies the Alpaca pair."""
+    calls: list[tuple[str, str, str]] = []
+
+    def verify(self: Context, key_id: str, secret: str, environment: str) -> LiveResult:
+        calls.append((key_id, secret, environment))
+        return LiveResult(False, "Alpaca rejected the credentials (HTTP 401)")
+
+    monkeypatch.setattr(Context, "verify_broker_credentials", verify)
+    wizard = _Wizard(
+        {"alpaca_key_id": ["PKID"], "alpaca_secret_key": ["SECRET"]},
+        {"verify the Alpaca pair": [True]},
+    )
+    ctx = _interactive(make_context, wizard)
+    err = __import__("io").StringIO()
+    ctx.stderr = err
+    init(InitParams(offline=True), ctx)
+    assert calls == [("PKID", "SECRET", "paper")]
+    assert "Alpaca rejected the credentials (HTTP 401)" in err.getvalue()
+    assert "sobres doctor --keys" in err.getvalue()  # the way to fix it
+    # Declining verification sends nothing.
+    calls.clear()
+    wizard = _Wizard({"alpaca_key_id": ["PK2"], "alpaca_secret_key": ["S2"]}, {})
+    init(InitParams(offline=True), _interactive(make_context, wizard))
+    assert calls == []
 
 
 def test_advanced_setting_survives_a_default_run(
@@ -226,7 +301,7 @@ def test_optional_setting_skipped_names_affected_commands(
     report = init(InitParams(offline=True), ctx)
     assert report.changed == []
     assert "without it: data.macro" in err.getvalue()
-    assert "obtain: https://fred.stlouisfed.org" in err.getvalue()
+    assert "obtain: https://fredaccount.stlouisfed.org/apikeys" in err.getvalue()
 
 
 def test_invalid_interactive_value_is_re_prompted(make_context: Callable[..., Context]) -> None:
