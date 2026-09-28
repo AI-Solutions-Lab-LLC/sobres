@@ -489,10 +489,31 @@ def url_scheme(url: str) -> str:
     return scheme.split("+", 1)[0].lower()
 
 
+# Backends a release removed, with that version: a URL naming one is refused with the
+# way out rather than as an unknown scheme.
+REMOVED_BACKENDS: dict[str, str] = {"firestore": "2.0.0"}
+
+
+def removed_backend_error(scheme: str) -> ConfigurationError | None:
+    """The refusal for a removed backend's scheme, or None when the scheme was never removed."""
+    version = REMOVED_BACKENDS.get(scheme)
+    if version is None:
+        return None
+    return ConfigurationError(
+        f"the {scheme} storage backend was removed in sobres {version}; "
+        "sobres keeps its data in a local SQLite database",
+        hint="use the default SQLite database: sobres config unset db_url  "
+        "(and unset SOBRES_DB_URL if the environment sets it)",
+    )
+
+
 def open_storage(url: str, options: OpenOptions | None = None) -> Storage:
     """Open the backend the URL names. Unknown scheme → exit 3 listing backends."""
     _ensure_adapters_imported()
     scheme = url_scheme(url)
+    removed = removed_backend_error(scheme)
+    if removed is not None:
+        raise removed
     factory = _BACKENDS.get(scheme)
     if factory is None:
         raise ConfigurationError(

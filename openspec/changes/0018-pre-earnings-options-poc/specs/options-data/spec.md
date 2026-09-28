@@ -76,10 +76,9 @@ fetch SHALL run under an explicit request budget.
 ### Requirement: Vendor-agnostic data ports
 
 Options and earnings data SHALL enter the system only through owned ports whose
-initial design is checked against the Massive API, with the adapter declaring
-the capabilities it supplies. A ThetaData adapter, which runs through a local
-terminal process, SHALL satisfy the same port and conformance suite, and its
-terminal SHALL be a diagnosed runtime dependency.
+initial design is checked against the Massive options and Benzinga Earnings
+APIs, with the adapter declaring the capabilities it supplies. Any later adapter
+SHALL satisfy the same port and conformance suite.
 
 #### Scenario: OD9 Provider individuality stays in its adapter
 - **WHEN** a second vendor adapter is added, or vendors differ in field names, units, symbology, pagination, rate limits or authentication
@@ -99,7 +98,7 @@ with redacted evidence and no trading or subscription side effects.
 - **AND** indicative quotes, bars and final calendar dates SHALL NOT substitute for observed historical bid/ask or point-in-time calendar vintages
 
 #### Scenario: OD11 Offline and live verification have separate gates
-- **WHEN** local or PR fixture tests run without credentials, or an explicitly enabled protected service-integration job runs
+- **WHEN** local or PR fixture tests run without credentials, or a user explicitly runs the live suite (`pytest -m network`) with the key from the `0600` config file
 - **THEN** fixture tests SHALL remain deterministic with network blocked; live tests SHALL check normalized data for each selected required service with bounded calls and isolated storage
 - **AND** missing/invalid required credentials and denied datasets SHALL fail live readiness, optional services SHALL report explicit skips, and an all-skipped result SHALL NOT count as passing service verification
 - **AND** logs/artifacts SHALL omit secret values, account details and unlicensed raw payloads, and probes SHALL NOT submit orders, mutate subscriptions or rotate credentials

@@ -53,7 +53,7 @@ same events can be compared once calls are done.
 
 1. **Universe (S2, S8).** U.S.-listed common stock quoted in USD with standard
    100-share options. Sector is Information Technology, plus at most one
-   *diversifier* sector recorded as an owner decision (section 2.9). Market
+   *diversifier* sector passed as `--diversifier-sector` (section 2.9). Market
    capitalization at the signal cutoff is between `cap_min` = $5B and `cap_max`
    = $200B, both parameters; the universe command prints counts at 200B, 500B
    and no ceiling so the owners can raise the ceiling if the list is short. No
@@ -62,10 +62,11 @@ same events can be compared once calls are done.
    without a point-in-time share count the run is flagged `cap-as-of-today`
    (C12). Delisted and renamed securities stay in the historical ledger.
 2. **Events.** Confirmed earnings events only, point-in-time as in section 1.
-   The **study window** starts 20 January 2025 (S6). Pre-window history may be
-   loaded for exploration and weight fitting only when the run is labelled
-   `training: pre-regime` (Q17, C3); regime-only figures are always reported
-   beside it.
+   The **study window** starts 20 January 2025 (S6), overridable with
+   `--regime-start`. Pre-window history, back to March 2022, may be loaded for
+   exploration and weight fitting only when the run passes
+   `--training pre-regime` (Q17, C3); regime-only figures are always reported
+   beside it. The default is `--training current-regime`.
 3. **Schedule (S1, S4).** Entry day `E` and exit day `X` are counted in
    exchange sessions before the release's New York date (section 1). Both are
    sweep parameters: `E ∈ {T-15, T-10, T-7, T-5}` by default (a finer
@@ -117,8 +118,9 @@ same events can be compared once calls are done.
 9. **Diversifier sector (S10, C6).** A `hedge-sector` report computes each
    sector ETF's rolling 252-session beta and correlation to a technology proxy
    with `core.risk.beta`, prints them ranked, and states whether any beta is
-   negative over the window. The owners record the chosen sector as a decision
-   (Q15); until then the universe is technology only. The report and the UI
+   negative over the window. The sector enters the universe only through
+   `--diversifier-sector` (default none, Q15), and every result that used it
+   prints it; without the flag the universe is technology only. The report and the UI
    call it a diversifier; "hedge" appears only if the measured beta is negative.
 10. **Stops and targets (S4, S7, C9).** Evaluated at each session close from
     `E+1` to `X` against the bid, relative to the entry ask:
@@ -154,9 +156,16 @@ of held-call net return on debit on the same components, inside purged training
 folds only (section 4.4). Every version records its weights, its training block
 and the events it saw. The report always includes a **calibration table**: score
 deciles against realized median and mean net return on debit, hit rate and
-event count, on the held-out block. A score is a research ordering. It becomes
-a pass/fail threshold only when both owners record one (Q16); until then no
-candidate is labelled actionable and every output says so.
+event count, on the held-out block. Weights sum to one, so the score is a
+weighted mean on a 0. 1 scale.
+
+A score is a research ordering. `--threshold` (default 0.60, section 6.2) marks
+candidates at or above it `above_threshold`. Until the score version has a
+held-out calibration table from B6, that mark is labelled `uncalibrated` and no
+candidate is labelled actionable; every output says so. Once the table exists,
+rows at or above the threshold in effect are labelled actionable, and
+`options threshold set` persists a different threshold for that score version
+with actor and reason (Q16).
 
 ## 4. Backtesting, sweeps and evidence
 
@@ -195,8 +204,10 @@ with their adverse bound; hindsight never removes a position.
 ### 4.2 Portfolio layer (C5)
 
 The equal-unit ledger (`q` = 1) is primary and sleeve-independent. The portfolio
-layer takes an explicit positive USD `sleeve`, a `per_name_cap` defaulting to
-5% and refused above 10% (S3), buys whole contracts up to the cap from
+layer resolves a USD `sleeve` from `--sleeve` (a fraction of
+`--account-equity`, default 0.05 of $100,000 = $5,000) or `--sleeve-usd`, and a
+`per_name_cap` (fraction of the sleeve) defaulting to 5% and refused above 10%
+(S3); section 6.2 gives the bounds. It buys whole contracts up to the cap from
 available paper cash, and processes events in deterministic date and score
 order. Losses reduce cash; nothing resets. The report shows how many candidates
 were unaffordable at that sleeve, the count and value of concurrent positions,
@@ -265,7 +276,7 @@ non-stationary sample, and by C1 a 50-delta call's return is mostly
 ramp. Kelly's growth-optimality argument assumes repeated independent bets with
 known odds, and none of those three conditions holds here. The mode is a sizing
 discipline whose inputs are printed, not evidence of an edge, and it cannot make
-a candidate actionable: only an owner-recorded score threshold does that.
+a candidate actionable: only a calibrated score threshold does that (section 3).
 
 **Later iterations, not this change.** `p_hat` is where macro and
 economic-data conditioning enters: a scheduled-release regime prior, a
@@ -316,7 +327,7 @@ variant on the same events once it exists. Failures stay in the report.
 ### 4.6 What is not claimed
 
 No promotion gate is asserted in v1 (S12). Outputs are labelled research until
-an owner-recorded threshold exists; "validated" never appears in the UI or the
+a calibrated threshold exists (section 3); "validated" never appears in the UI or the
 CLI for this version. The gates from the 18 September draft (four held-out
 seasons, 100 resolved events, 20 names, positive lower bootstrap bound, 20%
 drawdown ceiling, three of four positive seasons) are retained in section 4.7
@@ -387,114 +398,97 @@ and a model that needs an unavailable input abstains.
 | `core/options/` | Pure feature math (IV rank/percentile, ramp, Greeks attribution), eligibility, score, session arithmetic, simulated fills and the two ledgers, sweep and evaluation; injected frames, clock values and seed; no I/O or logging |
 | `data/options/`, `data/earnings/` | Owned `OptionsDataSource` and `EarningsCalendarSource` ports with capability declarations (`eod_quotes`, `iv_series`, `greeks`, `contract_reference`, `earnings_history`, `earnings_upcoming`), one adapter module per vendor, calendars, entitlement and quality normalization; vendor field names, units, pagination and auth never leave the adapter |
 | `data/universe/` | Point-in-time market cap and sector resolution behind a `UniverseSource` port; the keyless yfinance fundamentals adapter (current-only, flagged) and a filings-backed adapter |
-| `deploy/terraform/` and `cli/commands/deploy.py` | Terraform root and bootstrap modules for the hosted profile; the CLI wraps the `terraform` and `gcloud` binaries and never reimplements them |
-| `data/storage/base.py`, `data/storage/adapters/` | Domain repositories, transactions, SQLite and limited Firestore implementations; database SDK imports only here |
-| `data/artifacts/` | Artifact protocol, GCS adapter and a deterministic fake; quotes and backfills live here as Parquet, never in Firestore |
-| `cli/commands/options.py` | Handlers following the existing context pattern: fetch → core → persist/publish; reused by API and Jobs; no numerical policy in adapters |
-| `registry.py`, `settings.py`, `doctor.py` | One command/setting/check declaration; model validators for cross-field rules; credentials redacted; provider, terminal and cloud prerequisites diagnosed |
-| Existing `api/` and `frontend/` | Auth, bounded job dispatch, rendering and forms, evidence links, recommendation and model history |
+| `data/storage/base.py`, `data/storage/adapters/` | Domain repositories and transactions for versions, thresholds, recommendations and paper positions; the SQLite adapter; database driver imports only here |
+| `data/artifacts/` | Artifact protocol with a local-filesystem adapter under the user data directory and a deterministic fake; quotes and backfills live here as immutable Parquet files, never in SQLite rows |
+| `cli/commands/options.py` | Handlers following the existing context pattern: fetch → core → persist/publish; reused by the local API; no numerical policy in adapters |
+| `registry.py`, `settings.py`, `doctor.py` | One command/setting/check declaration; model validators for cross-field rules; credentials redacted; provider prerequisites diagnosed |
+| Existing `api/` and `frontend/` | Local `sobres serve` rendering and forms, evidence links, recommendation and model history (optional views) |
 
 ### 6.0 Command family
 
 Every command is a registry declaration with a pydantic parameter model, a
-typed result and `--format table|json|csv`; the API route and the UI form derive
-from it and the parity suite fails on a missing one. Cross-field rules are
-model validators. Long computations are `long_running` and take the progress
-callback. Names follow the existing groups (`sobres <group> <verb>`).
+typed result and `--format table|json|csv`; the local API route and the UI form
+derive from it and the parity suite fails on a missing one. Cross-field rules
+are model validators. Long computations are `long_running` and take the
+progress callback. Names follow the existing groups (`sobres <group> <verb>`).
+The parameters shared across commands are defined once in section 6.2.
 
 | Command | Does | Notes |
 |---|---|---|
-| `options universe --as-of DATE [--cap-min 5e9 --cap-max 200e9 --sectors tech]` | The universe at a cutoff with counts at each cap ceiling and spread threshold | flags `cap-as-of-today`; C4, C12 |
+| `options universe --as-of DATE [--cap-min 5e9 --cap-max 200e9 --diversifier-sector …]` | The universe at a cutoff with counts at each cap ceiling and spread threshold | flags `cap-as-of-today`; C4, C12 |
 | `options calendar --from DATE --to DATE [--tickers …]` | Confirmed and projected events with revision history | point-in-time versions |
 | `options iv TICKER [--lookback 252]` | 30-day ATM IV series, IV rank, IV percentile, availability reasons | EO5 |
-| `options ramp TICKER [--entry T-10 --exit T-1 --expiry after_14d]` | Ramp history per prior event under one rule | section 2.6 |
-| `options hedge-sector [--proxy XLK --window 252]` | Sector ETF betas and correlations to tech | C6; prints a decision prompt, records nothing |
-| `options scan [--as-of DATE] [--entry …] [--spread-max 0.05]` | Today's eligible events, one row per candidate entry day, with score components and reasons | daily job |
-| `options backtest --entry T-10 --exit T-1 --stop none --target none --expiry after_14d --spread-max 0.05 [--sleeve 5000 --per-name-cap 0.05] [--training pre-regime]` | One cell: event ledger, attribution, portfolio layer | `long_running`; `--per-name-cap` above 0.10 is a usage error |
+| `options ramp TICKER [--entry T-10 --exit T-1 --expiry after_14d --regime-start …]` | Ramp history per prior event under one rule | section 2.6 |
+| `options hedge-sector [--proxy XLK --window 252]` | Sector ETF betas and correlations to tech | C6; prints the `--diversifier-sector` value to pass, records nothing |
+| `options scan [--as-of DATE] [--entry …] [--spread-max 0.05] [--threshold 0.60]` | Today's eligible events, one row per candidate entry day, with score components and reasons | daily run |
+| `options backtest --entry T-10 --exit T-1 --stop none --target none --expiry after_14d --spread-max 0.05 [--sleeve 0.05 --per-name-cap 0.05] [--training current-regime]` | One cell: event ledger, attribution, portfolio layer | `long_running` |
 | `options sweep [--grid default\|--exploration]` | Every cell of the pre-registered grid, multiplicity-adjusted best cell, calibration table | `long_running`; exploration is labelled in every artifact |
 | `options score [--version v1]` | Score components, weights, training block and the held-out calibration table | S12 |
 | `options recommendations [--current\|--history]` | Published candidates with status, evidence links and the research label | OP1, OP4 |
 | `options models [list\|show ID]` | Strategy and score versions with evidence and state | OP3 |
 | `options promote ID` / `options threshold set SCORE` | Owner actions recorded with actor and reason; terminal-only | OP3, EO10 |
 | `options position record\|list\|close` | Paper positions the users mark themselves; never a broker claim | EO8 |
-| `deploy cloud-run check\|plan\|apply\|destroy` | Terraform-driven hosted profile | section 6.2; terminal-only |
 
 Settings declared in the same change (each with a doctor check and an `obtain`
-hint): `SOBRES_OPTIONS_PROVIDER` (`massive` \| `thetadata` \| `fixture`),
-`SOBRES_MASSIVE_API_KEY` (secret), `SOBRES_THETADATA_USERNAME` and
-`SOBRES_THETADATA_PASSWORD` (secrets; the terminal process is a runtime
-dependency with its own `provider:thetadata-terminal` check),
-`SOBRES_EARNINGS_PROVIDER`, `SOBRES_OPTIONS_STUDY_START` (default
-`2025-01-20`), `SOBRES_OPTIONS_REQUEST_BUDGET` (per-run fetch cap), and the
-hosted-profile settings from section 6.2: `SOBRES_GCP_PROJECT` and
-`SOBRES_GCP_REGION` (no defaults; exit 3 naming the setting when a cloud command
-needs them), `SOBRES_SECRETS_BACKEND` (`file` \| `gcp`), `SOBRES_CLOUD_ENV`
-(`smoke` \| `poc`). None is read from `os.environ` directly; the existing
+hint): `SOBRES_OPTIONS_PROVIDER` (`massive` default \| `fixture`),
+`SOBRES_EARNINGS_PROVIDER` (`massive-benzinga` default \| `fixture`),
+`SOBRES_OPTIONS_STUDY_START` (default `2025-01-20`, the default of
+`--regime-start`) and `SOBRES_OPTIONS_REQUEST_BUDGET` (per-run fetch cap).
+`SOBRES_MASSIVE_API_KEY` already shipped in 1.3.0 (0020) with its live validator
+and doctor line. None is read from `os.environ` directly; the existing
 architecture tests enforce that.
 
-**The CLI stays primary and the website never diverges from it.** Every
-analysis the hosted site shows is a registry command JJ can run from the
-terminal with identical numbers, and every new options or filings command gets
-its route and view from the same declaration; the hosted allowlist removes only
-terminal-only mutations (`promote`, `threshold set`, `deploy`, `secrets`) and
-local-only operations, never an analysis. The parity suite fails the build on a
-command missing from either surface, and a hosted view with no registry command
-behind it is a build failure too.
-
-Hosted exposure is a declared profile allowlist shared by schema, routes, forms
-and parity tests. Desktop portfolio, equity, broker, settings and
-database-export commands are absent from the hosted API; route-by-guess
-attempts are rejected before opening local storage. The hosted startup never
-opens an ephemeral default SQLite database or starts the in-process thread
-worker for durable cloud jobs. New operational ports cover hosted users and
-roles, shared watchlist and configuration, paper positions, runs and job
-checkpoints, and publication pointers; SQLite implements them for local use,
-Firestore implements only these and passes the shared conformance suite. GCS is
-immutable dataset and report storage behind its own artifact port, never a
-cache sidecar.
+**The CLI stays primary.** Every analysis the local UI shows is a registry
+command JJ can run from the terminal with identical numbers. The local UI is a
+convenience, not a requirement; terminal-only mutations (`promote`,
+`threshold set`) have no form.
 
 ### 6.1 Massive provider adapter and extensible port
 
-The current credential bindings, observed access gaps, conditional Alpaca OPRA
-setup and required local/CI verification are in
-[credentials-and-integration.md](credentials-and-integration.md). Massive remains
-the selected options provider. Earnings procurement is reopened under H1b because
-the owner requested a cheaper calendar; the baseline below remains until Q12 and
-the adapter contract explicitly record an alternative. No second subscription is
-assumed purchased or required merely because its key is available.
+The key, the plans and the local verification are in
+[credentials-and-integration.md](credentials-and-integration.md). Massive is the
+options and earnings provider for this change (H1, H1b): Options Advanced for
+contracts, quotes, Greeks/IV and open interest, and the Benzinga Earnings add-on
+for the calendar. Underlying stock prices keep coming from the existing keyless
+yfinance provider.
 
-The port is designed against Massive's documentation first (Q12, human task H1);
-procurement is reopened by S13 and contradiction C2, and a ThetaData adapter is
-the second implementation the conformance suite must accept. Design the ports from Massive's options and Benzinga
-Earnings documentation or live key; a port designed from the provider's
-payload must still normalize the domain contract so a later adapter can be
-added without leaking Massive's schema. The Massive adapter publishes a
-capability declaration naming which required inputs it supplies: historical
-bid/ask with sizes and timestamps, contract identity (OCC symbol or vendor ID
-plus strike/expiry/right/multiplier/deliverable), corporate-action versions,
+Design the ports from Massive's options and Benzinga Earnings documentation; the
+port still normalizes to the domain contract so a later adapter can be added
+without leaking Massive's schema. ThetaData stays a possible later adapter
+behind the same port and conformance suite; it is optional and deferred, and no
+0018 task depends on it. The Massive adapter publishes a capability declaration
+naming which required inputs it supplies: historical bid/ask with sizes and
+timestamps, contract identity (OCC symbol or vendor ID plus
+strike/expiry/right/multiplier/deliverable), corporate-action versions,
 underlying quote, vendor IV/Greeks with method, OI/volume publication times,
 earnings confirmation timestamps and revisions, rate limits, pagination and
 history depth. One recorded-fixture conformance suite runs over every adapter;
-missing capability is declared and shown as unavailable (OD1, OD6, OD9),
-never emulated. Massive samples that cannot supply pre-announcement
-regular-session bid/ask with timestamps cannot validate the baseline.
+missing capability is declared and shown as unavailable (OD1, OD6, OD9), never
+emulated. A plan tier that cannot supply pre-announcement regular-session
+bid/ask with timestamps cannot validate the baseline.
+
+Bulk backfills use Massive Flat Files where they are cheaper in requests than
+the REST quote endpoint, and are written once as immutable Parquet files under
+the user data directory with checksums in the run manifest. The daily scan
+touches only today's universe through REST.
 
 Earnings are quarterly in the ordinary course, but the release date and time
 are not a fixed annual schedule. Fiscal calendars, 52/53-week years, weekends,
 holidays, company scheduling and later changes can move an event; the release
-can be before the open or after the close. The Massive Benzinga Earnings feed is
-the primary calendar for the POC and must preserve `date`, `time`,
-`date_status` and `last_updated` with the retrieval timestamp and raw payload.
-The adapter must distinguish projected from confirmed events and retain every
-revision rather than overwriting history.
+can be before the open or after the close. The Benzinga Earnings feed
+(`GET https://api.massive.com/benzinga/v1/earnings`, see
+https://massive.com/docs/rest/partners/benzinga/earnings) is the calendar for the
+POC and must preserve `date`, `time`, `date_status` and `last_updated` with the
+retrieval timestamp and raw payload. The adapter must distinguish projected from
+confirmed events and retain every revision rather than overwriting history.
 
 The same feed must serve two explicit views: historical earnings records for
 the research universe, and near-future projected/confirmed dates used for current
-recommendations. The provider entitlement, actual earliest date, pagination,
-and whether historical revisions are available as vintages must be verified
-with a bounded probe before the backtest is accepted. A final historical event
-date without its prior publication/revision history is not evidence of what was
-known at an earlier simulated entry date.
+recommendations. The entitlement, actual earliest date (documented as
+2010-04-30), pagination, and whether historical revisions are available as
+vintages must be verified with a bounded probe before the backtest is accepted.
+A final historical event date without its prior publication/revision history is
+not evidence of what was known at an earlier simulated entry date.
 
 For validation, sample confirmed events against the company's investor-relations
 earnings release/calendar and the SEC EDGAR Form 8-K Item 2.02 filing or release
@@ -504,72 +498,47 @@ later than the release. Yahoo Finance may be used for an exploratory comparison
 only and cannot promote an event to confirmed or supply the backtest's
 point-in-time truth.
 
-### 6.2 Terraform-driven deployment from the CLI
+### 6.2 Parameters and defaults
 
-The hosted profile is provisioned only through Terraform, invoked by the CLI:
-`sobres deploy cloud-run check|plan|apply|destroy`. The CLI shells out to the
-`terraform` and `gcloud` binaries on `PATH`, at pinned minimum versions, and
-streams their output. It never recreates resources with SDK calls and never
-runs through HTTP or the SPA. `sobres doctor` diagnoses the cloud profile's
-prerequisites: `gcloud` installed and authenticated (active account and
-application-default credentials), project and region set, `terraform` inside
-the pinned range, the state bucket reachable, the named Secret Manager secrets
-present (existence only; values are never read) and the runtime service
-accounts' IAM bindings. Every failing line carries its fix, including the exact
-`gcloud` command for a missing secret.
+These replace the owner questions Q14. Q18 (resolved 28 September 2026). Each is
+a typed field on the command's pydantic parameter model with a `Field`
+description that states the default and the reason, so `--help` shows both.
+Cross-field rules are model validators; a value outside its bounds is a usage
+error (exit 2) naming the bound.
 
-`plan` writes a saved plan file and prints the resource summary. `apply` applies
-exactly that saved plan and rejects a stale one. `destroy` runs a destroy plan,
-prints every resource it will remove, requires the project ID typed back, and
-leaves the artifact bucket, the backup bucket, the Firestore database and the
-state bucket in place unless `--include-data` is passed and confirmed a second
-time after a verified export. Secret values are never arguments to the CLI, never
-Terraform inputs and never on disk: `sobres doctor --cloud` names each missing
-secret, `sobres secrets set <setting>` takes it at a no-echo prompt and forwards
-it from memory to `gcloud secrets versions add --data-file=-` (H2), and Terraform
-manages only the secret containers and access bindings. `sobres deploy cloud-run
-test --env <name>` verifies the deployed instance from the operator's machine:
-health, an allowlisted sign-in with the operator's `gcloud` identity token, a
-rejected unlisted identity, and a bounded read journey through the hosted API;
-`sobres open --remote <name>` opens the hosted site. The project and region come
-from `SOBRES_GCP_PROJECT` and `SOBRES_GCP_REGION`, which have no defaults. [hosting.md](hosting.md) lists
-the module layout and the practices it must follow.
+| Parameter | Commands | Type | Default | Bounds | Why |
+|---|---|---|---|---|---|
+| `--sleeve` | `backtest`, `sweep`, `scan`, `recommendations`, `position` | fraction of account equity | `0.05` | `0 < s <= 0.25`; above 0.25 refused unless `--allow-large-sleeve` is also passed | Long-premium trades can lose most of the premium; a 5% sleeve bounds the damage to a twentieth of the account |
+| `--account-equity` | same as `--sleeve` | USD | `100000` | `> 0` | A round reference account so the default sleeve is the $5,000 the known answers use; the resolved dollar sleeve is printed in every result |
+| `--sleeve-usd` | same as `--sleeve` | USD | none | `> 0`; refused together with an explicit `--sleeve`; `sleeve-usd / account-equity` obeys the same 0.25 ceiling | For users who think in dollars; replaces `sleeve × account-equity` |
+| `--per-name-cap` | `backtest`, `sweep`, `scan`, `recommendations`, `position` | fraction of the sleeve | `0.05` | `0 < c <= 0.10`; above 0.10 refused, no override | S3: never more than 5. 10% on a single name; 5% is the conservative end |
+| `--training` | `backtest`, `sweep`, `score` | `current-regime` \| `pre-regime` | `current-regime` | enum | Pre-regime data may describe a different volatility environment; `pre-regime` is opt-in, uses history back to March 2022 (Options Advanced covers it) for fitting and cell selection only, and scores the regime window once as the held-out block |
+| `--regime-start` | `backtest`, `sweep`, `score`, `scan`, `ramp` | date | `2025-01-20` (`SOBRES_OPTIONS_STUDY_START`) | not after the run's as-of date | S6: the second Trump term is the start of the current regime; the boundary between training and held-out data under `pre-regime` |
+| `--diversifier-sector` | `universe`, `scan`, `backtest`, `sweep`, `recommendations` | sector name or `none` | `none` | one sector, not Information Technology | No sector hedge until the user has run `options hedge-sector`; the sector is labelled a diversifier unless its measured beta to tech is negative over the report window (C6) |
+| `--threshold` | `scan`, `recommendations` | score, 0. 1 | `0.60` | `0 <= t <= 1` | The score is a weighted mean of 0. 1 components; 0.60 asks for a candidate to sit above the midpoint by a tenth of the scale. Chosen before any data: it is an uncalibrated starting point until the B6 evidence and calibration table exist |
+| `--sizing` | `backtest`, `sweep`, `recommendations` | `fixed-cap` \| `kelly` | `fixed-cap` | enum | Kelly on three or four events is noisy (C13); it is opt-in and can only reduce size |
+| `--kelly-fraction` | same as `--sizing` | fraction | `0.25` | `0 < k <= 1`; only read with `--sizing kelly` | Quarter Kelly because overbetting compounds worse than underbetting |
 
-### 6.3 Alpaca integration reference
+Every result prints the resolved sleeve in dollars, the per-name cap, the
+training mode and regime start, the diversifier sector and the threshold with
+its calibration state, so a saved report states the parameters that produced it.
 
-Use the official Alpaca Python SDK documentation as the integration reference:
-<https://alpaca.markets/sdks/python/>. Account entitlements and dataset coverage
-still need separate verification. When using the existing 0016 paper-broker
-profile, use the maintained `alpaca-py` SDK and
-its documented client/request models as the integration reference. Do not
-reverse-engineer dashboard requests or invent a parallel HTTP client. Pin the
-SDK version, isolate it behind the repository-owned broker port, and preserve
-the existing paper/live boundary: paper credentials use
-`https://paper-api.alpaca.markets`, live credentials are out of scope for this
-POC, and the app must never imply that a paper recommendation became a broker
-order without an observed response.
+### 6.3 Alpaca stays the paper equity broker only
 
-The implementation task must consult the SDK's authentication, trading-client,
-account, order, position and error-handling documentation; record the exact
-SDK version and endpoint in the adapter; and add recorded paper fixtures plus a
-bounded paper-account smoke test. The Alpaca key ID and secret are supplied by
-the owner through Secret Manager under H0, never committed or passed as CLI
-arguments.
-
-For an optional future Alpaca options data adapter, use `OptionHistoricalDataClient`
-and the market-data host, explicitly declaring the requested feed. Do not treat
-indicative quotes as OPRA or a paper-account success as market-data entitlement.
-Alpaca earnings-calendar support has not been verified; do not invent an endpoint.
-Neither this reference nor the credential audit expands 0018 into options order
-execution. See H1a/H1b for the separate data and earnings procurement decisions.
+Alpaca remains the paper-trading broker that 0016 shipped, for whole-share
+equities. It is not an options data source for 0018 (the OPRA evaluation, H1a,
+is dropped) and 0018 adds no options orders. A paper recommendation is never
+represented as a broker order without an observed response.
 
 ## 7. Model/recommendation publication
 
-Publish artifacts first under immutable IDs, verify checksums, then atomically
-commit a revision/current pointer. Uncommitted
-objects are harmless orphans removed only after a grace period. A revision carries
-event/model IDs, contracts, as-of times, expiration/deadline, gate reasons, size,
-max debit/loss, evidence summary, missing inputs and research disclaimer.
+Publish artifacts first under immutable IDs in the local artifact store, verify
+checksums, then atomically commit a revision/current pointer in SQLite.
+Uncommitted files are harmless orphans removed only after a grace period. A
+revision carries event/model IDs, contracts, as-of times, expiration/deadline,
+gate reasons, size, max debit/loss, evidence summary, missing inputs and
+research disclaimer. `options recommendations` and `options models` read them
+back; the local UI may render the same records.
 
 Lifecycle: candidate → published → revised/invalidated/expired; paper positions
 separately open/closed/overdue. New event times invalidate unsafe old revisions;

@@ -1,16 +1,6 @@
-// A thin fetch wrapper over the generated OpenAPI types. Sessions travel as an
-// httpOnly cookie set by /api/v1/auth/login (deployment token) or
-// /api/v1/auth/session (managed sign-in) — never in a URL. Under managed sign-in
-// every state-changing request also carries the session's CSRF token, which the
-// page learns from the server and keeps in memory only.
+// A thin fetch wrapper over the generated OpenAPI types. Tokens travel as an
+// httpOnly cookie set by /api/v1/auth/login — never in a URL.
 import type { paths } from "./schema";
-
-let csrfToken: string | null = null;
-
-/** Remember the CSRF token the server issued with the session (memory only). */
-export function setCsrfToken(token: string | null): void {
-  csrfToken = token;
-}
 
 export type Paths = paths;
 export type CommandRoute = Extract<keyof paths, `/api/v1/${string}`>;
@@ -33,11 +23,11 @@ export class ApiFailure extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const method = (init.method ?? "GET").toUpperCase();
-  const headers = new Headers(init.headers ?? {});
-  headers.set("Content-Type", "application/json");
-  if (csrfToken && method !== "GET") headers.set("X-CSRF-Token", csrfToken);
-  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  const response = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    credentials: "same-origin",
+  });
   if (response.status === 401) {
     window.dispatchEvent(new CustomEvent("sobres:unauthorized"));
   }

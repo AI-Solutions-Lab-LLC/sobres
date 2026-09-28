@@ -1,6 +1,6 @@
 # Implementation plan and proof map
 
-**Planning only. All implementation tasks remain unchecked.** Each task is one
+**Planning contract.** A1 shipped in PR #107; every other implementation task stays unchecked until its proof passes. Each task is one
 coherent commit of about one to two hours and names the test that proves it;
 if an adapter or a research run exceeds that, split by contract or scenario
 before implementing rather than claiming a platform fits in two hours. Data
@@ -18,32 +18,21 @@ in `specs/` must appear verbatim in a test docstring or name, which
 
 ## Human-gated tasks (owner)
 
-Defined in [hosting.md](hosting.md#human-gated-prerequisites) with exact names
-in [credentials-and-integration.md](credentials-and-integration.md). Purchases
-and account decisions are owner actions. Offline fixtures and contract design
-proceed without them; live acceptance and any real backtest do not.
+Offline fixtures and contract design proceed without these; live acceptance and
+any real backtest do not.
 
-- [ ] **H0 — credential and identity bootstrap** in the project named by `SOBRES_GCP_PROJECT`:
-  inventory, Secret Manager containers and IAM, Google sign-in allowlist,
-  rotation runbook; repair the FRED key format. Gates D3–D4 acceptance.
-- [ ] **H1 — options and earnings data (Q13, C2).** Decide the vendor(s) on a
-  call: the shape needed is close bid/ask per contract per session. Enable and
-  verify the entitlement; confirm history depth back to at least March 2022 for
-  pre-regime training, contract identity, corporate actions, earnings
-  date/time, confirmation status and revisions. Record the capability matrix
-  before A2 live acceptance. Neither owner holds a usable entitlement today.
-- [ ] **H1a — Alpaca OPRA decision** (optional; unchanged from the draft).
-- [ ] **H1b — earnings calendar decision** (Massive Benzinga baseline returns 403;
-  EODHD an unselected candidate; no Alpaca calendar exists).
-- [ ] **H2** — GCP project and billing recorded in `SOBRES_GCP_PROJECT` and
-  `SOBRES_GCP_REGION`, `gcloud` and Terraform at pinned versions, bootstrap state
-  bucket, secrets added through `sobres secrets set`. Unblocks D4.
-- [ ] **H3** — approved hosting, data and one-time history budgets and alert
-  recipients. Unblocks B6 and D4.
-- [ ] **H4 — owner decisions after reading contradictions.md:** the sleeve and
-  per-name cap for the paper run (Q14), whether pre-regime training is allowed
-  (Q17), the diversifier sector once the beta report exists (Q15), and later
-  the score threshold (Q16). Recorded in `questions.md` with dates.
+- [x] **H1 — options data (Q13, C2).** Decided 28 September 2026: Massive
+  Options Advanced, $199/month, the only Massive tier with quotes and 5+ years
+  of history (https://massive.com/pricing?product=options).
+- [x] **H1a — Alpaca OPRA.** Dropped 28 September 2026; Alpaca stays the 0016
+  paper equity broker only.
+- [x] **H1b — earnings calendar.** Decided 28 September 2026: Massive Benzinga
+  Earnings add-on, $99/month (https://massive.com/partners/benzinga).
+- [ ] **H3 — local data budget:** the two Massive subscriptions above, about
+  $298/month. Owner: subscribe before running A2 live acceptance and B6.
+- [x] **H4 — sleeve, per-name cap, training window, diversifier sector, score
+  threshold.** Decided 28 September 2026 as CLI parameters with documented
+  defaults ([design.md](design.md#62-parameters-and-defaults)); Q14–Q18 resolved.
 
 ## Wave A — data feasibility before platform spend
 
@@ -60,37 +49,32 @@ proceed without them; live acceptance and any real backtest do not.
 - [x] Universe resolution with point-in-time market cap and sector flags.
       → `tests/data/test_options_universe.py` (EO13, OD13)
 
-### A2 Ports, adapters and conformance (live acceptance blocked by H1)
+### A2 Ports, adapters and conformance (live acceptance blocked by H3)
 
 - [ ] `OptionsDataSource` and `EarningsCalendarSource` ports with capability
       declarations including `eod_quotes: native|aggregated`; recorded-fixture
       conformance suite over every adapter.
       → `tests/data/options_conformance.py`, `tests/data/test_options_providers.py` (OD3, OD9, OD12)
-- [ ] Massive adapter: contract reference, tick-quote aggregation to close NBBO
-      under a request budget, earnings feed with revisions, rate-limit and error
-      translation (401/403 → config, 429 → bounded retry, 5xx → provider).
+- [ ] Massive options adapter: contract reference, close NBBO from quotes (Flat
+      Files for bulk backfill, REST for the daily scan) under a request budget,
+      Greeks/IV and open interest, rate-limit and error translation (401/403 →
+      config, 429 → bounded retry, 5xx → provider).
       → `tests/data/test_options_providers.py::TestMassive`
-- [ ] ThetaData adapter: EOD report with close bid/ask, IV and Greeks endpoints,
-      terminal-process health as a doctor check, same conformance suite.
-      → `tests/data/test_options_providers.py::TestThetaData`, `tests/cli/test_doctor.py::test_thetadata_terminal_check`
+- [ ] Massive Benzinga earnings adapter: `/benzinga/v1/earnings` with
+      `date_status`, `last_updated` and every revision retained; 403 without the
+      add-on reported as a missing entitlement.
+      → `tests/data/test_options_providers.py::TestMassiveBenzinga` (OD2, OD10)
 - [ ] Licensed file import with idempotent hashes and actionable quality errors;
-      immutable Parquet artifacts for backfills.
+      immutable local Parquet artifacts for backfills under the user data directory.
       → `tests/data/test_options_import.py` (OD3, OD7)
-- [ ] Settings (`SOBRES_OPTIONS_PROVIDER`, `SOBRES_MASSIVE_API_KEY`,
-      `SOBRES_THETADATA_USERNAME/PASSWORD`, `SOBRES_EARNINGS_PROVIDER`,
-      `SOBRES_OPTIONS_STUDY_START`, `SOBRES_OPTIONS_REQUEST_BUDGET`) with doctor
-      checks and redaction.
+- [ ] Settings `SOBRES_OPTIONS_PROVIDER` (default `massive`),
+      `SOBRES_EARNINGS_PROVIDER` (default `massive-benzinga`),
+      `SOBRES_OPTIONS_STUDY_START`, `SOBRES_OPTIONS_REQUEST_BUDGET` with doctor
+      checks and redaction. `SOBRES_MASSIVE_API_KEY` is done (0020, 1.3.0).
       → `tests/cli/test_doctor.py::test_every_setting_and_provider_has_a_check`, `tests/data/test_provider_credentials.py` (OD10, OD11)
 - [ ] Validate a recorded sample of confirmed events against investor-relations
       releases and EDGAR Item 2.02; bounded historical and upcoming probes.
       → `tests/network/test_options_services.py` (marked `network`)
-
-### A2b Protected CI service verification
-
-- [ ] Scoped GitHub-to-GCP WIF and canonical secret names for a manual or
-      scheduled integration job; fix the FRED naming mismatch; never run fork code
-      with credentials.
-      → workflow lint, `tests/data/test_provider_credentials.py` (OD11, OH13)
 
 ### A3 Events, revisions and manifests
 
@@ -168,7 +152,7 @@ proceed without them; live acceptance and any real backtest do not.
       (design 5.4; $194.80 / $114.80 known answer).
       → `tests/core/test_options_backtest.py::test_straddle_variant`
 
-### B6 Actual historical evidence (blocked by H1, H3, H4)
+### B6 Actual historical evidence (blocked by H3)
 
 - [ ] Acquire the approved bounded history, run the default sweep with the regime
       window held out, save manifests and the data-quality report.
@@ -188,8 +172,8 @@ proceed without them; live acceptance and any real backtest do not.
 ### C2 Registry, CLI and research UI
 
 - [ ] Declare the `options` command family with typed parameters and results,
-      model validators (`--per-name-cap` ≤ 0.10, entry inside T-15…T-5, exit
-      before entry, sleeve positive, grid names), `long_running` where needed,
+      model validators (`--per-name-cap` ≤ 0.10, `--sleeve` ≤ 0.25, entry inside
+      T-15…T-5, exit before entry, grid names), `long_running` where needed,
       examples for usage errors.
       → `tests/cli/test_options.py`, `tests/invariants/test_every_command.py`, `tests/api/test_parity.py` (OP1, EO7)
 - [ ] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
@@ -198,85 +182,39 @@ proceed without them; live acceptance and any real backtest do not.
 - [ ] `options recommendations|models|promote|threshold|position`;
       `promote`/`threshold` terminal-only.
       → `tests/cli/test_options.py::test_owner_actions` (EO10, OP2, OP3)
-- [ ] SPA views: candidates with score components and evidence, models,
-      recommendations history, paper positions; stale, revised, overdue and empty
-      states; the research label everywhere.
+- [ ] Optional local UI views (`sobres serve`): candidates with score
+      components and evidence, models, recommendations history, paper positions;
+      stale, revised, overdue and empty states; the research label everywhere.
       → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
-- [ ] CLI/website parity for every options command in the hosted profile.
-      → `tests/api/test_parity.py::test_hosted_views_map_to_commands` (OP7)
+- [ ] Parameters with documented defaults (design 6.2), each `Field`
+      description stating its default and reason (EO21):
+      - `--sleeve` 0.05 of `--account-equity` 100000, or `--sleeve-usd`; refused
+        above 0.25 without `--allow-large-sleeve` (EO22)
+        → `tests/cli/test_options_parameters.py::test_sleeve`
+      - `--per-name-cap` 0.05, refused above 0.10 (EO7)
+        → `tests/cli/test_options_parameters.py::test_per_name_cap`
+      - `--training current-regime|pre-regime` and `--regime-start` 2025-01-20 (OB12, OB13)
+        → `tests/cli/test_options_parameters.py::test_training_window`
+      - `--diversifier-sector` none (EO16, EO23)
+        → `tests/cli/test_options_parameters.py::test_diversifier_sector`
+      - `--threshold` 0.60, labelled uncalibrated until a calibration table exists (EO10)
+        → `tests/cli/test_options_parameters.py::test_threshold`
+      - `--sizing fixed-cap` and `--kelly-fraction` 0.25 (EO17–EO19)
+        → `tests/cli/test_options_parameters.py::test_sizing`
+      - help text for every parameter above (EO21)
+        → `tests/cli/test_options_parameters.py::test_help_states_defaults`
+- [ ] CLI/local-UI parity for every options command the local UI renders.
+      → `tests/api/test_parity.py::test_options_views_map_to_commands` (OP7)
 - [ ] Home page roadmap entry now; capabilities section and `docs/INSTALLATION.md`
       updated when the commands ship. → `tests/ui/test_site_source.py` (OP8)
 
 ### C3 Publication
 
-- [ ] Artifact-first publication, promotion and threshold audit, retained
-      revision history, crash between upload and pointer commit, redaction at
-      every log level.
+- [ ] Artifact-first local publication (Parquet/JSON artifacts under the user
+      data directory, pointer in SQLite), promotion and threshold audit, retained
+      revision history, crash between artifact write and pointer commit,
+      redaction at every log level.
       → `tests/data/test_options_publication.py` (OP3–OP6)
-
-## Wave D — cloud profile and deployment
-
-### D1 Scoped Firestore storage
-
-- [ ] New operational ports in Firestore with schema versioning and error
-      translation; shared conformance against the emulator and a bounded real
-      namespace. → (OH1, OH2, EO7, OP5)
-      Done so far: the Firestore adapter behind the existing storage port
-      (`adapters/firestore.py`) passes the shared conformance suite through its
-      in-memory driver, with schema versioning and error translation; Terraform
-      wires the service to the database, indexes, PITR and daily backups. Open:
-      the emulator and bounded real-namespace runs (need H2), and the options
-      ports EO7/OP5 which do not exist yet.
-
-### D2 Artifacts and cloud jobs
-
-- [ ] GCS immutable artifact adapter with checksums and retention; durable Cloud
-      Run Job dispatch, fencing, cancellation, quotas.
-      → `tests/data/test_cloud_artifacts.py`, `tests/api/test_cloud_jobs.py` (OH3–OH5, OP5)
-
-### D3 Identity and hosted profile
-
-- [ ] Allowlisted Google identity and roles, secure session and CSRF boundary;
-      restricted registry/UI/startup profile without default SQLite or the
-      thread worker. → `tests/api/test_hosted_options.py` (OP2, OP6, OH1, OH6)
-      Done so far (ADR 0001 accepted 26 September 2026): managed sign-in through
-      Firebase Authentication — `auth_backend`, `auth_allowlist` (verified email
-      → owner/viewer), `firebase_web_key`, `session_signing_key` (Secret Manager,
-      bound to the web identity only); `POST /auth/session` verifies the ID
-      token behind an `IdentityVerifier` port (`cloud/identity.py`) and issues
-      the signed HttpOnly session cookie with its CSRF token; owner-only
-      settings changes and job cancellation; no deployment-token path in
-      firebase mode; the SPA's sign-in page (Google, email link) loads the SDK
-      on demand; Terraform enables the Identity Toolkit API and public transport
-      access. → `tests/api/test_hosted_identity.py` (OH6, OH18–OH20). Open: the
-      restricted registry/startup profile without the thread worker (with D2),
-      Auth Emulator tests and the staging sign-in check, the role checks on
-      promotion and paper changes once those commands exist (OP2).
-
-### D4 Deployment and recovery (blocked by H2, H3)
-
-- [x] Terraform root and bootstrap modules; `deploy cloud-run check|plan|apply|destroy`
-      with fake `terraform`/`gcloud` binaries in tests; doctor checks for `gcloud`,
-      Terraform version, state bucket and named secrets.
-      → `tests/cli/test_deploy_cloud_run.py` (OH10–OH12). The module ships inside
-      the package (`src/sobres/cloud/terraform/`) so an installed CLI can deploy;
-      data resources are protected by provider-level deletion protection driven by
-      the `protect_data` variable rather than a literal `prevent_destroy`, which is
-      what lets `--include-data` work without editing the module. The provider lock
-      file is not committed yet (needs registry access to generate).
-- [x] `SOBRES_GCP_PROJECT`, `SOBRES_GCP_REGION`, `SOBRES_SECRETS_BACKEND`,
-      `SOBRES_CLOUD_ENV` settings with doctor checks; `sobres doctor --cloud`
-      listing secrets by name with fixes; `sobres secrets set|list` (no-echo prompt,
-      memory-only forward to `gcloud secrets versions add --data-file=-`, argument
-      form refused); local config file must hold no secret in `gcp` mode.
-      → `tests/cli/test_secrets.py` with a fake `gcloud` binary (OH14, OH15, OH16).
-      Runtime resolution of secrets from Secret Manager for the local CLI in `gcp`
-      mode is not part of this slice; it lands with the hosted profile (D3).
-- [ ] `deploy cloud-run test --env` and `open --remote`: health, operator identity
-      token sign-in, rejected identity, bounded read journey; no mutations.
-      → `tests/cli/test_deploy_cloud_run.py::test_remote_test_journey` (OH17)
-- [ ] Backup and isolated restore runbook; the full hosted acceptance journey and
-      destroy of the smoke environment with recorded evidence. → (OH7–OH9, OH13)
 
 ## Required implementation gates
 
@@ -287,12 +225,11 @@ proceed without them; live acceptance and any real backtest do not.
   format, `mypy --strict`, architecture, parity and secret checks, wheel and
   sdist build, frontend drift, container quickstart, workflow lint and
   dependency audit where affected. No unrelated reformatting.
-- New cloud and data extras must not break the base wheel's keyless `init` and
-  `doctor` or the existing local and Compose paths.
-- Live provider and cloud evidence requires configured access and bounded,
-  owner-approved spend; fixtures prove code behavior only.
-- Terraform plan, apply and destroy run only from a human's terminal through the
-  CLI; CI validates the module without credentials and never applies.
-- The change is not marked implemented until every required scenario and the
-  deployment journey are demonstrated; the straddle variant, 25-delta calls and
+- New data extras must not break the base wheel's keyless `init` and `doctor`
+  or the existing local and Compose paths.
+- Live provider evidence requires the H3 subscriptions and bounded request
+  budgets; fixtures prove code behavior only.
+- The change is not marked implemented until every required scenario and a
+  local end-to-end journey (scan → recommendation → paper position) are
+  demonstrated; the straddle variant, 25-delta calls and
   the crush strategy remain out of the implemented scope.

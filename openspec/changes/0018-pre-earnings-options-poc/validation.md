@@ -33,15 +33,15 @@ or ignored errors. The user's installed environment was not modified.
 ## Verification limits
 
 At initial validation, the full application coverage suite, builds, live
-market-data probes, empirical backtests and browser deployment were not run.
+market-data probes, empirical backtests and browser journeys were not run.
 Later bounded access checks are recorded below; they do not complete application
-integration gates. No performance or cloud deployment is claimed. The scenarios
+integration gates. No performance is claimed. The scenarios
 remain specified contracts with planned proof locations, not implementations.
 
 Source facts/pricing were checked against linked primary sources. The original
 Word file was not committed; its estimates and unsupported percentage claims
-were not treated as verified financial results. No subscription, cloud resource,
-trade, or model promotion was created.
+were not treated as verified financial results. No subscription, trade, or
+model promotion was created.
 
 ## Revision — 19 September 2026
 
@@ -53,49 +53,31 @@ privacy); Q9 was removed and Q10–Q12 became Q9–Q11. Re-run after the edit:
 `tests/architecture/test_scenarios.py` passed (2 tests) and `git diff --check`
 was clean.
 
-Same day, at the owner's request: deployment is specified as Terraform driven
-from the terminal-only `deploy cloud-run check|plan|apply|destroy` commands with
-`gcloud` CLI access diagnosed by doctor, Terraform practices are listed in
-`hosting.md`, destroy runs through the same CLI with data resources protected,
-secret values are added by the owner through `gcloud secrets`, and human-gated
-tasks H0–H3 gate A2, B6 and D4. H0 establishes the complete credential inventory,
-Google OAuth/OIDC allowlist, Secret Manager bindings and rotation runbook. H1
-requires a Massive options key or documentation plus the Benzinga Earnings
-entitlement so the initial adapters are based on the real provider contract and
-the data is confirmed fit for options research. Scenarios OD9 and OH10–OH12 and Q12 were
-added. The checks above were re-run with the same results. The scenario and
-task counts above are the revised figures. Q12 was then answered by the owner:
-Massive is the sole initial provider for H1; a second provider is deferred.
+Same day, at the owner's request: H1 requires a Massive options key or
+documentation plus the Benzinga Earnings entitlement so the initial adapters are
+based on the real provider contract. Scenario OD9 and Q12 were added. Q12 was
+then answered by the owner: Massive is the sole initial provider. The
+deployment scenarios and tasks added in this revision were removed on 28
+September 2026 (see below).
 
 ## Credential audit and authentication ADR — 19 September 2026
 
-Added [credentials-and-integration.md](credentials-and-integration.md) with exact
-GCP secret names, existing versus proposed setting mappings, GitHub metadata,
-owner subscription/remediation tasks, rotation and local/protected CI contracts.
-Massive options remain selected; earnings procurement is reopened for a cheaper
-candidate under H1b. Optional Alpaca OPRA evaluation does not switch providers.
-
-Authorized read-only probes used GCP secret values in memory without emitting
-them. Alpaca paper account and indicative options requests returned 200; OPRA
-returned 403. Massive stock bars and historical contract listing returned 200;
-historical quotes for a discovered contract, snapshots and earnings returned 403,
-with missing-entitlement diagnostics. FRED returned 400 with an invalid-key-format
-diagnostic. These prove partial endpoint access only, not complete licensed
-coverage or implemented adapter correctness. GitHub secret values cannot be read
-through its secret metadata API and were not verified; the workflow-name mismatch
-and pending CI wiring are documented. No subscriptions, keys or accounts changed.
-
-Added a separate [proposed authentication ADR](../../../docs/adr/0001-managed-authentication.md)
-for Google sign-in and the owner's selected passwordless email-link experience.
-Its Firebase recommendation has not been integrated into OpenSpec's authentication
-requirements; the owner requested a recommendation before that decision.
+Added [credentials-and-integration.md](credentials-and-integration.md) with the
+setting mappings, owner subscription tasks and the local verification contract.
+Authorized read-only probes held the stored key values in memory without
+emitting them. Alpaca paper account and indicative options requests returned
+200; OPRA returned 403. Massive stock bars and historical contract listing
+returned 200; historical quotes for a discovered contract, snapshots and
+earnings returned 403, with missing-entitlement diagnostics. FRED returned 400
+with an invalid-key-format diagnostic. These prove partial endpoint access only,
+not complete licensed coverage or implemented adapter correctness.
 
 Checks for this revision:
 
 - OpenSpec 1.13.0: strict validation of 0018 passes; all 18 changes pass, with
   the existing 0014/0015 archive advisories above.
 - Scenario inventory: **46 scenarios, 44 unchecked implementation tasks and 6
-  unchecked owner tasks**. New OD10–OD11/OH13 have future proof locations only.
+  unchecked owner tasks**. New OD10–OD11 have future proof locations only.
 - `uv run --no-project --isolated --python 3.12 --with pytest --with . python -m
   pytest tests/architecture/test_scenarios.py -q`: **2 passed**, expected warning
   for 109 proposed scenarios repository-wide without implementation tests.
@@ -104,9 +86,9 @@ Checks for this revision:
   script). Scenario checks ran in the isolated uv environment; live probes used
   the standard library. No project Python file was edited.
 
-Full coverage/build/type/browser/deployment suites were not repeated for these
-Markdown-only changes. Live service tests and Firebase integration are planned,
-not implemented by this commit.
+Full coverage/build/type/browser suites were not repeated for these
+Markdown-only changes. Live service tests are planned, not implemented by this
+commit.
 
 ## Repeat the planning checks
 
@@ -151,25 +133,40 @@ Checks in this container (Debian, CPython 3.12, `pip install -e ".[dev]"`):
 | `git diff --check` | clean |
 | Known answers in EO6, EO12, EO14, EO15, OB1, OB9 | recomputed by hand while writing them |
 
-Not run: the full coverage suite, builds and browser or deployment journeys,
+Not run: the full coverage suite, builds and browser journeys,
 because no Python or frontend file changed. No vendor endpoint was probed in
 this revision; the credential status is quoted from the 19 September audit and
 from the absence of any vendor variable in this session's environment. No
-subscription, cloud resource, trade or model promotion was created.
+subscription, trade or model promotion was created.
 
-## Revision — 20 September 2026, later: deployment, secrets, parity, docs
+## Revision — 20 September 2026, later: parity and docs
 
-At JJ's direction after the first revision: cloud deployment is strictly human
-and CLI-driven, readiness comes from `sobres doctor --cloud`, missing secrets are
-entered once at a no-echo prompt and forwarded to Secret Manager with nothing
-stored locally, the project and region are configuration with no default (the
-audited project id is no longer a target anywhere), the remote instance is
-testable from the operator's machine (`deploy cloud-run test`, `open --remote`),
-the CLI stays primary with a parity requirement against the website, the home
-page roadmap and `docs/INSTALLATION.md` describe the planned paths as planned.
-New scenarios OH14–OH17, OP7–OP8. The SEC filings work is its own change,
+At JJ's direction: the CLI stays primary with a parity requirement against the
+UI, and the home page roadmap and `docs/INSTALLATION.md` describe the planned
+paths as planned (OP7–OP8). The SEC filings work is its own change,
 `0019-sec-filings-intelligence`, linked from the score design here (S12) as the
 source of future pre-registered components.
 
 Checks re-run as in the entry above; the strict validator, the scenario test, the
 site source test, the link check and `git diff --check` are recorded in the PR.
+
+## Revision — 28 September 2026: local CLI first, no cloud
+
+At the owner's direction (#113, #114): every cloud dependency left 0018.
+`hosting.md` and the `options-hosting` spec delta were deleted, Wave D and task
+A2b were dropped, and publication is local (Parquet/JSON artifacts under the
+user data directory, pointers in SQLite, CLI first, the local UI optional).
+The shipped cloud code is removed by change 0021 in 2.0.0; the proposal's
+single out-of-scope section records that. The data vendor is decided (Massive
+Options Advanced plus the Benzinga Earnings add-on, $298/month) and Q14–Q18
+became CLI parameters with documented defaults (design 6.2). New scenarios
+EO21–EO23 and OB13; EO10, EO16, OB12, OD11, OP1, OP2, OP4–OP8 and the
+requirement texts around them were rewritten. Counts: **57 scenarios across 4
+spec deltas; 36 unchecked and 3 checked (A1) implementation tasks; owner tasks
+H1, H1a, H1b and H4 resolved, H3 open**.
+
+| Check | Result |
+|---|---|
+| `openspec validate 0018-pre-earnings-options-poc --strict` | `Change '0018-pre-earnings-options-poc' is valid` |
+| Cloud-term grep over the change folder | matches only inside the proposal's out-of-scope section |
+| References to `hosting.md`, `options-hosting` or `OH` scenario IDs | only inside the same section |

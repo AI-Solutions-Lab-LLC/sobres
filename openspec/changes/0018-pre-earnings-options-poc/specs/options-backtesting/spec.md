@@ -60,9 +60,14 @@ estimates and multiplicity accounting for every cell tried.
 - **AND** a run with `--exploration` SHALL be labelled exploration in every artifact and SHALL be refused as evidence for a threshold or a promotion
 
 #### Scenario: OB12 Regime window versus pre-regime training
-- **WHEN** a run is labelled `training: pre-regime`
-- **THEN** fitting and cell selection SHALL use only events before 20 January 2025, the regime window SHALL be scored once as the held-out block, and regime-only figures SHALL be shown beside the combined ones
-- **AND** a run without the label SHALL use no observation before the study start for any purpose
+- **WHEN** a run passes `--training pre-regime`
+- **THEN** fitting and cell selection SHALL use only events before the regime start (default 20 January 2025, overridable with `--regime-start`), the regime window SHALL be scored once as the held-out block, and regime-only figures SHALL be shown beside the combined ones
+- **AND** a run with `--training current-regime` SHALL use no observation before the regime start for any purpose
+
+#### Scenario: OB13 Pre-regime training is opt-in
+- **WHEN** `options backtest`, `sweep` or `score` runs without `--training`
+- **THEN** the run SHALL use `current-regime`, and its help SHALL say that pre-regime data may describe a different volatility environment and needs history back to March 2022
+- **AND** a `pre-regime` run whose provider cannot supply history back to the requested start SHALL report the missing capability rather than silently shortening the training block
 
 ### Requirement: Reproducible complete reporting
 

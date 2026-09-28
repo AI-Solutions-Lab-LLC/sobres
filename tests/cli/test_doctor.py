@@ -188,10 +188,7 @@ def test_network_checks_use_five_second_cap_and_report(
     assert doc.NETWORK_TIMEOUT_S <= 5
     for check in all_checks():
         if check.network:
-            assert check.name.startswith(
-                ("provider:", "newer-release", "setting-live:", "deployed:health")
-            )
-            assert not check.cloud or check.name == "deployed:health"  # the service probe
+            assert check.name.startswith(("provider:", "newer-release", "setting-live:"))
     _patch_httpx(monkeypatch, _Transport(200, {"info": {"version": "99.0.0"}}))
     reports = {
         r.name: r for r in run_checks(make_context(), only=["newer-release", "provider:yfinance"])

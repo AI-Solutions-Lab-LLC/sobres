@@ -6,7 +6,7 @@ independent of both; wave D (docs) last.
 - [x] **A1. Keys are essential; `pitch` field; direct obtain URLs** →
       `tests/test_settings_tier.py::test_essential_settings_are_the_user_supplied_keys`
 - [x] **A2. `massive_api_key` with validator, doctor line and Secret Manager name** →
-      `tests/data/test_massive.py`, `tests/cli/test_secrets.py::test_massive_key_maps_to_an_optional_unbound_secret`
+      `tests/data/test_massive.py` (the Secret Manager half and its test were removed by 0021)
 - [x] **A3. Alpaca pair doctor check** →
       `tests/cli/test_doctor_keys.py::test_doctor_verifies_the_alpaca_pair`
 - [x] **B1. Wizard prints pitch and URL; asks the essential keys; hides input** →

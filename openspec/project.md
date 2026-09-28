@@ -25,6 +25,14 @@ forecasts, and plan real-world money goals (retirement, house, car, college).
 The CLI is the first surface. The library underneath it is designed so a web API
 or notebook can sit on top later without moving any logic.
 
+**Local-first (owner decision, 2026-09-28, #113).** sobres runs on the user's
+machine: the CLI, the local web UI (`sobres serve`), and the Docker image on a
+server the user controls. Nothing planned depends on Google Cloud (Cloud Run,
+Firestore, Firebase sign-in, GCS, Terraform, Secret Manager, Vertex AI) or on a
+hosted SaaS vector database. The cloud code that shipped in 1.2.0 was removed in
+2.0.0 (#114). Remote APIs called from the CLI with a key in the `0600` config
+file (market data, Anthropic, a broker) are fine; hosted infrastructure is not.
+
 ## Architecture
 
 One rule, enforced by `tests/architecture/test_layering.py` rather than by review:
@@ -265,25 +273,22 @@ Each is one OpenSpec change under `openspec/changes/`.
 | 0014 | `onboarding-defaults` | `init` asks one question, `--start` defaults to five years, usage errors show an example |
 | 0015 | `risk-free-proxy` | Risk-free rate sourced from FRED or Ken French; never an assumed zero |
 | 0016 | `broker-execution` | Saved portfolio → orders through a Sobres-owned broker port; Alpaca adapter, fake broker, average-cost P&L; paper first, live gated |
-| 0018 | `pre-earnings-options-poc` | **Proposed, not implemented** — pre-earnings IV-ramp long calls: point-in-time options backtests with a pre-registered sweep and Greeks attribution, a versioned candidate score, paper recommendations, and a cheap restricted Cloud Run profile provisioned by Terraform from the CLI; see the change's decisions and contradictions files |
-| 0019 | `sec-filings-intelligence` | **Proposed, not implemented** — EDGAR provider under the fair-access policy, 10-K/10-Q item parsing, year-over-year risk-factor and MD&A change scores (cosine, Jaccard, embeddings), 8-K/Form 4/comment-letter features, an LLM labeller behind a port, a filing-date evidence study, and the join into the 0018 score; every feature timestamped to EDGAR acceptance |
+| 0018 | `pre-earnings-options-poc` | **Proposed, not implemented** — pre-earnings IV-ramp long calls: point-in-time options backtests with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local; see the change's decisions and contradictions files |
+| 0019 | `sec-filings-intelligence` | **Proposed, not implemented** — EDGAR provider under the fair-access policy, 10-K/10-Q item parsing, year-over-year risk-factor and MD&A change scores (cosine, Jaccard, local embeddings), local point-in-time retrieval with sqlite-vec (ADR 0002), 8-K/Form 4/comment-letter features, an LLM labeller behind a port, a filing-date evidence study, and the join into the 0018 score; every feature timestamped to EDGAR acceptance |
+
+Cloud milestones (the 0018 hosted profile, managed sign-in, cloud deploy) were
+removed on 2026-09-28, not deferred; see #113 and #114.
 
 0018 extends the CLI/API/UI through a new `options` command family. It does not
 turn 0016's equity broker into an options executor or use 0009's stock forecasts
-as evidence of options profitability. Its proposed cloud profile uses scoped
-Firestore operational repositories and immutable GCS artifacts; SQLite remains
-the local default. This is an explicit proposed storage/profile extension, not
-an assertion that the present full application already runs durably on Cloud Run.
-
-0018 keeps the CLI primary: the hosted site shows registry commands and nothing
-else, and cloud deployment is a human running `sobres deploy cloud-run` from a
-terminal with secrets in Secret Manager and a configurable project
-(`SOBRES_GCP_PROJECT`, no default).
+as evidence of options profitability. Its data and runs live in the local
+SQLite database like every other command.
 
 0019 adds the text layer of SEC filings beside 0007's numeric fundamentals. Its
 LLM step labels and summarizes disclosed text through a `LanguageModel` port and
 never produces a recommendation; its features enter the 0018 score only after
-the pre-registered evidence study.
+the pre-registered evidence study. Its retrieval index is a sqlite-vec table in
+the same SQLite file, behind a `VectorIndex` port.
 
 0001 → 0002 is the v1.0.0 release. 0003 → 0006 turn it into a deployable product
 with a UI. 0007–0009 then add analytics to a UI that already exists, rather than

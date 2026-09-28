@@ -99,10 +99,11 @@ SQLite adapter is one implementation; `SOBRES_DB_URL` selects it.
 - `sobres cache clear` removes cached observations only. It must never touch
   user-authored rows.
 - API keys and database URLs are secrets: config file at `0600`, never in the
-  database, always redacted in output. With `secrets_backend = gcp` (0018 D4a)
-  the config file holds no API key at all: values go to Secret Manager through
-  `sobres secrets set` (no-echo prompt, forwarded from memory, never an
-  argument), and `sobres doctor` fails on a secret found in the file.
+  database, always redacted in output.
+- sobres is local-first (0021): no cloud storage backend, no hosted sign-in, no
+  deploy-to-cloud command. A setting a release removes goes in
+  `RETIRED_SETTINGS` in `settings.py` with that version, so an old config file
+  keeps working and `sobres doctor` names the key to unset.
 
 ## Logging and tracing
 

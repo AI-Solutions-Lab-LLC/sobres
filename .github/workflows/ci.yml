@@ -50,22 +50,6 @@ jobs:
           tar xzf actionlint.tar.gz actionlint
           ./actionlint -color
 
-      - name: Terraform module is formatted and valid (no credentials, never applied)
-        # The hosted profile's module ships inside the package (src/sobres/cloud/terraform)
-        # and is applied only by a human through `sobres deploy cloud-run`. CI proves the
-        # HCL is well-formed against the pinned provider without touching any project.
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.9.8"
-          terraform_wrapper: false
-      - name: terraform fmt and validate
-        run: |
-          terraform fmt -check -recursive -diff src/sobres/cloud/terraform
-          for module in src/sobres/cloud/terraform src/sobres/cloud/terraform/bootstrap; do
-            terraform -chdir="$module" init -backend=false -input=false >/dev/null
-            terraform -chdir="$module" validate
-          done
-
   typecheck:
     name: Type check
     runs-on: ubuntu-latest

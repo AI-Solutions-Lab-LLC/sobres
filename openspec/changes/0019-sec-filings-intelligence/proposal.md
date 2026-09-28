@@ -70,9 +70,15 @@ honest about what a feature has and has not shown.
   tone shares and their deltas, a specificity proxy, length and readability, a
   risk taxonomy mix, 8-K counts by item, an opportunistic-insider measure and a
   comment-letter flag.
-- **Embeddings** behind a `TextEmbedder` protocol (a local keyless model as the
-  default, Vertex AI text embeddings in the hosted profile) and an
-  `EmbeddingStore` port with a SQLite adapter; similarity math in `core/`.
+- **Embeddings** behind a `TextEmbedder` protocol (a local keyless model, the
+  only planned adapter besides the test fake) and an `EmbeddingStore` port with
+  a SQLite adapter; similarity math in `core/`.
+- **Local retrieval** for `filings search "..." --as-of DATE` and the future
+  filings agent (#69): a `VectorIndex` port whose first and only planned
+  adapter is sqlite-vec inside the existing SQLite database
+  ([ADR 0002](../../../docs/adr/0002-vector-store-for-filings-retrieval.md),
+  accepted 2026-09-28). The port stays so another backend can be added later
+  without touching `core/` or the commands.
 - **An LLM step** behind a `LanguageModel` protocol, with the Anthropic SDK
   adapter as the first implementation: taxonomy classification of each risk
   factor and a "what changed this year" summary, both as structured outputs
@@ -101,7 +107,11 @@ numeric layer; this change adds the text layer beside it.
 
 ## Non-goals
 
-No trading, no recommendation and no "AI stock pick": the LLM labels and
+No cloud infrastructure: sobres is local-CLI-first (owner decision
+2026-09-28, #113), so nothing here plans for Google Cloud, a managed vector
+database or a hosted profile. The Anthropic API call in Wave C is a remote API
+called from the local CLI with a key in the `0600` config file, not
+infrastructure Sobres runs. No trading, no recommendation and no "AI stock pick": the LLM labels and
 summarizes disclosed text and nothing else. No scraping of sources other than
 SEC-published records (filings are U.S. government records and free to
 redistribute; third-party filing APIs are out of scope). No real-time filing
@@ -121,7 +131,10 @@ outputs are cached by content hash, the model and prompt version are pinned in
 the manifest, and a budget stops a run. The Loughran–McDonald word lists have
 their own license terms to record before use. The universe is small, so the
 event study's power is limited; the report states event counts beside every
-estimate.
+estimate. Local retrieval has limits: sqlite-vec is single-machine
+and its search is brute force, which is fast enough at the planned corpus
+(roughly 200–500k chunks, under 1.5 GB of vectors) but would need another
+adapter well past it.
 
 ## Reading order
 

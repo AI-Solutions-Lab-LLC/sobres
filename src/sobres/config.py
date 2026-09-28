@@ -23,11 +23,10 @@ from sobres.core.errors import ConfigurationError
 from sobres.settings import (
     CONFIG_FILE,
     DB_URL,
-    GCP_PROJECT,
-    SECRETS_BACKEND,
     Setting,
     all_settings,
     get_setting,
+    retired_setting,
 )
 
 APP_NAME = "sobres"
@@ -170,8 +169,10 @@ class Config:
         resolved: Mapping[str, Resolved],
         path: Path,
         error: ConfigurationError | None = None,
+        retired: list[str] | None = None,
     ) -> None:
         self._resolved = dict(resolved)
+        self._retired = list(retired or [])
         self.path = path
         self.error = error
         """A config-file problem found while resolving: doctor reports it, others raise."""
@@ -194,27 +195,9 @@ class Config:
         return self.path.exists()
 
     @property
-    def cloud_mode(self) -> bool:
-        """All-or-nothing: cloud mode keeps no local database and no key in the file.
-
-        ``secrets_backend = gcp`` is the switch `sobres init` sets when the answer to
-        "local or cloud" is cloud. In that mode state lives in the hosted profile and the
-        local install is the operator's terminal for deploying and diagnosing it.
-        """
-        return str(self.get(SECRETS_BACKEND.key) or "file") == "gcp"
-
-    def local_database_conflict(self) -> str | None:
-        """In cloud mode, where a local SQLite database is still configured from, else None."""
-        if not self.cloud_mode:
-            return None
-        url = str(self.get(DB_URL.key) or "")
-        if url and not url.startswith("sqlite:"):
-            return None  # an external backend is not local
-        return self.source(DB_URL.key) if url else "default"
-
-    def cloud_project(self) -> str | None:
-        value = self.get(GCP_PROJECT.key)
-        return str(value) if value else None
+    def retired_keys(self) -> list[str]:
+        """Keys a release removed that the config file still carries (0021)."""
+        return list(self._retired)
 
 
 def resolve(
@@ -228,9 +211,15 @@ def resolve(
     flags = dict(overrides or {})
     cfg_path = path or config_path(env)
     error: ConfigurationError | None = None
+    retired: list[str] = []
     try:
         file_values = read_config_file(cfg_path)
-        for key in file_values:
+        for key in list(file_values):
+            if retired_setting(key) is not None:
+                # Written by an older version: skipped, never an error; doctor names it.
+                retired.append(key)
+                del file_values[key]
+                continue
             get_setting(key)  # an unknown key in the file is a configuration error
     except ConfigurationError as exc:
         error, file_values = exc, {}
@@ -249,4 +238,4 @@ def resolve(
             )
             continue
         resolved[setting.key] = Resolved(setting, setting.default, "default")
-    return Config(resolved, cfg_path, error)
+    return Config(resolved, cfg_path, error, retired)

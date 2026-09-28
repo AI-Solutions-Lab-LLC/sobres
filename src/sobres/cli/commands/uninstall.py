@@ -3,8 +3,7 @@
 pip runs no package code on uninstall (wheels have no uninstall hook), so ``pip
 uninstall sobres`` alone leaves the config file with the API keys and the SQLite
 database behind. This command removes them first, by exact path, and then runs the
-uninstall command for whichever installer put sobres here. Nothing remote is touched:
-Secret Manager, buckets and Firestore belong to ``sobres deploy cloud-run destroy``.
+uninstall command for whichever installer put sobres here. Nothing remote is touched.
 """
 
 from __future__ import annotations
@@ -17,8 +16,8 @@ from pathlib import Path
 
 from pydantic import Field
 
-from sobres.cli.commands.secrets import terminal_only
 from sobres.cli.context import Context
+from sobres.cli.terminal import terminal_only
 from sobres.config import user_config_dir, user_data_dir
 from sobres.core.errors import UsageError
 from sobres.doctor import UNINSTALL_ARGV, UNINSTALL_COMMANDS, detect_installer
@@ -67,9 +66,6 @@ def plan(ctx: Context, *, keep_data: bool) -> tuple[list[Target], list[str]]:
     config = ctx.config
     if config.path.exists():
         targets.append(Target(config.path, "config file (API keys and settings)"))
-    terraform = config.path.parent / "terraform"
-    if terraform.is_dir():
-        targets.append(Target(terraform, "local Terraform working directory (saved plans)"))
     database = sqlite_file(config.db_url)
     if database is None:
         scheme = config.db_url.split(":", 1)[0]
@@ -91,11 +87,6 @@ def plan(ctx: Context, *, keep_data: bool) -> tuple[list[Target], list[str]]:
         ]:
             if path.exists():
                 targets.append(Target(path, "log file"))
-    if config.cloud_mode:
-        untouched.append(
-            "cloud resources (Secret Manager, buckets, Firestore): not touched; remove them "
-            "with sobres deploy cloud-run destroy"
-        )
     return targets, untouched
 
 

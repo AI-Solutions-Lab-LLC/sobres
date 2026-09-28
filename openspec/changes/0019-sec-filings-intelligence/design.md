@@ -15,8 +15,8 @@ data/filings/
   base.py         FilingsSource, TextEmbedder, LanguageModel ports; owned models; capability declarations
   edgar.py        the SEC EDGAR adapter (httpx, fair-access throttle, User-Agent, back-off)
   fixtures.py     recorded payloads (public records; committed verbatim with accession numbers)
-  embedders/      local (sentence-transformers, `[nlp]` extra), vertex (hosted profile), fake
-  vectors/        VectorIndex port for retrieval; adapters sqlite-vec (local default), pinecone (hosted), fake; see ADR 0002
+  embedders/      local (sentence-transformers, `[nlp]` extra), fake
+  vectors/        VectorIndex port for retrieval; adapters sqlite-vec (in the SQLite database), fake; see ADR 0002
   llm/            anthropic.py (official SDK), fake.py; prompt files versioned beside them
 data/storage/base.py     FilingRecord, FilingSection, RiskFactor, FeatureRow, EmbeddingStore, LlmCache
 data/storage/adapters/   migration v4 (filings, sections, risk_factors, embeddings, llm_cache, filing_features)
@@ -31,11 +31,23 @@ similarity runs in numpy. **Retrieval** over the whole corpus ("what did this
 company say about X, as of a date") is a different workload and goes through a
 `VectorIndex` port whose adapter is chosen per
 [ADR 0002](../../../docs/adr/0002-vector-store-for-filings-retrieval.md):
-sqlite-vec inside the local database by default, Pinecone Serverless in the
-hosted profile (owner decision pending, #93), with Firestore vector search and
-LanceDB on GCS as documented fallbacks. Every adapter passes one conformance
+sqlite-vec, a virtual table inside the same SQLite database file, accepted
+2026-09-28 for the local-first phase. Every adapter passes one conformance
 suite, including the mandatory `available_at <= as_of` filter and the refusal
-to query an index built with a different embedder.
+to query an index built with a different embedder, so a second backend is a new
+file under `data/filings/vectors/` and nothing else.
+
+The limits are stated, not hidden. sqlite-vec runs on one machine and one
+database file, with no server and no replication. Its `vec0` search is brute
+force (exact k-nearest-neighbour over every stored vector, filtered by
+`available_at`); at the planned corpus of roughly 200–500k chunks at 384–768
+dimensions, under 1.5 GB of float32 vectors, a query scans the table in
+about a second on a laptop when the pages are cached (longer from a cold disk),
+which is enough for a CLI and a local agent. Task B6 measures this on the
+full corpus before it closes.
+Past a few million chunks, or for concurrent users, it would need an ANN index
+or another backend behind the same port. The vectors live in the database the
+user already backs up; `cache clear` does not touch them.
 
 ## 2. Point-in-time model
 
@@ -97,8 +109,9 @@ manifest.
 `TextEmbedder.embed(texts) -> float32[n, d]` with a declared `model_id`,
 `revision`, `dimension` and `max_tokens`. Adapters: `local` (a pinned
 sentence-transformers model in the optional `[nlp]` extra; keyless; the
-default), `vertex` (Vertex AI text embeddings in the hosted profile, using the
-attached service identity), `fake` (deterministic hash embeddings for tests).
+default and the only real adapter planned), `fake` (deterministic hash
+embeddings for tests). A remote embedding API could be added later as another
+adapter; none is planned.
 Embeddings are stored with their model id and revision; a feature computed from
 two different embedding models is refused, never silently compared. Chunks
 longer than `max_tokens` are split on sentence boundaries and mean-pooled, and
@@ -158,10 +171,12 @@ finding on the held-out block.
 | Embeddings, local | ~60,000 factors and sections; minutes on a laptop CPU |
 | LLM classification, backfill | ~60,000 factors × ~400 input tokens ≈ 24M input tokens and ~3M output; roughly $200 at Opus 5 list prices before the 50% batch discount and caching, roughly $80 on Sonnet 5; the budget setting caps each run |
 | Daily incremental | new 8-K, Form 4 and 10-Q/10-K filings for the universe: hundreds of requests, a handful of LLM calls |
-| Storage | text and vectors for the universe ≈ 1–2 GB in SQLite; hosted copies as GCS artifacts |
+| Storage | text and vectors for the universe ≈ 1–2 GB in the local SQLite file, vectors included |
 
-The backfill runs locally and publishes artifacts; the daily job reads them and
-appends. The daily scan never runs the LLM on more than the new filings.
+Everything runs on the user's machine. The backfill is one long local run;
+the incremental sync appends, and never runs the LLM on more than the new
+filings. Scheduling it is the user's choice (cron, launchd); Sobres ships no
+hosted job.
 
 ## 9. Commands
 
@@ -175,33 +190,38 @@ appends. The daily scan never runs the LLM on more than the new filings.
 | `filings events TICKER --since DATE` | 8-K items with acceptance and availability times |
 | `filings insiders TICKER --since DATE` | Form 4 transactions with routine/opportunistic labels |
 | `filings letters TICKER` | Comment-letter threads and status |
-| `filings embed [--model local\|vertex]` | Backfill embeddings for stored sections and load the retrieval index |
-| `filings search "<query>" [--tickers …] [--as-of DATE] [--k 10]` | Passages from the retrieval index with accession, item, `available_at` and score; the same call the ADK agent tool and the website use |
+| `filings embed [--model local]` | Backfill embeddings for stored sections and load the retrieval index |
+| `filings search "<query>" [--tickers …] [--as-of DATE] [--k 10]` | Passages from the retrieval index with accession, item, `available_at` and score; the same call the future filings agent (#69) and the local web UI use |
 | `filings study --universe … --from --to [--training pre-regime]` | The Wave D study; `long_running` |
 
 All registry declarations with table/json/csv, the research label on report
-output, `--as-of` validated as a date not in the future, and the hosted profile
-exposing the read commands and views.
+output, `--as-of` validated as a date not in the future, and the local web UI
+showing the read commands and views.
 
 ## 10. Settings and doctor
 
 `SOBRES_SEC_CONTACT_EMAIL` (required by the EDGAR provider; not secret; the
 User-Agent is `sobres/<version> (<email>)`), `SOBRES_FILINGS_EMBEDDER`
-(`local`|`vertex`|`fake`), `SOBRES_ANTHROPIC_API_KEY` (secret; alias
+(`local`|`fake`), `SOBRES_ANTHROPIC_API_KEY` (secret; alias
 `ANTHROPIC_API_KEY`), `SOBRES_FILINGS_LLM_MODEL` (default `claude-opus-5`),
 `SOBRES_FILINGS_LLM_BUDGET_USD` (default 5), `SOBRES_FILINGS_REQUEST_BUDGET`
-(default 5,000 per run), `SOBRES_VECTOR_INDEX` (`sqlite` | `pinecone`),
-`SOBRES_PINECONE_API_KEY` (secret) and `SOBRES_PINECONE_INDEX`. Doctor checks: `provider:edgar` (reachability and the
-User-Agent set), `provider:anthropic` (key present; a one-token live check with
-consent), `extra:nlp` (the local embedder installed when selected), and the
-budget settings parse.
+(default 5,000 per run) and `SOBRES_VECTOR_INDEX` (`sqlite`, the only value
+for now; the setting exists so a later adapter is a new value, not a new
+setting). Secrets live in the local `0600` config file. Doctor checks:
+`provider:edgar` (reachability and the User-Agent set), `provider:anthropic`
+(key present; a one-token live check with consent), `extra:nlp` (the local
+embedder installed when selected), `extra:vectors` (the sqlite-vec extension loads),
+and the budget settings parse.
 
 ## 11. Rejected
 
 - A vector database **for the change scores**: a second store for a corpus numpy
-  handles. Retrieval is the separate workload that ADR 0002 decides; the
-  rejected options there are Vertex AI Vector Search (idle cost), OpenSearch
-  Serverless (off-stack), Weaviate, Cloud SQL pgvector and the Qdrant free tier.
+  handles. Retrieval is the separate workload that ADR 0002 decides.
+- Any cloud or hosted vector database for retrieval (Pinecone, Firestore vector
+  search, Vertex AI Vector Search and the others scored in ADR 0002): not
+  planned while sobres is local-CLI-first (#113). The `VectorIndex` port keeps
+  the door open; nothing in this change depends on one.
+- Cloud embeddings (Vertex AI) and a hosted daily job: not planned, same reason.
 - Fine-tuning a classifier on returns: the point is a stable, explainable label,
   and the sample is too small to fine-tune against outcomes without overfitting.
 - Third-party filing APIs as the primary source: paid, and the official API is

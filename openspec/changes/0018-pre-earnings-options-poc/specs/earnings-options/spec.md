@@ -63,9 +63,10 @@ Rank, percentile and moving-average features SHALL use the specified consistent
 
 ### Requirement: Explicit sleeve and per-name cap
 
-The portfolio layer SHALL take the sleeve as an explicit input, cap any one
+The portfolio layer SHALL resolve the sleeve from `--sleeve` (a fraction of
+`--account-equity`, default 0.05 of $100,000) or `--sleeve-usd`, cap any one
 name at a configurable share of it defaulting to 5% and refusing above 10%,
-buy whole contracts only, and never size real money.
+buy whole contracts only, print the resolved sleeve, and never size real money.
 
 #### Scenario: EO6 Whole-contract sizing under the per-name cap
 - **WHEN** the sleeve is $5,000, the cap is 5%, and the selected calls cost $2.20 and $3.10 at the ask plus $0.65 commission
@@ -116,18 +117,20 @@ Recommendations SHALL not be represented as executed trades or confirmed exits.
 
 ### Requirement: Pre-registered score before any pass/fail rule
 
-Candidates SHALL be ordered by a versioned score whose components, directions
-and weights are recorded before the held-out block is scored. No candidate
-SHALL be labelled actionable or validated until both owners record a threshold.
+Candidates SHALL be ordered by a versioned score on a 0–1 scale whose
+components, directions and weights are recorded before the held-out block is
+scored. A `--threshold` parameter (default 0.60) SHALL mark candidates at or
+above it, and no candidate SHALL be labelled actionable or validated until the
+score version has a held-out calibration table.
 
 #### Scenario: EO9 Score components and calibration table
 - **WHEN** version 1 scores an event with ramp count 2 of 3, relative spread 2.1%, IV rank 38 and price above both moving averages
 - **THEN** each component SHALL be normalized to 0–1 in its declared direction and combined with the version's recorded weights into one score
 - **AND** the report SHALL include a calibration table of score deciles against realized net return on debit, hit rate and event count on the held-out block only
 
-#### Scenario: EO10 No threshold means no actionable candidate
-- **WHEN** no owner-recorded threshold exists for the current score version
-- **THEN** every scan, recommendation and website row SHALL carry the research label and none SHALL be marked actionable
+#### Scenario: EO10 No calibration table means no actionable candidate
+- **WHEN** the current score version has no held-out calibration table and a candidate scores at or above the threshold in effect
+- **THEN** every scan and recommendation row SHALL carry the research label, the candidate SHALL be marked `above_threshold` and `uncalibrated`, and none SHALL be marked actionable
 - **AND** `options threshold set` SHALL be terminal-only, record actor, reason and score version, and create one model-change event
 
 #### Scenario: EO11 Weights fitted only on training seasons
@@ -137,11 +140,34 @@ SHALL be labelled actionable or validated until both owners record a threshold.
 
 ### Requirement: Diversifier sector by measured beta
 
-A second sector SHALL enter the universe only as an owner-recorded decision
-informed by a rolling-beta report, and SHALL be called a hedge only when its
-measured beta to technology is negative over the report window.
+A second sector SHALL enter the universe only through the `--diversifier-sector`
+parameter, default none, informed by a rolling-beta report, and SHALL be called
+a hedge only when its measured beta to technology is negative over the report
+window.
 
 #### Scenario: EO16 Sector beta report and naming
 - **WHEN** `options hedge-sector` runs over a window in which every sector ETF's beta to the technology proxy is positive
 - **THEN** it SHALL rank sectors by beta and correlation with sample sizes, state that no sector had a negative beta, and label every sector a diversifier
-- **AND** the universe SHALL remain technology-only until a sector is recorded as a decision with actor and date
+- **AND** the universe SHALL remain technology-only unless `--diversifier-sector` names a sector
+
+### Requirement: Documented parameter defaults
+
+The sleeve, per-name cap, training window, regime start, diversifier sector,
+score threshold and sizing mode SHALL be typed parameters declared through the
+command registry, each with a default, bounds and a reason stated in its help
+text, and every result SHALL print the values that produced it.
+
+#### Scenario: EO21 Defaults are documented in help
+- **WHEN** a user runs `sobres options backtest --help`, `options scan --help` or `options recommendations --help`
+- **THEN** the help for each of `--sleeve`, `--account-equity`, `--per-name-cap`, `--training`, `--regime-start`, `--diversifier-sector`, `--threshold`, `--sizing` and `--kelly-fraction` the command accepts SHALL state its default and the reason for it
+- **AND** the `--threshold` help SHALL say the default is uncalibrated until the held-out calibration table exists
+
+#### Scenario: EO22 Sleeve above the ceiling is refused
+- **WHEN** `--sleeve 0.30` is passed without `--allow-large-sleeve`, or `--sleeve-usd 30000` with `--account-equity 100000`, or `--sleeve` and `--sleeve-usd` together
+- **THEN** the command SHALL exit 2 with a usage error naming the 0.25 ceiling or the conflicting flags, before any fetch
+- **AND** with `--allow-large-sleeve` the same sleeve SHALL run and the result SHALL print the sleeve and that the override was used
+
+#### Scenario: EO23 Default parameters are printed with every result
+- **WHEN** `options backtest` runs with no sizing or universe flags
+- **THEN** the result SHALL print a $5,000 sleeve from 0.05 of $100,000, a 5% per-name cap, `current-regime` training from 2025-01-20, diversifier sector none and threshold 0.60 uncalibrated
+- **AND** the same values SHALL appear in the JSON output and the saved run manifest

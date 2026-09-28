@@ -18,8 +18,6 @@ export default defineConfig({
         manualChunks: {
           echarts: ["echarts/core", "echarts/charts", "echarts/components", "echarts/renderers"],
           motion: ["motion/react"],
-          // Managed sign-in loads only on a server that uses it (ADR 0001).
-          firebase: ["firebase/app", "firebase/auth"],
         },
       },
     },

@@ -11,6 +11,56 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-09-28
+
+sobres is local-first ([0021](openspec/changes/0021-local-first/), #113, #114).
+It runs on your machine: a SQLite database in your user data directory and API
+keys in a `0600` config file. Every piece of Google Cloud code is gone. This is a
+major version because commands and settings were removed.
+
+### Removed
+
+- `sobres secrets set` and `sobres secrets list` (Secret Manager).
+- `sobres deploy cloud-run check|plan|apply|destroy` and the Terraform module and
+  bootstrap that shipped inside the package. The Docker commands
+  `sobres deploy check|compose|env|health` stay.
+- `sobres doctor --cloud` and every check it ran (gcloud login, project,
+  Terraform, state bucket, IAM, Secret Manager).
+- `sobres init --mode`: there is no longer a local-or-cloud choice.
+- The settings `gcp_project`, `gcp_region`, `secrets_backend`, `cloud_env`,
+  `auth_backend`, `auth_allowlist`, `firebase_web_key` and
+  `session_signing_key`, with their `SOBRES_*` environment variables.
+- The Firestore storage backend. A `firestore://` `db_url` now exits 3 and says
+  to unset `db_url` to use the default SQLite database.
+- Firebase managed sign-in for the web UI: the `/api/v1/auth/session` route, the
+  session cookie, its CSRF check and the viewer and owner roles, plus the sign-in
+  page in the frontend and its `firebase` dependency. The local web UI signs in
+  with the deployment token exactly as before.
+- The `cloud` extra (`google-cloud-firestore`, `google-auth`); `sobres[all]` and
+  the container image no longer install it.
+- The Terraform format and validate step in CI.
+
+### Changed
+
+- `sobres init` asks no local-or-cloud question and always sets up locally.
+- A setting removed by a release no longer breaks the tool. If your config file
+  still has one, every command ignores it, `sobres doctor` warns and names it
+  with the fix, and `sobres config unset <key>` removes it. Environment
+  variables for removed settings are ignored.
+- `sobres uninstall` no longer looks for a local Terraform working directory.
+
+### Upgrading from a cloud-mode 1.x install
+
+1. Run `sobres doctor`. The `retired-settings` line lists each removed key in
+   your config file.
+2. Run `sobres config unset <key>` for each one it names.
+3. If `db_url` points at `firestore://`, run `sobres config unset db_url` to use
+   the local SQLite database. Data in Firestore is not copied.
+4. sobres does not delete anything in your Google Cloud project. The Cloud Run
+   services, Firestore database, buckets, Secret Manager secrets and service
+   accounts that `sobres deploy cloud-run apply` created are still there and
+   still billed. Remove them in the Google Cloud console.
+
 ## [1.4.0] - 2026-09-28
 
 The first code of the pre-earnings options research
@@ -431,7 +481,8 @@ functions are the compatibility surface.
 - Distributed as `quantfolio-cli` because the `quantfolio` name on PyPI is held
   by an unrelated package. The import package and CLI are both `quantfolio`.
 
-[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.4.0...v2.0.0
 [1.4.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.1.0...v1.2.0

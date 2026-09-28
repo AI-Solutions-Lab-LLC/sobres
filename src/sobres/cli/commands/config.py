@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from sobres.cli.context import Context
 from sobres.config import display_value, read_config_file, write_config_file
-from sobres.core.errors import UsageError
 from sobres.registry import Params, positional, register
 from sobres.results import MessageResult, RecordsResult
-from sobres.settings import DB_URL, SECRETS_BACKEND, all_settings, get_setting
+from sobres.settings import all_settings, get_setting, retired_setting
 
 
 class ConfigSetParams(Params):
@@ -25,18 +24,6 @@ class ConfigSetParams(Params):
 def config_set(p: ConfigSetParams, ctx: Context) -> MessageResult:
     setting = get_setting(p.key)
     setting.coerce(p.value)  # validates type and choices
-    if (
-        setting.secret
-        and setting.key != DB_URL.key
-        and str(ctx.config.get(SECRETS_BACKEND.key) or "file") == "gcp"
-    ):
-        # 0018 D4a: in gcp mode the config file holds no secret and no command takes one
-        # as an argument; the value goes to Secret Manager from a no-echo prompt.
-        raise UsageError(
-            f"{setting.key} is a secret and {SECRETS_BACKEND.key} is gcp: "
-            "the config file holds none",
-            hint=f"run: sobres secrets set {setting.key}",
-        )
     values = read_config_file(ctx.config.path)
     values[setting.key] = p.value
     write_config_file(ctx.config.path, values)
@@ -88,11 +75,12 @@ class ConfigUnsetParams(Params):
     example="config unset log_file",
 )
 def config_unset(p: ConfigUnsetParams, ctx: Context) -> MessageResult:
-    setting = get_setting(p.key)
+    # A retired key (0021) is no longer a setting, but this is how it leaves the file.
+    key = p.key if retired_setting(p.key) is not None else get_setting(p.key).key
     values = read_config_file(ctx.config.path)
-    removed = values.pop(setting.key, None) is not None
+    removed = values.pop(key, None) is not None
     if removed:
         write_config_file(ctx.config.path, values)
     return MessageResult(
-        message=f"{setting.key} {'removed from' if removed else 'was not set in'} {ctx.config.path}"
+        message=f"{key} {'removed from' if removed else 'was not set in'} {ctx.config.path}"
     )

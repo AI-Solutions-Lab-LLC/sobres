@@ -47,11 +47,7 @@ otel = [
   "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
 web = ["fastapi>=0.115", "uvicorn>=0.30"]
-cloud = [
-  "google-cloud-firestore>=2.16",  # the hosted profile's storage adapter
-  "google-auth>=2.30",  # verifies Firebase identity tokens (managed sign-in, ADR 0001)
-]
-all = ["sobres[data,econ,opt,otel,web,cloud]"]
+all = ["sobres[data,econ,opt,otel,web]"]
 dev = [
   "sobres[all]",
   "pytest>=8.2",

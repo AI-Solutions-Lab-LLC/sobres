@@ -1,6 +1,11 @@
 # ADR 0001: Managed Google sign-in and passwordless email sign-in
 
-**Status: Accepted — 26 September 2026, by JJ (owner).** The recommended
+**Status: Superseded (2026-09-28): the Firebase managed sign-in it chose was
+removed in 2.0.0 when sobres went local-first (#113, #114). The local web UI
+keeps the deployment-token model.** The text below is the record of the earlier
+decision and is not current guidance.
+
+Previous status: Accepted, 26 September 2026, by JJ (owner). The recommended
 variant stands: Firebase Authentication with Identity Platform, Google sign-in
 plus passwordless email links, Google-sent mail, in the configured GCP project.
 Integrated into OpenSpec 0018 wave D3 (scenarios OH6, OH18–OH20): the backend

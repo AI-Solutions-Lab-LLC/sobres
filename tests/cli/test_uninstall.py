@@ -177,7 +177,6 @@ def test_sqlite_file_parses_only_sqlite_urls() -> None:
     assert sqlite_file("sqlite:////abs/sobres.db") == Path("/abs/sobres.db")
     assert sqlite_file("sqlite:///:memory:") is None
     assert sqlite_file("postgresql://h/db") is None
-    assert sqlite_file("firestore://p/d") is None
 
 
 def test_the_log_file_is_released_before_it_is_removed(tmp_path: Path) -> None:

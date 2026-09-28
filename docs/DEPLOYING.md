@@ -26,7 +26,7 @@ replaces it.
 | Port | `8787` |
 | Entrypoint | `sobres` (no default subcommand: `docker run <image>` prints help) |
 | Health | `HEALTHCHECK` runs `sobres deploy health`, which asks `/api/v1/health` — doctor's own checks |
-| Extras installed | `data`, `econ`, `web`, `otel`, `cloud` — tracing is inert until `OTEL_*` is set; `cloud` is the Firestore adapter the hosted profile opens |
+| Extras installed | `data`, `econ`, `web`, `otel` — tracing is inert until `OTEL_*` is set |
 
 The runtime stage contains the published wheel and nothing else: no Node, no
 compiler. Configuration is runtime-only, from environment variables or a config
@@ -90,16 +90,10 @@ The image serves plain HTTP. Put Caddy, nginx or Traefik in front for TLS —
 that is the operator's choice, and nothing here depends on it. Keep the
 deployment token; a proxy does not replace it.
 
-## Google Cloud
+## Cloud deployment
 
-The same image deploys to Cloud Run through the CLI, from a terminal, with
-secrets in Secret Manager and Terraform state in your own project:
-`sobres doctor --cloud`, `sobres secrets set`, then
-`sobres deploy cloud-run plan|apply`. The hosted site signs people in through
-Firebase Authentication (Google or an emailed link) against an allowlist you
-configure, never the deployment token. See
-[INSTALLATION.md §4](INSTALLATION.md#4-google-cloud-from-the-cli) for the
-commands, what is shipped and what is still planned.
+Cloud deployment (Cloud Run, Firestore, Firebase sign-in) was removed in 2.0.0;
+sobres is local-first. See #113 and #114. Run the image on a server you control.
 
 ## Publishing (maintainers)
 

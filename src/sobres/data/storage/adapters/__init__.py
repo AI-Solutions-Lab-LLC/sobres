@@ -5,5 +5,4 @@ Importing this package registers every adapter with the backend registry.
 SQLAlchemy Core, the dialect layer that stays below the port.
 """
 
-from sobres.data.storage.adapters import firestore as _firestore  # noqa: F401
 from sobres.data.storage.adapters import sqlite as _sqlite  # noqa: F401

@@ -7,7 +7,6 @@ not change results; Machine output stays parseable; stdout is results only.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Callable
 from typing import Any
@@ -15,14 +14,6 @@ from typing import Any
 import pytest
 
 from sobres.registry import all_commands
-from tests.cli.cloud_fake import (
-    ALLOWLIST,
-    FIREBASE_WEB_KEY,
-    IMAGE,
-    PROJECT,
-    REGION,
-    install_fake_binaries,
-)
 from tests.conftest import SENTINEL_KEY
 
 # One runnable, offline invocation per command. A new command must add an entry
@@ -83,46 +74,6 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     "db.info": ["db", "info"],
     "db.repair": ["db", "repair"],
     "deploy.check": ["deploy", "check", "--offline", "--host", "127.0.0.1"],
-    "deploy.cloud_run.apply": [
-        "deploy",
-        "cloud-run",
-        "apply",
-        "--project",
-        PROJECT,
-        "--env",
-        "smoke",
-    ],
-    "deploy.cloud_run.check": [
-        "deploy",
-        "cloud-run",
-        "check",
-        "--project",
-        PROJECT,
-        "--env",
-        "smoke",
-    ],
-    "deploy.cloud_run.destroy": [
-        "deploy",
-        "cloud-run",
-        "destroy",
-        "--project",
-        PROJECT,
-        "--env",
-        "smoke",
-        "--confirm",
-        PROJECT,
-    ],
-    "deploy.cloud_run.plan": [
-        "deploy",
-        "cloud-run",
-        "plan",
-        "--project",
-        PROJECT,
-        "--env",
-        "smoke",
-        "--image",
-        IMAGE,
-    ],
     "deploy.compose": ["deploy", "compose"],
     "deploy.env": ["deploy", "env"],
     "deploy.health": ["deploy", "health", "--port", "8799"],
@@ -404,8 +355,6 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     "run.diff": ["run", "diff", "{run}", "{run}"],
     "run.list": ["run", "list"],
     "run.show": ["run", "show", "{run}"],
-    "secrets.list": ["secrets", "list"],
-    "secrets.set": ["secrets", "set", "fred_api_key"],
     "serve": ["serve", "--port", "8798"],
     "serve.token.rotate": ["serve", "token", "rotate"],
     "trade.close": ["trade", "close", "AAPL", "--quantity", "1", "--yes"],
@@ -427,9 +376,6 @@ SAMPLE_ARGS: dict[str, list[str]] = {
 # Commands whose sample needs state that an earlier command creates.
 PREPARE: dict[str, list[list[str]]] = {
     "cache.clear": [["data", "prices", "AAPL", "--start", "2020-01-01", "--end", "2020-01-31"]],
-    "deploy.cloud_run.apply": [
-        ["deploy", "cloud-run", "plan", "--project", PROJECT, "--env", "smoke", "--image", IMAGE],
-    ],
     "watchlist.add": [["watchlist", "delete", "tech", "--yes"]],
     "portfolio.show": [["portfolio", "save", "core", "--tickers", "AAPL", "MSFT", "--force"]],
     "portfolio.delete": [["portfolio", "save", "core", "--tickers", "AAPL", "MSFT", "--force"]],
@@ -543,19 +489,9 @@ def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
 @pytest.fixture(autouse=True)
 def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     from sobres import doctor as doc
-    from sobres.cli.commands import secrets as secrets_mod
     from sobres.cli.commands import serve as serve_mod
 
     monkeypatch.setattr(doc, "latest_release", lambda: None)
-    # The cloud commands drive `gcloud` and `terraform`: fakes go first on PATH, the
-    # project and region come from the environment, and the secret prompt is answered.
-    fakes = install_fake_binaries(tmp_path / "fakebin")
-    monkeypatch.setitem(ENV, "PATH", str(fakes) + os.pathsep + os.environ.get("PATH", ""))
-    monkeypatch.setitem(ENV, "SOBRES_GCP_PROJECT", PROJECT)
-    monkeypatch.setitem(ENV, "SOBRES_GCP_REGION", REGION)
-    monkeypatch.setitem(ENV, "SOBRES_AUTH_ALLOWLIST", ALLOWLIST)
-    monkeypatch.setitem(ENV, "SOBRES_FIREBASE_WEB_KEY", FIREBASE_WEB_KEY)
-    monkeypatch.setattr(secrets_mod, "read_value", lambda ctx, secret: "a-value-for-the-fake")
     # `serve`/`open` never bind a real socket here: the server is a stand-in that
     # reports ready immediately, and the browser launch is recorded, not run.
     import threading

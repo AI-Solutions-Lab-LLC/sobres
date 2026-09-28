@@ -155,8 +155,6 @@ GROUP_HELP: dict[str, str] = {
     "econ": "Stationarity diagnostics, joint VAR/BVAR price forecasts, GARCH, robust regression.",
     "fx": "Exchange rates, conversion, currency attribution and hedging. Never a forecast.",
     "ppp": "Purchasing power parity: valuation gaps and goal restatement, never a forecast.",
-    "secrets": "Secret Manager values by name: set without echo, list versions; never a value.",
-    "cloud_run": "Provision the hosted profile through Terraform, from a terminal only.",
 }
 
 
@@ -503,7 +501,7 @@ def build_app(
         leaf = path[-1]
         default_cmd = next((c for c in commands if c.name == ".".join(path)), None)
         app = typer.Typer(
-            name=leaf.replace("_", "-"),  # groups hyphenate like leaves: `deploy cloud-run`
+            name=leaf.replace("_", "-"),  # groups hyphenate like leaves
             help=(default_cmd.help if default_cmd else GROUP_HELP.get(leaf, f"{leaf} commands")),
             no_args_is_help=default_cmd is None,
             invoke_without_command=default_cmd is not None,
