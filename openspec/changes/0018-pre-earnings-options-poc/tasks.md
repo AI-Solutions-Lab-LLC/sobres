@@ -78,7 +78,7 @@ any real backtest do not.
 
 ### A3 Events, revisions and manifests
 
-- [ ] Confirmed event versions, calendar ingestion, as-of joins, immutable data
+- [x] Confirmed event versions, calendar ingestion, as-of joins, immutable data
       manifests with checksums and revision cutoffs.
       → `tests/data/test_earnings_versions.py` (OD2, OD7)
 
