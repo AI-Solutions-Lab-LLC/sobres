@@ -24,6 +24,10 @@ implementing, work the change's `tasks.md` in wave order and check boxes as you 
 
 Do not implement a behavior that has no scenario. Add the scenario first.
 
+## One local session, one PR per spec
+
+No PR size limit. A spec or large body of work is done and tested locally on one branch, then submitted as one PR (one `Closes #N` per issue). Sub-issues and OpenSpec tasks track the pieces. No mid-work CI waits. Stacks are opt-in. See `.claude/rules/one-pr-per-spec.md`.
+
 ## The one architectural rule
 
 ```

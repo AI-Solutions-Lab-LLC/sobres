@@ -76,6 +76,10 @@ create it before drafting the PR (`gh issue create`: what is wrong, why it matte
 know it is done). `.codex/hooks.json` blocks `gh pr create` without a link, and CI fails an
 unlinked PR. Rule and rationale: `.claude/rules/pr-issue-link.md`.
 
+## One local session, one PR per spec
+
+No PR size limit. When asked to work a spec, an OpenSpec change or any large body of work, work and test it locally on one branch and open one PR at the end, with one `Closes #<n>` line per issue it delivers. Sub-issues and OpenSpec tasks track the pieces; they do not mean one PR per piece. No mid-work CI waits and no pushing to see CI. Stacks are opt-in. Rule: `.claude/rules/one-pr-per-spec.md`.
+
 ## Python formatting — every edit
 
 After modifying any Python file, always run both commands before completion or commit:
