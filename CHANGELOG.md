@@ -32,6 +32,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   and percentile with explicit unavailability, an American-aware IV solver protocol with
   failure modes, ramp history over the last three in-window events, and trend, ATR, 52-week,
   VIX and historical-vol overlays that are unavailable rather than zero (0018, #120).
+- Strategy math for `iv-ramp-long-call-v1`: contract selection by expiry rule and nearest 0.50
+  delta with a `delta_unavailable` ATM fallback, entry gates with reason codes and counts
+  (universe, spread, ramp history, macro veto, contract quality), close-evaluated stops,
+  targets and `iv_no_expansion` with overshoot, and a lookahead perturbation test (0018, #121).
 
 ## [2.0.0] - 2026-09-28
 
