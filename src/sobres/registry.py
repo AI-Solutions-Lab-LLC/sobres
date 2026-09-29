@@ -143,6 +143,10 @@ GROUP_HELP: dict[str, str] = {
     "data": "Fetch and cache market, macro, factor and exchange-rate data.",
     "cache": "Inspect and clear cached provider observations.",
     "config": "Show and set declared settings.",
+    "options": (
+        "Pre-earnings long-call research: universe, calendar, IV, backtest, sweep, score. "
+        "Research only, paper sleeve."
+    ),
     "optimize": "Markowitz weights, the efficient frontier, a walk-forward backtest, a risk panel.",
     "portfolio": "Save, list, show and delete named portfolios.",
     "watchlist": "Named symbol lists.",

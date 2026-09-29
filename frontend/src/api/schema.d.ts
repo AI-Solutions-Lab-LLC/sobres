@@ -844,6 +844,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One strategy cell: the event ledger and the paper portfolio layer, with every failure kept.
+         * @description One strategy cell: the event ledger and the paper portfolio layer, with every failure kept.
+         */
+        post: operations["options_backtest_api_v1_options_backtest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Earnings events with every retained version, stored as an immutable artifact.
+         * @description Earnings events with every retained version, stored as an immutable artifact.
+         */
+        post: operations["options_calendar_api_v1_options_calendar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/hedge_sector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sector ETF betas and correlations to technology; names a hedge only if beta is negative.
+         * @description Sector ETF betas and correlations to technology; names a hedge only if beta is negative.
+         */
+        post: operations["options_hedge_sector_api_v1_options_hedge_sector_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/iv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 30-day constant-maturity ATM implied volatility, with IV rank and percentile.
+         * @description 30-day constant-maturity ATM implied volatility, with IV rank and percentile.
+         */
+        post: operations["options_iv_api_v1_options_iv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/ramp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * IV ramp per prior event under one entry, exit and expiry rule.
+         * @description IV ramp per prior event under one entry, exit and expiry rule.
+         */
+        post: operations["options_ramp_api_v1_options_ramp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Events that could enter on the next session, with score components and reasons.
+         * @description Events that could enter on the next session, with score components and reasons.
+         */
+        post: operations["options_scan_api_v1_options_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Score components, weights, the training block and the held-out calibration table.
+         * @description Score components, weights, the training block and the held-out calibration table.
+         */
+        post: operations["options_score_api_v1_options_score_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every cell of the pre-registered grid, with a multiplicity-adjusted best cell.
+         * @description Every cell of the pre-registered grid, with a multiplicity-adjusted best cell.
+         */
+        post: operations["options_sweep_api_v1_options_sweep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/universe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The names the strategy may trade at a cutoff, with counts at each cap ceiling.
+         * @description The names the strategy may trade at a cutoff, with counts at each cap ceiling.
+         */
+        post: operations["options_universe_api_v1_options_universe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plan/car": {
         parameters: {
             query?: never;
@@ -3153,6 +3333,555 @@ export interface components {
              */
             target?: string[];
         };
+        /** OptionsBacktestParams */
+        OptionsBacktestParams: {
+            /**
+             * Account Equity
+             * @description Account equity in USD that --sleeve is a fraction of. Default 100000: a round reference account, so the default sleeve is the $5,000 the known answers use. Must be positive.
+             * @default 100000
+             */
+            account_equity: number;
+            /**
+             * Allow Large Sleeve
+             * @description Allow a sleeve above 0.25 of account equity. Default off: a quarter of the account in long premium is the ceiling. When used, the result says the override was used.
+             * @default false
+             */
+            allow_large_sleeve: boolean;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * End
+             * @description Last release date to include. Default: today.
+             */
+            end?: string | null;
+            /**
+             * Entry
+             * @description Entry session, counted back from the release date. Default T-10: far enough ahead to catch the IV ramp, close enough that few sessions of theta are paid. Must fall inside T-15..T-5.
+             * @default T-10
+             */
+            entry: string;
+            /**
+             * Exit
+             * @description Scheduled exit session. Default T-1: the last close before the release, so the position never holds through it. Must come after the entry.
+             * @default T-1
+             */
+            exit: string;
+            /**
+             * Expiry
+             * @description Expiry rule. Default after_14d: the earliest expiry at least 14 days past the release, so the option is not a lottery ticket on the print. first_after is a sensitivity.
+             * @default after_14d
+             * @enum {string}
+             */
+            expiry: "after_14d" | "first_after";
+            /**
+             * Kelly Fraction
+             * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
+             * @default 0.25
+             */
+            kelly_fraction: number;
+            /**
+             * Per Name Cap
+             * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
+             * @default 0.05
+             */
+            per_name_cap: number;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Save Run
+             * @description Record this run in the run history.
+             * @default false
+             */
+            save_run: boolean;
+            /**
+             * Sizing
+             * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
+             * @default fixed-cap
+             * @enum {string}
+             */
+            sizing: "fixed-cap" | "kelly";
+            /**
+             * Sleeve
+             * @description Paper sleeve as a fraction of --account-equity. Default 0.05: a long-premium trade can lose most of its premium, so 5% caps the damage at a twentieth of the account. Above 0.25 is refused unless --allow-large-sleeve is also passed.
+             * @default 0.05
+             */
+            sleeve: number;
+            /**
+             * Sleeve Usd
+             * @description Sleeve in dollars instead of a fraction. Default none, which uses --sleeve. Refused together with an explicit --sleeve; the same 0.25-of-equity ceiling applies.
+             */
+            sleeve_usd?: number | null;
+            /**
+             * Spread Kind
+             * @description Whether --spread-max is dollars (abs) or a fraction of the midpoint (rel_mid). Default abs.
+             * @default abs
+             * @enum {string}
+             */
+            spread_kind: "abs" | "rel_mid";
+            /**
+             * Spread Max
+             * @description Widest bid-ask spread allowed at the signal cutoff. Default 0.05: dollars per share under --spread-kind abs, so wider quotes are skipped, not filled.
+             * @default 0.05
+             */
+            spread_max: number;
+            /**
+             * Start
+             * @description First release date to include. Default: the regime start under current-regime, March 2022 under pre-regime, because the ramp needs three earlier events.
+             */
+            start?: string | null;
+            /**
+             * Stop
+             * @description Exit stop: none, iv_no_expansion or a loss like -50%. Default none: the pre-registered grid decides whether a stop helps.
+             * @default none
+             */
+            stop: string;
+            /**
+             * Target
+             * @description Exit target: none or a gain like +100%. Default none, for the same reason.
+             * @default none
+             */
+            target: string;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the universe admits.
+             */
+            tickers?: string[] | null;
+            /**
+             * Training
+             * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
+             * @default current-regime
+             * @enum {string}
+             */
+            training: "current-regime" | "pre-regime";
+        };
+        /** OptionsCalendarParams */
+        OptionsCalendarParams: {
+            /**
+             * From
+             * Format: date
+             * @description First release date to list.
+             */
+            from: string;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name in the feed.
+             */
+            tickers?: string[] | null;
+            /**
+             * To
+             * Format: date
+             * @description Last release date to list.
+             */
+            to: string;
+        };
+        /** OptionsHedgeSectorParams */
+        OptionsHedgeSectorParams: {
+            /**
+             * As Of
+             * @description Last session. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Proxy
+             * @description Technology proxy ETF the betas are measured against. Default XLK: the Technology Select Sector SPDR, the standard large-cap technology benchmark.
+             * @default XLK
+             */
+            proxy: string;
+            /**
+             * Window
+             * @description Trailing sessions of returns. Default 252: one trading year.
+             * @default 252
+             */
+            window: number;
+        };
+        /** OptionsIvParams */
+        OptionsIvParams: {
+            /**
+             * As Of
+             * @description Last session. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Lookback
+             * @description Sessions of 30-day ATM IV to build. Default 252: one trading year, the window IV rank and percentile need before they are reported.
+             * @default 252
+             */
+            lookback: number;
+            /**
+             * Ticker
+             * @description Underlying ticker, e.g. ALFA.
+             */
+            ticker: string;
+        };
+        /** OptionsRampParams */
+        OptionsRampParams: {
+            /**
+             * As Of
+             * @description Only events released before this day count. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Entry
+             * @description Entry session. Default T-10, inside T-15..T-5.
+             * @default T-10
+             */
+            entry: string;
+            /**
+             * Exit
+             * @description Exit session. Default T-1, the last close before the release.
+             * @default T-1
+             */
+            exit: string;
+            /**
+             * Expiry
+             * @description Expiry rule. Default after_14d.
+             * @default after_14d
+             * @enum {string}
+             */
+            expiry: "after_14d" | "first_after";
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Ticker
+             * @description Underlying ticker, e.g. ALFA.
+             */
+            ticker: string;
+        };
+        /** OptionsScanParams */
+        OptionsScanParams: {
+            /**
+             * Account Equity
+             * @description Account equity in USD that --sleeve is a fraction of. Default 100000: a round reference account, so the default sleeve is the $5,000 the known answers use. Must be positive.
+             * @default 100000
+             */
+            account_equity: number;
+            /**
+             * Allow Large Sleeve
+             * @description Allow a sleeve above 0.25 of account equity. Default off: a quarter of the account in long premium is the ceiling. When used, the result says the override was used.
+             * @default false
+             */
+            allow_large_sleeve: boolean;
+            /**
+             * As Of
+             * @description Decide with data through this day, for an entry on the next session. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * Entry
+             * @description Keep only rows whose entry is this session offset (for example T-10). Default none: one row per event whose next-session offset is inside T-15..T-5.
+             */
+            entry?: string | null;
+            /**
+             * Exit
+             * @description Scheduled exit session. Default T-1: the last close before the release.
+             * @default T-1
+             */
+            exit: string;
+            /**
+             * Expiry
+             * @description Expiry rule. Default after_14d.
+             * @default after_14d
+             * @enum {string}
+             */
+            expiry: "after_14d" | "first_after";
+            /**
+             * Kelly Fraction
+             * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
+             * @default 0.25
+             */
+            kelly_fraction: number;
+            /**
+             * Per Name Cap
+             * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
+             * @default 0.05
+             */
+            per_name_cap: number;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Save Run
+             * @description Record this run in the run history.
+             * @default false
+             */
+            save_run: boolean;
+            /**
+             * Sizing
+             * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
+             * @default fixed-cap
+             * @enum {string}
+             */
+            sizing: "fixed-cap" | "kelly";
+            /**
+             * Sleeve
+             * @description Paper sleeve as a fraction of --account-equity. Default 0.05: a long-premium trade can lose most of its premium, so 5% caps the damage at a twentieth of the account. Above 0.25 is refused unless --allow-large-sleeve is also passed.
+             * @default 0.05
+             */
+            sleeve: number;
+            /**
+             * Sleeve Usd
+             * @description Sleeve in dollars instead of a fraction. Default none, which uses --sleeve. Refused together with an explicit --sleeve; the same 0.25-of-equity ceiling applies.
+             */
+            sleeve_usd?: number | null;
+            /**
+             * Spread Kind
+             * @description Whether --spread-max is dollars (abs) or a fraction of the midpoint. Default abs.
+             * @default abs
+             * @enum {string}
+             */
+            spread_kind: "abs" | "rel_mid";
+            /**
+             * Spread Max
+             * @description Widest bid-ask spread allowed. Default 0.05 dollars, so wider quotes are skipped.
+             * @default 0.05
+             */
+            spread_max: number;
+            /**
+             * Threshold
+             * @description Score at or above which a candidate is marked above_threshold. Default 0.60 (or the threshold saved with `options threshold set`): a tenth above the midpoint of the 0-1 score, chosen before any data, so it stays uncalibrated until the held-out calibration table exists.
+             */
+            threshold?: number | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the universe admits.
+             */
+            tickers?: string[] | null;
+            /**
+             * Training
+             * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
+             * @default current-regime
+             * @enum {string}
+             */
+            training: "current-regime" | "pre-regime";
+        };
+        /** OptionsScoreParams */
+        OptionsScoreParams: {
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * End
+             * @description Last release date to include. Default: today.
+             */
+            end?: string | null;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Save Run
+             * @description Record this run in the run history.
+             * @default false
+             */
+            save_run: boolean;
+            /**
+             * Start
+             * @description First release date to include. Default: the regime start under current-regime, March 2022 under pre-regime, because the ramp needs three earlier events.
+             */
+            start?: string | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the universe admits.
+             */
+            tickers?: string[] | null;
+            /**
+             * Training
+             * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
+             * @default current-regime
+             * @enum {string}
+             */
+            training: "current-regime" | "pre-regime";
+            /**
+             * Version
+             * @description Score version to evaluate. Default v1: equal weights on seven components.
+             * @default v1
+             * @constant
+             */
+            version: "v1";
+        };
+        /** OptionsSweepParams */
+        OptionsSweepParams: {
+            /**
+             * Account Equity
+             * @description Account equity in USD that --sleeve is a fraction of. Default 100000: a round reference account, so the default sleeve is the $5,000 the known answers use. Must be positive.
+             * @default 100000
+             */
+            account_equity: number;
+            /**
+             * Allow Large Sleeve
+             * @description Allow a sleeve above 0.25 of account equity. Default off: a quarter of the account in long premium is the ceiling. When used, the result says the override was used.
+             * @default false
+             */
+            allow_large_sleeve: boolean;
+            /**
+             * Block Length
+             * @description Circular block length of the bootstrap. Default 5, fixed before any run.
+             * @default 5
+             */
+            block_length: number;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * End
+             * @description Last release date to include. Default: today.
+             */
+            end?: string | null;
+            /**
+             * Exploration
+             * @description Run the finer exploration grid. Default off: the pre-registered grid is the only evidence. An exploration run is labelled so in every artifact, is not saved as a model version, and is refused as evidence for a threshold or a promotion.
+             * @default false
+             */
+            exploration: boolean;
+            /**
+             * Kelly Fraction
+             * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
+             * @default 0.25
+             */
+            kelly_fraction: number;
+            /**
+             * Per Name Cap
+             * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
+             * @default 0.05
+             */
+            per_name_cap: number;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Resamples
+             * @description Bootstrap resamples for the best-cell p-value. Default 2000.
+             * @default 2000
+             */
+            resamples: number;
+            /**
+             * Save Run
+             * @description Record this run in the run history.
+             * @default false
+             */
+            save_run: boolean;
+            /**
+             * Seed
+             * @description Bootstrap seed. Default 20260928, fixed before any run so results reproduce.
+             * @default 20260928
+             */
+            seed: number;
+            /**
+             * Sizing
+             * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
+             * @default fixed-cap
+             * @enum {string}
+             */
+            sizing: "fixed-cap" | "kelly";
+            /**
+             * Sleeve
+             * @description Paper sleeve as a fraction of --account-equity. Default 0.05: a long-premium trade can lose most of its premium, so 5% caps the damage at a twentieth of the account. Above 0.25 is refused unless --allow-large-sleeve is also passed.
+             * @default 0.05
+             */
+            sleeve: number;
+            /**
+             * Sleeve Usd
+             * @description Sleeve in dollars instead of a fraction. Default none, which uses --sleeve. Refused together with an explicit --sleeve; the same 0.25-of-equity ceiling applies.
+             */
+            sleeve_usd?: number | null;
+            /**
+             * Start
+             * @description First release date to include. Default: the regime start under current-regime, March 2022 under pre-regime, because the ramp needs three earlier events.
+             */
+            start?: string | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the universe admits.
+             */
+            tickers?: string[] | null;
+            /**
+             * Training
+             * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
+             * @default current-regime
+             * @enum {string}
+             */
+            training: "current-regime" | "pre-regime";
+        };
+        /** OptionsUniverseParams */
+        OptionsUniverseParams: {
+            /**
+             * As Of
+             * @description Cutoff for the universe. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Cap Max
+             * @description Largest market cap admitted, in USD. Default 200e9: the largest names hold the tightest, most crowded implied volatility. See --no-cap-ceiling.
+             * @default 200000000000
+             */
+            cap_max: number;
+            /**
+             * Cap Min
+             * @description Smallest market cap admitted, in USD. Default 5e9: below it quotes are thin.
+             * @default 5000000000
+             */
+            cap_min: number;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * No Cap Ceiling
+             * @description Admit any market cap above --cap-min. Default off.
+             * @default false
+             */
+            no_cap_ceiling: boolean;
+            /**
+             * Tickers
+             * @description Names to resolve. Default: every name with earnings inside --window-days.
+             */
+            tickers?: string[] | null;
+            /**
+             * Window Days
+             * @description Days ahead of --as-of to look for earnings when --tickers is not given. Default 90: about one earnings season.
+             * @default 90
+             */
+            window_days: number;
+        };
         /** OrdersParams */
         OrdersParams: {
             /**
@@ -5242,6 +5971,303 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RiskParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_backtest_api_v1_options_backtest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsBacktestParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_calendar_api_v1_options_calendar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsCalendarParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_hedge_sector_api_v1_options_hedge_sector_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsHedgeSectorParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_iv_api_v1_options_iv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsIvParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_ramp_api_v1_options_ramp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsRampParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_scan_api_v1_options_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsScanParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_score_api_v1_options_score_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsScoreParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_sweep_api_v1_options_sweep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsSweepParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_universe_api_v1_options_universe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsUniverseParams"];
             };
         };
         responses: {

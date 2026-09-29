@@ -15,6 +15,7 @@ MODULES: tuple[str, ...] = (
     "fx",
     "init",
     "optimize",
+    "options",
     "plan",
     "portfolio",
     "ppp",
