@@ -52,10 +52,27 @@ def _v3_trading_records(conn: Any) -> None:
     )
 
 
+def _v4_options_operational(conn: Any) -> None:
+    """0018: model versions and events, thresholds, recommendations, paper positions, leases."""
+    schema.metadata.create_all(
+        conn,
+        tables=[
+            schema.model_version,
+            schema.model_event,
+            schema.score_threshold,
+            schema.recommendation_pointer,
+            schema.recommendation_revision,
+            schema.paper_position,
+            schema.job_lease,
+        ],
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial-cache-and-kv", _v1_initial),
     Migration(2, "application-state", _v2_application_state),
     Migration(3, "trading-records", _v3_trading_records),
+    Migration(4, "options-operational", _v4_options_operational),
 )
 
 CURRENT_VERSION = MIGRATIONS[-1].version

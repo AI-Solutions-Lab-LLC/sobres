@@ -242,6 +242,142 @@ class JobRecord:
     finished_at: datetime | None = None
 
 
+# ------------------------------------------------------------ 0018 options
+
+MODEL_KINDS: tuple[str, ...] = ("strategy", "score")
+MODEL_STATES: tuple[str, ...] = ("draft", "evaluated", "rejected", "promoted", "retired")
+MODEL_ACTIONS: tuple[str, ...] = ("promote", "rollback", "threshold")
+RECOMMENDATION_STATUSES: tuple[str, ...] = (
+    "candidate",
+    "published",
+    "revised",
+    "invalidated",
+    "expired",
+)
+ACTIONABLE_STATUSES: frozenset[str] = frozenset({"published", "revised"})
+CONTRACT_MULTIPLIER = 100
+"""Shares per standard equity option contract."""
+
+
+@dataclass(frozen=True)
+class ModelVersionRecord:
+    """One immutable strategy or score version and its lifecycle state.
+
+    ``spec`` never changes after the first save; only ``state`` and ``evidence``
+    do, through the model repository's own methods.
+    """
+
+    kind: str
+    name: str
+    version: int
+    spec: dict[str, Any]
+    state: str = "draft"
+    evidence: dict[str, Any] = field(default_factory=dict)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class ModelEventRecord:
+    """One logical model-change event: an owner promotion, rollback or threshold set."""
+
+    id: str
+    action: str
+    kind: str
+    name: str
+    version: int
+    actor: str
+    reason: str
+    detail: dict[str, Any] = field(default_factory=dict)
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class ThresholdRecord:
+    """The persisted ``--threshold`` for one score version."""
+
+    score_version: int
+    threshold: float
+    actor: str
+    reason: str
+    updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RecommendationRevisionRecord:
+    """One revision of the recommendation for an event; history is never rewritten."""
+
+    security_id: str
+    fiscal_quarter: str
+    revision: int
+    status: str
+    payload: dict[str, Any]
+    artifact_id: str
+    checksum: str
+    reason: str = ""
+    expires_at: datetime | None = None
+    created_at: datetime | None = None
+
+    def actionable_at(self, now: datetime) -> bool:
+        """Published or revised, and not past its expiry."""
+        if self.status not in ACTIONABLE_STATUSES:
+            return False
+        return self.expires_at is None or self.expires_at > now
+
+
+@dataclass(frozen=True)
+class PaperPositionRecord:
+    """A paper position the user marked themselves. Never a broker claim."""
+
+    id: str
+    security_id: str
+    fiscal_quarter: str
+    contract_id: str
+    contracts: int
+    entry_session: date
+    entry_price: float
+    exit_deadline: date
+    commission: float = 0.0
+    """Total commission over both legs, in dollars."""
+    exit_session: date | None = None
+    exit_price: float | None = None
+    state: str = "open"
+    actor: str = ""
+    note: str = ""
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    def status(self, as_of: date) -> str:
+        """``closed``, ``overdue`` (open past its deadline) or ``open``."""
+        if self.state == "closed":
+            return "closed"
+        return "overdue" if as_of > self.exit_deadline else "open"
+
+    @property
+    def committed(self) -> float:
+        """Dollars the entry committed: debit at the entry price plus commission."""
+        return self.contracts * self.entry_price * CONTRACT_MULTIPLIER + self.commission
+
+    @property
+    def realized_pnl(self) -> float | None:
+        """Net dollars once closed; None while open."""
+        if self.exit_price is None:
+            return None
+        gross = (self.exit_price - self.entry_price) * self.contracts * CONTRACT_MULTIPLIER
+        return gross - self.commission
+
+
+@dataclass(frozen=True)
+class LeaseRecord:
+    """A worker's time-limited claim on a job."""
+
+    job_id: str
+    owner: str
+    acquired_at: datetime
+    expires_at: datetime
+    heartbeat_at: datetime
+
+
 # --------------------------------------------------------------------------- #
 # Repository protocols
 # --------------------------------------------------------------------------- #
@@ -382,6 +518,174 @@ class TradeRepository(Protocol):
     def list_fills(self, symbol: str | None = None, limit: int = 1000) -> list[TradeFill]: ...
 
 
+class ModelVersionRepository(Protocol):
+    """Strategy and score versions, and the owner actions that change their state."""
+
+    def save(self, record: ModelVersionRecord) -> ModelVersionRecord:
+        """Insert a version; an identical spec is a no-op, a different one a conflict.
+
+        Saving (a retraining run) never promotes and never creates a model event.
+        """
+        ...
+
+    def get(self, kind: str, name: str, version: int) -> ModelVersionRecord | None: ...
+
+    def events(self, kind: str | None = None, name: str | None = None) -> list[ModelEventRecord]:
+        """Model-change events, oldest first."""
+        ...
+
+    def list(self, kind: str | None = None) -> list[ModelVersionRecord]: ...
+
+    def current(self, kind: str, name: str) -> ModelVersionRecord | None:
+        """The promoted version, if any."""
+        ...
+
+    def set_state(
+        self, kind: str, name: str, version: int, state: str, evidence: dict[str, Any] | None = None
+    ) -> ModelVersionRecord:
+        """Move a version to draft, evaluated or rejected; evidence is merged in.
+
+        ``promoted`` and ``retired`` are reachable only through ``promote`` and
+        ``rollback``, which record an actor and reason.
+        """
+        ...
+
+    def promote(
+        self,
+        kind: str,
+        name: str,
+        version: int,
+        *,
+        actor: str,
+        reason: str,
+        event_id: str,
+        evidence: dict[str, Any] | None = None,
+    ) -> ModelEventRecord:
+        """Promote an evaluated version, retiring the previous one, in one transaction."""
+        ...
+
+    def rollback(
+        self, kind: str, name: str, version: int, *, actor: str, reason: str, event_id: str
+    ) -> ModelEventRecord:
+        """Return to a previously promoted, previously passing version."""
+        ...
+
+
+class ThresholdRepository(Protocol):
+    def set(
+        self, score_version: int, threshold: float, *, actor: str, reason: str, event_id: str
+    ) -> ThresholdRecord:
+        """Persist the threshold and its model-change event in one transaction."""
+        ...
+
+    def get(self, score_version: int) -> ThresholdRecord | None: ...
+
+    def list(self) -> list[ThresholdRecord]: ...
+
+
+class RecommendationRepository(Protocol):
+    def publish(
+        self,
+        record: RecommendationRevisionRecord,
+        *,
+        verify: Callable[[RecommendationRevisionRecord], bool] | None = None,
+    ) -> RecommendationRevisionRecord:
+        """Advance the current pointer to a revision whose artifacts already exist.
+
+        ``verify`` is called before anything is written; a False result raises
+        ``StorageError`` and leaves the previous revision current. Replaying the
+        same revision with the same checksum returns the stored row, so a retry
+        after a crash never doubles a publication.
+        """
+        ...
+
+    def transition(
+        self,
+        security_id: str,
+        fiscal_quarter: str,
+        status: str,
+        *,
+        reason: str,
+        at: datetime | None = None,
+    ) -> RecommendationRevisionRecord:
+        """Append a revision that changes only the status (revised, invalidated, expired)."""
+        ...
+
+    def expire_due(self, now: datetime) -> list[RecommendationRevisionRecord]:
+        """Expire every actionable revision whose expiry has passed."""
+        ...
+
+    def current(
+        self, security_id: str, fiscal_quarter: str
+    ) -> RecommendationRevisionRecord | None: ...
+
+    def list_current(
+        self, *, actionable_at: datetime | None = None
+    ) -> list[RecommendationRevisionRecord]:
+        """Current revision of every event; with ``actionable_at``, only actionable ones."""
+        ...
+
+    def history(self, security_id: str, fiscal_quarter: str) -> list[RecommendationRevisionRecord]:
+        """Every revision, oldest first."""
+        ...
+
+    def referenced_artifacts(self) -> set[str]:
+        """Artifact ids any revision points to, for orphan cleanup."""
+        ...
+
+
+class PaperPositionRepository(Protocol):
+    def record(self, position: PaperPositionRecord) -> PaperPositionRecord: ...
+
+    def close(
+        self,
+        position_id: str,
+        *,
+        exit_session: date,
+        exit_price: float,
+        actor: str,
+        note: str = "",
+        commission: float | None = None,
+    ) -> PaperPositionRecord:
+        """Record the user's own closure. Nothing else ever closes a position."""
+        ...
+
+    def get(self, position_id: str) -> PaperPositionRecord | None: ...
+
+    def list(self, state: str | None = None) -> list[PaperPositionRecord]: ...
+
+    def committed_debit(self) -> float:
+        """Dollars held by positions not yet closed, overdue ones included."""
+        ...
+
+    def realized_pnl(self) -> float:
+        """Net dollars of closed positions; losses reduce reusable cash."""
+        ...
+
+
+class JobLeaseRepository(Protocol):
+    def claim(
+        self,
+        owner: str,
+        ttl_seconds: float,
+        *,
+        now: datetime | None = None,
+        command: str | None = None,
+    ) -> JobRecord | None:
+        """Atomically take the oldest queued job, or a running one whose lease lapsed."""
+        ...
+
+    def heartbeat(
+        self, job_id: str, owner: str, ttl_seconds: float, *, now: datetime | None = None
+    ) -> bool:
+        """Extend the owner's lease; False when it no longer holds it."""
+        ...
+
+    def release(self, job_id: str, owner: str) -> bool: ...
+
+    def lease(self, job_id: str) -> LeaseRecord | None: ...
+
+
 class Storage(Protocol):
     """One opened backend. Repositories hang off it; transactions wrap them."""
 
@@ -416,6 +720,21 @@ class Storage(Protocol):
 
     @property
     def trades(self) -> TradeRepository: ...
+
+    @property
+    def models(self) -> ModelVersionRepository: ...
+
+    @property
+    def thresholds(self) -> ThresholdRepository: ...
+
+    @property
+    def recommendations(self) -> RecommendationRepository: ...
+
+    @property
+    def paper_positions(self) -> PaperPositionRepository: ...
+
+    @property
+    def job_leases(self) -> JobLeaseRepository: ...
 
     def transaction(self) -> AbstractContextManager[None]:
         """A unit of work: every operation inside commits or rolls back together."""

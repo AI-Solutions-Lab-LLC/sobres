@@ -164,19 +164,19 @@ any real backtest do not.
 
 ### C1 Operational repositories
 
-- [ ] SQLite migrations and repositories for strategy and score versions,
+- [x] SQLite migrations and repositories for strategy and score versions,
       thresholds, recommendations, paper positions; job repositories with leases;
       WAL-safe export; `cache clear` never touches them.
       → `tests/data/test_options_storage.py` and `tests/data/storage_conformance.py` (EO7, EO8, OP3–OP5)
 
 ### C2 Registry, CLI and research UI
 
-- [ ] Declare the `options` command family with typed parameters and results,
+- [x] Declare the `options` command family with typed parameters and results,
       model validators (`--per-name-cap` ≤ 0.10, `--sleeve` ≤ 0.25, entry inside
       T-15…T-5, exit before entry, grid names), `long_running` where needed,
       examples for usage errors.
       → `tests/cli/test_options.py`, `tests/invariants/test_every_command.py`, `tests/api/test_parity.py` (OP1, EO7)
-- [ ] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
+- [x] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
       handlers: fetch → core → persist; byte-identical stdout across log levels.
       → `tests/cli/test_options.py` (EO10, OP1)
 - [ ] `options recommendations|models|promote|threshold|position`;
@@ -186,7 +186,7 @@ any real backtest do not.
       components and evidence, models, recommendations history, paper positions;
       stale, revised, overdue and empty states; the research label everywhere.
       → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
-- [ ] Parameters with documented defaults (design 6.2), each `Field`
+- [x] Parameters with documented defaults (design 6.2), each `Field`
       description stating its default and reason (EO21):
       - `--sleeve` 0.05 of `--account-equity` 100000, or `--sleeve-usd`; refused
         above 0.25 without `--allow-large-sleeve` (EO22)

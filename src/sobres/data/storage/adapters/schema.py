@@ -241,6 +241,104 @@ trade_fill = Table(
     Column("source", Text, nullable=False),
 )
 
+# --------------------------------------------------------------------- 0018
+model_version = Table(
+    "model_version",
+    metadata,
+    Column("kind", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("spec", JsonText, nullable=False),
+    Column("state", Text, nullable=False),
+    Column("evidence", JsonText, nullable=False),
+    Column("created_at", UtcTimestamp, nullable=False),
+    Column("updated_at", UtcTimestamp, nullable=False),
+    PrimaryKeyConstraint("kind", "name", "version", name="pk_model_version"),
+)
+
+model_event = Table(
+    "model_event",
+    metadata,
+    Column("id", Text, primary_key=True),  # application-generated, one per logical event
+    Column("action", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("actor", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("detail", JsonText, nullable=False),
+    Column("created_at", UtcTimestamp, nullable=False),
+)
+
+score_threshold = Table(
+    "score_threshold",
+    metadata,
+    Column("score_version", Integer, primary_key=True),
+    Column("threshold", Float, nullable=False),
+    Column("actor", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("updated_at", UtcTimestamp, nullable=False),
+)
+
+recommendation_pointer = Table(
+    "recommendation_pointer",
+    metadata,
+    Column("security_id", Text, nullable=False),
+    Column("fiscal_quarter", Text, nullable=False),
+    Column("revision", Integer, nullable=False),
+    Column("updated_at", UtcTimestamp, nullable=False),
+    PrimaryKeyConstraint("security_id", "fiscal_quarter", name="pk_recommendation_pointer"),
+)
+
+recommendation_revision = Table(
+    "recommendation_revision",
+    metadata,
+    Column("security_id", Text, nullable=False),
+    Column("fiscal_quarter", Text, nullable=False),
+    Column("revision", Integer, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("payload", JsonText, nullable=False),
+    Column("artifact_id", Text, nullable=False),
+    Column("checksum", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("expires_at", UtcTimestamp, nullable=True),
+    Column("created_at", UtcTimestamp, nullable=False),
+    PrimaryKeyConstraint(
+        "security_id", "fiscal_quarter", "revision", name="pk_recommendation_revision"
+    ),
+)
+
+paper_position = Table(
+    "paper_position",
+    metadata,
+    Column("id", Text, primary_key=True),  # application-generated
+    Column("security_id", Text, nullable=False),
+    Column("fiscal_quarter", Text, nullable=False),
+    Column("contract_id", Text, nullable=False),
+    Column("contracts", Integer, nullable=False),
+    Column("entry_session", Date, nullable=False),
+    Column("entry_price", Float, nullable=False),
+    Column("exit_deadline", Date, nullable=False),
+    Column("commission", Float, nullable=False),
+    Column("exit_session", Date, nullable=True),
+    Column("exit_price", Float, nullable=True),
+    Column("state", Text, nullable=False),
+    Column("actor", Text, nullable=False),
+    Column("note", Text, nullable=False),
+    Column("created_at", UtcTimestamp, nullable=False),
+    Column("updated_at", UtcTimestamp, nullable=False),
+)
+
+job_lease = Table(
+    "job_lease",
+    metadata,
+    Column("job_id", Text, primary_key=True),
+    Column("owner", Text, nullable=False),
+    Column("acquired_at", UtcTimestamp, nullable=False),
+    Column("expires_at", UtcTimestamp, nullable=False),
+    Column("heartbeat_at", UtcTimestamp, nullable=False),
+)
+
 CACHE_TABLES: tuple[str, ...] = ("observation", "fetch_log", "series_meta")
 """Tables ``sobres cache clear`` may touch. Everything else is user-authored."""
 
@@ -253,5 +351,12 @@ USER_TABLES: tuple[str, ...] = (
     "trade_intent",
     "trade_order",
     "trade_fill",
+    "model_version",
+    "model_event",
+    "score_threshold",
+    "recommendation_pointer",
+    "recommendation_revision",
+    "paper_position",
+    "job_lease",
 )
 """Tables that hold user-authored state: never touched by cache maintenance."""

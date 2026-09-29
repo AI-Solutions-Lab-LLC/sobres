@@ -1,0 +1,152 @@
+"""Fetching the sessions an event replay needs, from the synthetic options world (0018 C2a).
+
+The world in ``tests/fixtures/options/world.json`` is synthetic (its own ``synthetic``
+key says so); these tests check the plumbing, not any market. Counts below are read off
+the generator's layout: 4 tickers, 7 quarters each, 16 sessions before each release.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from sobres.core.options.calendar import nyse_calendar, release_date, t_minus
+from sobres.core.options.models import UniverseMember
+from sobres.data.options.base import RequestBudget
+from sobres.data.options.fixture import FixtureEarnings, FixtureOptionsWorld
+from sobres.data.options.research import collect_event_inputs, group_versions
+from sobres.data.universe import GICS_SECTORS, FundamentalsUniverseSource
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+CAL = nyse_calendar(range(2024, 2028))
+
+
+@pytest.fixture(scope="module")
+def world() -> FixtureOptionsWorld:
+    return FixtureOptionsWorld(FIXTURES)
+
+
+def _members(world: FixtureOptionsWorld, names: list[str]) -> dict[str, UniverseMember]:
+    found, _ = world.members(names, date(2026, 9, 1))
+    return {m.security_id: m for m in found}
+
+
+def test_the_world_says_it_is_synthetic(world: FixtureOptionsWorld) -> None:
+    assert world.synthetic
+    assert "no real market" in world.doc["note"]
+
+
+def test_earnings_port_returns_every_version_and_a_revised_date(world: FixtureOptionsWorld) -> None:
+    versions = FixtureEarnings(world).events(date(2025, 1, 1), date(2026, 12, 31))
+    groups = group_versions(versions)
+    assert len(groups) == 4 * 7  # tickers x quarters
+    assert all(len(v) == 2 for v in groups.values())  # estimate then confirmation
+    revised = [k for k, v in groups.items() if release_date(v[0]) != release_date(v[1])]
+    assert len(revised) == 4  # one revised quarter per ticker
+    assert all(v[1].status == "confirmed" and v[1].available_at > v[0].available_at
+               for v in groups.values())  # fmt: skip
+
+
+def test_universe_port_returns_members_and_names_the_unknown(world: FixtureOptionsWorld) -> None:
+    found, missing = world.members(["ALFA", "DLTA", "NOPE"], date(2026, 9, 1))
+    assert {m.security_id: m.sector for m in found} == {
+        "ALFA": "Information Technology",
+        "DLTA": "Health Care",
+    }
+    assert missing == ["NOPE"]
+    assert all(m.cap_as_of == "point-in-time" for m in found)
+
+
+def test_quotes_are_served_per_session_and_a_missing_one_costs_a_request(
+    world: FixtureOptionsWorld,
+) -> None:
+    first = next(iter(world.doc["quotes"]["ALFA"]))
+    day = date.fromisoformat(first)
+    listed = world.contracts("ALFA", day)
+    assert listed and all(c.right == "C" and c.expiry >= day for c in listed)
+    budget = RequestBudget()
+    batch = world.eod_quotes([listed[0].vendor_id, "NOPE"], day, budget)
+    assert [o.quote.contract_id for o in batch.observations] == [listed[0].vendor_id]
+    assert batch.requests_spent == 2 and budget.spent == 2 and batch.complete
+    quote = batch.observations[0].quote
+    assert 0 < quote.bid < quote.ask and quote.iv is not None and quote.delta is not None
+
+
+def test_a_spent_budget_stops_at_a_checkpoint_naming_what_remains(
+    world: FixtureOptionsWorld,
+) -> None:
+    day = date.fromisoformat(next(iter(world.doc["quotes"]["ALFA"])))
+    ids = [c.vendor_id for c in world.contracts("ALFA", day)][:3]
+    batch = world.eod_quotes(ids, day, RequestBudget(limit=1))
+    assert not batch.complete and batch.checkpoint is not None
+    assert batch.checkpoint.remaining == tuple(ids[1:])
+    assert "request budget of 1 exhausted" in batch.checkpoint.reason
+
+
+def test_collect_builds_sixteen_sessions_per_event_and_skips_names_outside_the_universe(
+    world: FixtureOptionsWorld,
+) -> None:
+    versions = FixtureEarnings(world).events(date(2026, 5, 1), date(2026, 9, 1))
+    members = _members(world, ["ALFA", "BRVO"])  # CHLI and DLTA are not admitted
+    out = collect_event_inputs(
+        world, versions, members, CAL, world.closes, RequestBudget(), progress=None
+    )
+    assert sorted(i.event_id for i in out.inputs) == [
+        "ALFA-2026Q2",
+        "ALFA-2026Q3",
+        "BRVO-2026Q2",
+        "BRVO-2026Q3",
+    ]
+    assert out.skipped["CHLI-2026Q2"] == "not_in_universe"
+    assert out.skipped["DLTA-2026Q3"] == "not_in_universe"
+    assert out.truncated is None
+    for inp in out.inputs:
+        latest = inp.latest
+        expected = {t_minus(CAL, latest, k) for k in range(1, 17)}
+        assert set(inp.snapshots) == expected
+        snap = inp.snapshots[t_minus(CAL, latest, 10)]
+        assert snap.underlying_close > 0 and len(snap.chain) == 3  # the three strikes
+    assert out.requests_spent == sum(len(i.snapshots) * 3 for i in out.inputs)
+
+
+def test_a_request_budget_truncates_the_run_and_says_so(world: FixtureOptionsWorld) -> None:
+    versions = FixtureEarnings(world).events(date(2026, 5, 1), date(2026, 9, 1))
+    members = _members(world, ["ALFA", "BRVO", "CHLI"])
+    out = collect_event_inputs(world, versions, members, CAL, world.closes, RequestBudget(limit=40))
+    assert out.truncated is not None and "request budget of 40 exhausted" in out.truncated
+    assert out.requests_spent <= 40
+    assert any(reason == "request_budget_exhausted" for reason in out.skipped.values())
+
+
+def test_fundamentals_source_flags_every_member_as_of_today() -> None:
+    class Info:
+        def __init__(self, sector: str | None, cap: float | None) -> None:
+            self.sector, self.market_cap = sector, cap
+
+    class Prices:
+        def get_fundamentals(self, ticker: str) -> Info | None:
+            return {
+                "AAA": Info("Technology", 50e9),
+                "BBB": Info("Healthcare", 20e9),
+                "CCC": Info(None, 9e9),
+            }.get(ticker)
+
+    found, missing = FundamentalsUniverseSource(Prices()).members(
+        ["AAA", "BBB", "CCC", "DDD"], date(2026, 9, 1)
+    )
+    assert {m.security_id: m.sector for m in found} == {
+        "AAA": "Information Technology",
+        "BBB": "Health Care",
+    }
+    assert all(m.cap_as_of == "today" and m.sector_as_of == "today" for m in found)
+    assert missing == ["CCC", "DDD"]
+    assert "Information Technology" in GICS_SECTORS and len(GICS_SECTORS) == 11
+
+
+def test_a_missing_world_file_is_a_provider_error(tmp_path: Path) -> None:
+    from sobres.core.errors import ProviderError
+
+    with pytest.raises(ProviderError):
+        FixtureOptionsWorld(tmp_path)

@@ -17,6 +17,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from sobres.config import Config, resolve
 from sobres.data.base import FactorProvider, FxProvider, MacroProvider, PriceProvider
 from sobres.data.cache import ObservationCache
@@ -26,9 +28,13 @@ from sobres.settings import (
     ALPACA_ENVIRONMENT,
     ALPACA_KEY_ID,
     ALPACA_SECRET_KEY,
+    EARNINGS_PROVIDER,
     FIXTURE_DIR,
     FRED_API_KEY,
     IMPLAUSIBLE_MOVE,
+    MASSIVE_API_KEY,
+    OPTIONS_PROVIDER,
+    OPTIONS_REQUEST_BUDGET,
     SLOW_QUERY_MS,
 )
 
@@ -201,6 +207,108 @@ class Context:
         return WorldBankPppProvider(
             source=self._source("worldbank"), cache=self.cache, refresh=self.refresh
         )
+
+    # ------------------------------------------------------------ options (0018)
+    def _options_world(self) -> Any | None:
+        """The synthetic options world under ``SOBRES_FIXTURE_DIR``, or a test double."""
+        if "options_world" in self.sources:
+            return self.sources["options_world"]
+        fixture_dir = self.config.get(FIXTURE_DIR.key)
+        if fixture_dir and (Path(str(fixture_dir)) / "options" / "world.json").is_file():
+            from sobres.data.options.fixture import FixtureOptionsWorld
+
+            self.sources["options_world"] = FixtureOptionsWorld(Path(str(fixture_dir)))
+            return self.sources["options_world"]
+        return None
+
+    def _massive_key(self) -> str:
+        from sobres.core.errors import ConfigurationError
+
+        key = self.config.get(MASSIVE_API_KEY.key)
+        if not key:
+            raise ConfigurationError(
+                f"{MASSIVE_API_KEY.env} is not set.",
+                hint="create a key at https://massive.com/dashboard/keys then run: "
+                "sobres config set massive_api_key <KEY>",
+            )
+        return str(key)
+
+    def underlying_closes(self, ticker: str, start: date, end: date) -> list[tuple[date, float]]:
+        """Daily closes of an underlying: the synthetic world's, else the price provider's."""
+        world = self._options_world()
+        if world is not None:
+            return list(world.closes(ticker, start, end))
+        frame = self.price_provider().get_prices([ticker], start, end, field="close")
+        series = frame[ticker].dropna()
+        days = pd.DatetimeIndex(series.index)
+        return [(d.date(), float(v)) for d, v in zip(days, series.to_numpy(), strict=True)]
+
+    def options_artifacts_dir(self) -> Path:
+        """Where options artifacts live: beside the database, else the user data directory."""
+        url = self.config.db_url
+        if url.startswith("sqlite:///"):
+            return Path(url[len("sqlite:///") :]).parent / "artifacts" / "options"
+        from sobres.data.options.artifacts import artifacts_dir
+
+        return artifacts_dir()
+
+    def options_source(self) -> Any:
+        if "options" in self.sources:
+            return self.sources["options"]
+        world = self._options_world()
+        if world is not None:
+            return world
+
+        def close_on(ticker: str, session: date) -> float:
+            found = self.underlying_closes(ticker, session, session)
+            if not found:
+                from sobres.core.errors import InsufficientDataError
+
+                raise InsufficientDataError(
+                    f"no {ticker} close on {session}", hint="check the date"
+                )
+            return found[-1][1]
+
+        from sobres.data.options.registry import build_options_source
+
+        return build_options_source(
+            str(self.config.get(OPTIONS_PROVIDER.key)),
+            self._massive_key(),
+            underlying_close=close_on,
+        )
+
+    def earnings_source(self) -> Any:
+        if "earnings" in self.sources:
+            return self.sources["earnings"]
+        world = self._options_world()
+        if world is not None:
+            from sobres.data.options.fixture import FixtureEarnings
+
+            return FixtureEarnings(world)
+        from sobres.data.options.registry import build_earnings_source
+
+        return build_earnings_source(
+            str(self.config.get(EARNINGS_PROVIDER.key)), self._massive_key()
+        )
+
+    def universe_source(self) -> Any:
+        """Members with market cap and sector: the synthetic world's, else current-only
+        yfinance fundamentals (every member flagged as-of-today)."""
+        if "universe" in self.sources:
+            return self.sources["universe"]
+        world = self._options_world()
+        if world is not None:
+            return world
+        from sobres.data.universe import FundamentalsUniverseSource
+
+        return FundamentalsUniverseSource(self.price_provider())
+
+    def request_budget(self) -> Any:
+        """One provider-request budget per run, from ``SOBRES_OPTIONS_REQUEST_BUDGET``."""
+        from sobres.data.options.base import RequestBudget
+
+        limit = self.config.get(OPTIONS_REQUEST_BUDGET.key)
+        return RequestBudget(limit=None if limit in (None, "") else int(limit))
 
     def reer_provider(self) -> Any:
         from sobres.data.ppp_provider import BisReerProvider

@@ -24,9 +24,12 @@ from sobres.data.storage.base import (
     FetchRecord,
     GoalRecord,
     JobRecord,
+    ModelVersionRecord,
     Observation,
     ObservationQuery,
+    PaperPositionRecord,
     PortfolioRecord,
+    RecommendationRevisionRecord,
     RunRecord,
     SeriesKey,
     Storage,
@@ -311,6 +314,13 @@ class ApplicationStateConformance:
     def test_info_counts_every_table(self, storage: Storage) -> None:
         info = storage.info()
         for table in (
+            "model_version",
+            "model_event",
+            "score_threshold",
+            "recommendation_pointer",
+            "recommendation_revision",
+            "paper_position",
+            "job_lease",
             "portfolio",
             "watchlist",
             "goal",
@@ -388,3 +398,319 @@ class ApplicationStateConformance:
         storage.observations.upsert_observations([_obs(2, 1.0)])
         storage.observations.clear_observations()
         assert storage.trades.get_intent("i9") is not None
+
+
+# ------------------------------------------------------------ 0018 options
+
+T0 = datetime(2026, 10, 20, 12, 0, tzinfo=UTC)
+
+
+def _strategy(version: int, **spec: object) -> ModelVersionRecord:
+    return ModelVersionRecord("strategy", "iv-ramp-long-call", version, spec or {"entry": "T-10"})
+
+
+def _score(version: int) -> ModelVersionRecord:
+    return ModelVersionRecord("score", "score", version, {"weights": {"ramp": 1.0}})
+
+
+def _rev(
+    revision: int, *, status: str = "published", checksum: str | None = None, **more: object
+) -> RecommendationRevisionRecord:
+    return RecommendationRevisionRecord(
+        security_id="XYZ",
+        fiscal_quarter="2026Q3",
+        revision=revision,
+        status=status,
+        payload={"contract": "XYZ261120C00100000", "max_debit": 220.65},
+        artifact_id=f"art-{revision}",
+        checksum=checksum or f"sum-{revision}",
+        expires_at=more.get("expires_at"),  # type: ignore[arg-type]
+    )
+
+
+def _position(pid: str, *, price: float = 2.2, deadline: date | None = None) -> PaperPositionRecord:
+    return PaperPositionRecord(
+        id=pid,
+        security_id="XYZ",
+        fiscal_quarter="2026Q3",
+        contract_id="XYZ261120C00100000",
+        contracts=1,
+        entry_session=date(2026, 10, 12),
+        entry_price=price,
+        exit_deadline=deadline or date(2026, 10, 26),
+        commission=0.65,
+        actor="jj",
+    )
+
+
+class OptionsOperationalConformance:
+    """Repositories added by 0018 C1; every backend must satisfy the same contract."""
+
+    def test_versions_are_immutable_and_saving_never_promotes(self, storage: Storage) -> None:
+        """OP3 Publish, promote and roll back: a retraining run alone neither promotes nor
+        creates a model-change event."""
+        saved = storage.models.save(_strategy(1))
+        assert saved.state == "draft" and saved.created_at is not None
+        assert storage.models.save(_strategy(1)).created_at == saved.created_at  # same spec
+        with pytest.raises(StorageConflictError):
+            storage.models.save(_strategy(1, entry="T-9"))
+        storage.models.save(_strategy(2))
+        storage.models.set_state("strategy", "iv-ramp-long-call", 2, "evaluated", {"passed": True})
+        assert storage.models.current("strategy", "iv-ramp-long-call") is None
+        assert storage.models.events() == []
+        assert [m.version for m in storage.models.list("strategy")] == [1, 2]
+        with pytest.raises(ValueError):
+            storage.models.save(ModelVersionRecord("strategy", "x", 1, {}, state="promoted"))
+        with pytest.raises(ValueError):
+            storage.models.set_state("strategy", "iv-ramp-long-call", 2, "promoted")
+
+    def test_promote_and_roll_back_pin_evidence_with_one_event(self, storage: Storage) -> None:
+        """OP3 Publish, promote and roll back: one logical event per owner action, with actor,
+        reason and the pinned evidence."""
+        name = "iv-ramp-long-call"
+        for v in (1, 2):
+            storage.models.save(_strategy(v))
+        with pytest.raises(StorageError):  # a draft is not promotable
+            storage.models.promote(
+                "strategy",
+                name,
+                1,
+                actor="jj",
+                reason="r",
+                event_id="e0",
+                evidence={"passed": True},
+            )
+        storage.models.set_state("strategy", name, 1, "evaluated", {"passed": True})
+        storage.models.set_state("strategy", name, 2, "evaluated", {"passed": False})
+        with pytest.raises(StorageError):  # evaluated but not passing
+            storage.models.promote("strategy", name, 2, actor="jj", reason="r", event_id="e0")
+        with pytest.raises(ValueError):
+            storage.models.promote("strategy", name, 1, actor="", reason="r", event_id="e0")
+        first = storage.models.promote(
+            "strategy",
+            name,
+            1,
+            actor="jj",
+            reason="held-out table passes",
+            event_id="e1",
+            evidence={"data_checksum": "abc", "config_hash": "def"},
+        )
+        assert first.action == "promote" and first.actor == "jj" and first.version == 1
+        current = storage.models.current("strategy", name)
+        assert current is not None and current.version == 1
+        assert current.evidence["data_checksum"] == "abc"
+        # replaying the same logical event changes nothing and adds no second event
+        assert (
+            storage.models.promote("strategy", name, 1, actor="jj", reason="again", event_id="e1")
+            == first
+        )
+        assert len(storage.models.events("strategy", name)) == 1
+        # promote v2 once it passes, retiring v1, then roll back to v1
+        storage.models.set_state("strategy", name, 2, "evaluated", {"passed": True})
+        storage.models.promote("strategy", name, 2, actor="jj", reason="better", event_id="e2")
+        assert storage.models.get("strategy", name, 1).state == "retired"  # type: ignore[union-attr]
+        back = storage.models.rollback(
+            "strategy", name, 1, actor="jj", reason="v2 drift", event_id="e3"
+        )
+        assert back.action == "rollback" and back.detail["previous_version"] == 2
+        assert storage.models.current("strategy", name).version == 1  # type: ignore[union-attr]
+        assert [e.action for e in storage.models.events("strategy", name)] == [
+            "promote",
+            "promote",
+            "rollback",
+        ]
+        with pytest.raises(StorageError):  # v2 was retired by the rollback but cannot skip ahead
+            storage.models.rollback("strategy", name, 9, actor="jj", reason="r", event_id="e4")
+
+    def test_threshold_set_records_owner_and_one_event(self, storage: Storage) -> None:
+        """EO10 threshold set: actor, reason and score version recorded, one model-change event."""
+        with pytest.raises(StorageError):
+            storage.thresholds.set(1, 0.7, actor="jj", reason="r", event_id="t0")
+        storage.models.save(_score(1))
+        with pytest.raises(ValueError):
+            storage.thresholds.set(1, 1.5, actor="jj", reason="r", event_id="t0")
+        with pytest.raises(ValueError):
+            storage.thresholds.set(1, 0.7, actor="jj", reason=" ", event_id="t0")
+        rec = storage.thresholds.set(1, 0.7, actor="jj", reason="calibrated", event_id="t1")
+        assert (rec.score_version, rec.threshold, rec.actor) == (1, 0.7, "jj")
+        assert storage.thresholds.set(1, 0.7, actor="jj", reason="x", event_id="t1") == rec
+        storage.thresholds.set(1, 0.65, actor="jj", reason="tighter", event_id="t2")
+        assert storage.thresholds.get(1).threshold == 0.65  # type: ignore[union-attr]
+        assert storage.thresholds.get(2) is None and len(storage.thresholds.list()) == 1
+        events = storage.models.events("score")
+        assert [e.detail["previous"] for e in events] == [None, 0.7]
+
+    def test_publish_moves_the_pointer_only_after_verification(self, storage: Storage) -> None:
+        """OP5 Crash during publication: readers see the prior complete revision or the new
+        complete one, never a pointer to unverified content."""
+        first = storage.recommendations.publish(_rev(1))
+        assert first.revision == 1 and first.created_at is not None
+        with pytest.raises(StorageError):
+            storage.recommendations.publish(_rev(2), verify=lambda rec: False)
+        current = storage.recommendations.current("XYZ", "2026Q3")
+        assert current is not None and current.revision == 1
+        assert len(storage.recommendations.history("XYZ", "2026Q3")) == 1
+        with pytest.raises(StorageConflictError):  # no gaps in the revision chain
+            storage.recommendations.publish(_rev(3))
+        storage.recommendations.publish(_rev(2), verify=lambda rec: rec.artifact_id == "art-2")
+        assert storage.recommendations.current("XYZ", "2026Q3").revision == 2  # type: ignore[union-attr]
+
+    def test_replayed_publication_is_not_duplicated(self, storage: Storage) -> None:
+        """OP5 Crash during publication: recovery does not duplicate the logical publication,
+        and orphan cleanup can see which artifacts are referenced."""
+        storage.recommendations.publish(_rev(1))
+        again = storage.recommendations.publish(_rev(1))  # the retry after a crash
+        assert again.revision == 1
+        assert len(storage.recommendations.history("XYZ", "2026Q3")) == 1
+        with pytest.raises(StorageConflictError):
+            storage.recommendations.publish(_rev(1, checksum="different"))
+        assert storage.recommendations.referenced_artifacts() == {"art-1"}  # art-9 is an orphan
+
+    def test_revision_expiry_and_invalidation_keep_history(self, storage: Storage) -> None:
+        """OP4 Revision, expiry and stale inputs: state changes are retained history and an
+        expired or invalidated candidate is not actionable."""
+        soon = T0 + timedelta(days=1)
+        storage.recommendations.publish(_rev(1, expires_at=soon))
+        assert [r.revision for r in storage.recommendations.list_current(actionable_at=T0)] == [1]
+        storage.recommendations.publish(_rev(2, status="revised", expires_at=soon))
+        assert storage.recommendations.expire_due(T0) == []
+        expired = storage.recommendations.expire_due(soon + timedelta(seconds=1))
+        assert [r.status for r in expired] == ["expired"] and expired[0].revision == 3
+        assert storage.recommendations.expire_due(soon + timedelta(days=9)) == []
+        assert storage.recommendations.list_current(actionable_at=T0) == []
+        assert [r.status for r in storage.recommendations.history("XYZ", "2026Q3")] == [
+            "published",
+            "revised",
+            "expired",
+        ]
+        storage.recommendations.publish(_rev(4, expires_at=None))
+        moved = storage.recommendations.transition(
+            "XYZ", "2026Q3", "invalidated", reason="release moved earlier"
+        )
+        assert moved.status == "invalidated" and moved.reason == "release moved earlier"
+        assert moved.payload == _rev(4).payload and not moved.actionable_at(T0)
+        same = storage.recommendations.transition("XYZ", "2026Q3", "invalidated", reason="again")
+        assert same.revision == moved.revision  # no duplicate history row
+        with pytest.raises(StorageError):
+            storage.recommendations.transition("NOPE", "2026Q3", "expired", reason="r")
+        with pytest.raises(ValueError):
+            storage.recommendations.transition("XYZ", "2026Q3", "published", reason="r")
+
+    def test_overdue_paper_position_keeps_consuming_capacity(self, storage: Storage) -> None:
+        """EO8 Exit deadline without confirmation: the position stays open and overdue and its
+        debit stays committed until the user records the closure."""
+        pos = storage.paper_positions.record(_position("p1"))
+        assert pos.state == "open" and pos.committed == pytest.approx(220.65)
+        past_deadline = date(2026, 10, 30)
+        assert pos.status(date(2026, 10, 26)) == "open"
+        assert pos.status(past_deadline) == "overdue"
+        assert storage.paper_positions.get("p1").state == "open"  # type: ignore[union-attr]
+        assert storage.paper_positions.committed_debit() == pytest.approx(220.65)
+        with pytest.raises(StorageError):
+            storage.paper_positions.close(
+                "nope", exit_session=past_deadline, exit_price=1.0, actor="jj"
+            )
+        with pytest.raises(ValueError):
+            storage.paper_positions.close(
+                "p1", exit_session=date(2026, 10, 1), exit_price=1.0, actor="jj"
+            )
+        closed = storage.paper_positions.close(
+            "p1", exit_session=date(2026, 10, 27), exit_price=1.1, actor="jj", note="late"
+        )
+        assert closed.state == "closed" and closed.status(past_deadline) == "closed"
+        with pytest.raises(StorageConflictError):
+            storage.paper_positions.close(
+                "p1", exit_session=date(2026, 10, 28), exit_price=1.0, actor="jj"
+            )
+        assert storage.paper_positions.committed_debit() == 0.0
+
+    def test_paper_cash_accounting_keeps_losses(self, storage: Storage) -> None:
+        """EO7 Cap validation and cash accounting: exited losses reduce reusable cash rather
+        than reset the sleeve, and open positions hold their debit once."""
+        storage.paper_positions.record(_position("p1", price=2.2))
+        storage.paper_positions.record(_position("p2", price=3.1))
+        with pytest.raises(StorageConflictError):
+            storage.paper_positions.record(_position("p1"))
+        assert storage.paper_positions.committed_debit() == pytest.approx(220.65 + 310.65)
+        storage.paper_positions.close(
+            "p1", exit_session=date(2026, 10, 20), exit_price=1.2, actor="jj"
+        )
+        # (1.2 - 2.2) * 100 - 0.65 = -100.65 realized; only p2 still holds cash
+        assert storage.paper_positions.realized_pnl() == pytest.approx(-100.65)
+        assert storage.paper_positions.committed_debit() == pytest.approx(310.65)
+        sleeve = 5000.0
+        available = (
+            sleeve
+            + storage.paper_positions.realized_pnl()
+            - storage.paper_positions.committed_debit()
+        )
+        assert available == pytest.approx(4588.70)
+        assert [p.id for p in storage.paper_positions.list("open")] == ["p2"]
+
+    def test_job_lease_claim_heartbeat_and_takeover(self, storage: Storage) -> None:
+        for jid in ("j1", "j2"):
+            storage.jobs.create(JobRecord(jid, "options.sweep", {}))
+        a = storage.job_leases.claim("worker-a", 60, now=T0)
+        assert a is not None and a.id == "j1" and a.state == "running"
+        lease = storage.job_leases.lease("j1")
+        assert lease is not None and lease.owner == "worker-a"
+        assert lease.expires_at == T0 + timedelta(seconds=60)
+        b = storage.job_leases.claim("worker-b", 60, now=T0)
+        assert b is not None and b.id == "j2"
+        assert storage.job_leases.claim("worker-c", 60, now=T0) is None  # both leased, none lapsed
+        assert storage.job_leases.heartbeat("j1", "worker-a", 60, now=T0 + timedelta(seconds=30))
+        assert not storage.job_leases.heartbeat("j1", "worker-b", 60, now=T0)
+        # j2's lease lapses; j1 was extended to T0+90s
+        later = T0 + timedelta(seconds=61)
+        taken = storage.job_leases.claim("worker-c", 60, now=later)
+        assert taken is not None and taken.id == "j2"
+        assert storage.job_leases.lease("j2").owner == "worker-c"  # type: ignore[union-attr]
+        assert not storage.job_leases.release("j2", "worker-b")  # no longer the owner
+        assert storage.job_leases.release("j2", "worker-c")
+        assert storage.job_leases.lease("j2") is None
+        with pytest.raises(ValueError):
+            storage.job_leases.claim("w", 0)
+
+    def test_job_lease_claim_filters_by_command(self, storage: Storage) -> None:
+        storage.jobs.create(JobRecord("s1", "options.scan", {}))
+        storage.jobs.create(JobRecord("s2", "options.sweep", {}))
+        claimed = storage.job_leases.claim("w", 60, now=T0, command="options.sweep")
+        assert claimed is not None and claimed.id == "s2"
+        assert storage.jobs.get("s1").state == "queued"  # type: ignore[union-attr]
+
+    def test_concurrent_claims_never_share_a_job(self, storage: Storage) -> None:
+        for i in range(6):
+            storage.jobs.create(JobRecord(f"c{i}", "options.sweep", {}))
+        got: list[str] = []
+        lock = threading.Lock()
+
+        def worker(name: str) -> None:
+            while True:
+                job = storage.job_leases.claim(name, 300)
+                if job is None:
+                    return
+                with lock:
+                    got.append(job.id)
+
+        threads = [threading.Thread(target=worker, args=(f"w{i}",)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+        assert sorted(got) == [f"c{i}" for i in range(6)]
+
+    def test_cache_clear_preserves_options_records(self, storage: Storage) -> None:
+        """Cache and user data are never conflated: `cache clear` leaves 0018 state alone."""
+        storage.models.save(_score(1))
+        storage.thresholds.set(1, 0.6, actor="jj", reason="start", event_id="t1")
+        storage.recommendations.publish(_rev(1))
+        storage.paper_positions.record(_position("p1"))
+        storage.jobs.create(JobRecord("j1", "options.scan", {}))
+        storage.job_leases.claim("w", 60, now=T0)
+        storage.observations.upsert_observations([_obs(2, 1.0)])
+        assert storage.observations.clear_observations() == 1
+        assert storage.models.get("score", "score", 1) is not None
+        assert storage.thresholds.get(1) is not None
+        assert storage.recommendations.current("XYZ", "2026Q3") is not None
+        assert storage.paper_positions.get("p1") is not None
+        assert storage.job_leases.lease("j1") is not None

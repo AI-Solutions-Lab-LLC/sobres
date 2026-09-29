@@ -133,6 +133,11 @@ COMPARABLE = [
     "db.info",
     "doctor",
     "optimize.risk",
+    "options.hedge_sector",
+    "options.iv",
+    "options.ramp",
+    "options.scan",
+    "options.universe",
     "portfolio.list",
     "run.list",
     "watchlist.list",
@@ -162,3 +167,40 @@ def test_identical_results_through_cli_and_api(
     via_cli = cli(*args, "--format", "json", env_extra=ENV)
     assert via_cli.exit_code == 0, via_cli.stderr
     assert _strip_volatile(json.dumps(via_api.json())) == _strip_volatile(via_cli.stdout)
+
+
+def test_op1_candidate_evidence_across_surfaces(
+    make_client: Callable[..., TestClient], cli: Callable[..., Any]
+) -> None:
+    """Scenario: OP1 Candidate evidence across surfaces.
+
+    The scan a user reads in the terminal and the one the local API returns for the UI carry
+    the same contract, quote, spread, score, components, reasons, research label and
+    calibration state; the disclaimer stays out of the machine-readable formats.
+    """
+    from sobres.cli.render import DISCLAIMER
+    from sobres.registry import get_command
+    from tests.invariants.test_every_command import ENV, _strip_volatile
+
+    args = SAMPLE_ARGS["options.scan"]
+    via_cli = cli(*args, "--format", "json", env_extra=ENV)
+    assert via_cli.exit_code == 0, via_cli.stderr
+    via_api = make_client(**ENV).post(
+        get_command("options.scan").route, json=_params_from_args("options.scan", args)
+    )
+    assert via_api.status_code == 200, via_api.text
+    api_doc, cli_doc = via_api.json(), json.loads(via_cli.stdout)
+    assert _strip_volatile(json.dumps(api_doc)) == _strip_volatile(via_cli.stdout)
+    assert api_doc["rows"] and api_doc["label"].startswith("research")
+    assert api_doc["calibrated"] is False
+    assert api_doc["parameters"]["threshold_state"] == "uncalibrated"
+    candidate = next(r for r in cli_doc["rows"] if r["score"] is not None)
+    for column in (
+        "contract", "call_mid", "spread", "spread_pct", "score", "max_debit", "exit_by",
+        "c_ramp_count", "c_median_ramp", "c_spread", "c_trend", "status", "label", "reason",
+    ):  # fmt: skip
+        assert column in candidate
+    csv = cli(*args, "--format", "csv", env_extra=ENV)
+    assert DISCLAIMER not in csv.stdout and DISCLAIMER not in via_cli.stdout
+    table = cli(*args, "--format", "table", env_extra=ENV)
+    assert "research only" in table.stdout and DISCLAIMER in table.stdout
