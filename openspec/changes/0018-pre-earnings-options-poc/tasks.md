@@ -113,16 +113,16 @@ any real backtest do not.
 
 ### B3 Ledgers
 
-- [ ] Equal-unit event ledger with ask entry, bid exit, commissions, midpoint
+- [x] Equal-unit event ledger with ask entry, bid exit, commissions, midpoint
       and half-spread stress; the $137.40 / $127.40 known answer.
       → `tests/core/test_options_backtest.py` (OB1)
-- [ ] Greeks attribution with the OB9 known answer and the vega-share summary.
+- [x] Greeks attribution with the OB9 known answer and the vega-share summary.
       → `tests/core/test_options_backtest.py::test_attribution` (OB9)
-- [ ] Portfolio layer: explicit sleeve, per-name cap default 5% refusing above
+- [x] Portfolio layer: explicit sleeve, per-name cap default 5% refusing above
       10%, whole contracts, deterministic order, unaffordable count, drawdown on
       bids; unresolved exits and breaches with adverse bounds.
       → `tests/core/test_options_backtest.py` (EO6, EO7, OB2, OB3)
-- [ ] Optional Kelly sizing mode: replayed prior-event returns, Laplace-smoothed
+- [x] Optional Kelly sizing mode: replayed prior-event returns, Laplace-smoothed
       probability, reduce-only budget inside the cap, `kelly_unavailable`,
       reported inputs.
       → `tests/core/test_options_sizing.py` (EO17–EO20); hand-computed fixture
