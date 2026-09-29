@@ -22,34 +22,33 @@ there, not silently applied.
 | S7 | "No expansion by T-3, scratch" | Company specific, tied to the stop-loss rule. | Modelled as one stop variant (`iv_no_expansion`) in the sweep, not a separate rule. Per-company thresholds are a later refinement once there is data to set them. |
 | S8 | Liquidity and universe | Stock price does not matter. Market value is the starting point: mid-to-large-cap tech, **$5B minimum, $200B maximum** (higher if the list is short). Bid–ask **no more than 5 cents**; that usually implies enough OI and volume. | Universe = sector ∈ {tech, hedge sector} and $5B ≤ market cap ≤ $200B at the cutoff. Absolute spread ≤ $0.05 on the selected call is the liquidity gate; OI and volume are recorded and scored, not gated. The 200B ceiling and 5-cent spread interact badly; see C4. |
 | S9 | Macro days | Agreed: skip if T-1 or the exit day is an FOMC decision, CPI, PCE or payrolls release; a calendar change after entry moves the exit earlier. | Unchanged. |
-| S10 | Cohorts, cash, sectors | Tech plus **one more sector with a high negative beta relative to tech** as a hedge, chosen by the data, with the allocation between them also data driven. | Cohort/cash rules removed with S3. A `hedge-sector` report ranks sectors by rolling beta to tech and the choice is recorded as a decision, not computed silently. Long calls in a second sector are not a hedge in the usual sense; see C6. |
+| S10 | Cohorts, cash, sectors | Tech plus **one more sector with a high negative beta relative to tech** as a hedge, chosen by the data, with the allocation between them also data driven. | Cohort/cash rules removed with S3. A `hedge-sector` report ranks sectors by rolling beta to tech and the choice is passed as `--diversifier-sector`, not computed silently. Long calls in a second sector are not a hedge in the usual sense; see C6. |
 | S11 | Costs | $0.65 per contract per side is exactly right. | Unchanged; one leg per trade now, so two contract-sides per round trip. |
-| S12 | What "it works" means | Work out a **scoring system** first; Sharon and JJ look at the scores and decide comfort; a pass/fail criterion comes after fine-tuning. | Promotion gates are replaced by a pre-registered score with a held-out calibration table. Nothing is labelled "validated" and no candidate is "actionable" until a threshold is frozen by both owners (new scenarios EO9–EO11). |
-| S13 | Data vendors | Sharon has no accounts or keys for Massive or ThetaData. "Let's talk about this." | Still open: see Q13 below and contradiction C2. Offline work does not wait on it. |
+| S12 | What "it works" means | Work out a **scoring system** first; Sharon and JJ look at the scores and decide comfort; a pass/fail criterion comes after fine-tuning. | Promotion gates are replaced by a pre-registered score with a held-out calibration table. Nothing is labelled "validated" and no candidate is "actionable" until the score version has a held-out calibration table (EO9–EO11, Q16). |
+| S13 | Data vendors | Sharon has no accounts or keys for Massive or ThetaData. "Let's talk about this." | Resolved 28 September 2026 as Q13 below: Massive Options Advanced plus Benzinga Earnings. See contradiction C2. |
 | S14 | Guide's calendar and percentages | "No data. Just ignore this crap." | The 30–60%, 44% and 12–25% figures and the bank-date table are dropped from every requirement. The exchange calendar is the only calendar. |
 
-## Decided by JJ — 26 September 2026
+## Resolved 28 September 2026
 
-| ID | Question | JJ's answer | What changed |
-|---|---|---|---|
-| J1 | Sign-in for the hosted site (ADR 0001) | **Accept the ADR**: Firebase Authentication with Identity Platform — Google sign-in and passwordless email links, Google sends the mail — on top of the Firestore storage that already ships. | D3's identity boundary: `auth_backend=firebase`, an allowlist of verified email addresses with owner/viewer roles, the server's own signed HttpOnly session cookie with a CSRF token, no deployment-token path in the hosted profile; new scenarios OH18–OH20. Enabling the providers and authorizing the service host are console steps recorded under H0. |
+The owner decided the data vendor and turned the sizing and window questions
+into CLI parameters with documented defaults
+([design.md](design.md#62-parameters-and-defaults)). No trading question is
+left open; the one remaining owner action is to subscribe to the two Massive
+plans before A2 live acceptance and B6 (H3 in [tasks.md](tasks.md)).
 
-## Still open
-
-| ID | Question | Proposed default until answered | Needed before |
-|---|---|---|---|
-| Q13 | Which vendor supplies historical close bid/ask for options, and who pays? Massive's key authenticates but quotes and earnings return 403; ThetaData has no account; Sharon has neither. JJ's message says the keys "are there" — the audit in [credentials-and-integration.md](credentials-and-integration.md) says otherwise for the datasets we need. | Design the port from both vendors' documentation; buy nothing until the data-shape question in C2 is settled in a call. Offline fixtures and math proceed now. | A2 live acceptance, B6 |
-| Q14 | Sleeve size for the paper account, and the per-name cap inside 5–10%. | 5% per name, sleeve supplied on the command line and printed in every result. | Paper tracking (C2 wave) |
-| Q15 | Which sector is the hedge sector, once the beta report exists? | None selected; universe is tech only until a sector is recorded. | Universe freeze for B6 |
-| Q16 | Score threshold for "we would take this trade", and the paper-trading period before it is frozen. | No threshold; every candidate is labelled research. | Recommendation publication (C3) |
-| Q17 | Whether pre-regime history (March 2022 → January 2025 for Massive quotes) may be used as a training set with the regime as the held-out set, as proposed in C3. | Use it, labelled, for exploration; report regime-only figures beside it. | B4 |
-| Q18 | Should the portfolio layer offer the optional Kelly sizing mode described in section 4.2a, and at which fraction? It sizes paper only and can only reduce below the per-name cap. | Off by default; quarter Kelly when enabled; abstain when the estimate is unavailable. | Portfolio layer (B3) |
-| Q7 | One shared workspace for JJ and Sharon at the default `run.app` URL? | Two allowlisted identities, one workspace, default URL, no public signup. | Hosted identity |
-| Q11 | GCP region, billing-alert recipients, recovery targets. | `us-central1`; daily logical backup; 24h recovery point, 4h recovery time. | Cloud deployment |
+| ID | Question | Resolution |
+|---|---|---|
+| Q13 | Which vendor supplies historical close bid/ask for options, and the earnings calendar? | Massive Options Advanced ($199/month, quotes and 5+ years, https://massive.com/pricing?product=options) plus the Massive Benzinga Earnings add-on ($99/month, https://massive.com/partners/benzinga). ThetaData is optional and deferred. |
+| Q14 | Sleeve size and the per-name cap inside 5–10%. | `--sleeve` default 0.05 of `--account-equity` (default $100,000), refused above 0.25 without `--allow-large-sleeve`; `--per-name-cap` default 0.05 of the sleeve, refused above 0.10. |
+| Q15 | Which sector is the diversifier? | `--diversifier-sector`, default none; run `options hedge-sector` first. |
+| Q16 | Score threshold for "we would take this trade". | `--threshold` default 0.60 on the 0–1 score, labelled uncalibrated until the B6 calibration table exists; `options threshold set` persists another value per score version. |
+| Q17 | May pre-regime history be used as a training set? | `--training current-regime` by default; `--training pre-regime` is opt-in and uses history back to March 2022; `--regime-start` defaults to 2025-01-20. |
+| Q18 | Kelly sizing mode and fraction. | `--sizing fixed-cap` by default; `--sizing kelly` with `--kelly-fraction` default 0.25, reduce-only inside the cap. |
 
 ## Superseded questions
 
-Q1–Q6, Q8–Q10 and Q12 from the 18–19 September draft are answered by S1–S14
-above or by the credentials audit; their earlier text is in the git history of
-this file. Q12's "Massive only" decision stands for the *port design* but not for
-procurement, which S13 reopened.
+Q1–Q12 from the 18–19 September draft are answered by S1–S14 above, by Q13, or
+retired with the cloud work (Q7 shared hosted workspace, Q11 cloud region and
+recovery targets); their earlier text is in the git history of this file.
+Q12's "Massive only" decision now stands for both the port design and
+procurement.

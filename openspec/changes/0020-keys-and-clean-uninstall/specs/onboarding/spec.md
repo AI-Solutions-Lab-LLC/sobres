@@ -45,7 +45,8 @@ key, the Alpaca pair and its environment, and the Massive key. This supersedes
 ### Requirement: The Massive key is a declared, verifiable setting
 
 `massive_api_key` (`SOBRES_MASSIVE_API_KEY`) SHALL be a secret setting with a
-live validator, a doctor check, and a Secret Manager name.
+live validator and a doctor check. (Its Secret Manager name and the cloud-mode
+scenario were removed by 0021.)
 
 #### Scenario: Massive key verified with one request
 - **WHEN** the Massive key is verified
@@ -53,11 +54,6 @@ live validator, a doctor check, and a Secret Manager name.
   key only in an `Authorization: Bearer` header, 200 SHALL be accepted, any other
   status SHALL be rejected naming it, and a transport error SHALL be reported
   without raising
-
-#### Scenario: Massive key in cloud mode
-- **WHEN** `secrets_backend` is `gcp`
-- **THEN** `massive_api_key` SHALL map to the optional secret
-  `sobres-api-key-massive-key` and SHALL never be written to the config file
 
 ### Requirement: The Alpaca pair is verified as a pair
 

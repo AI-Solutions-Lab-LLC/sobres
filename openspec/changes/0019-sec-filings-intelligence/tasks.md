@@ -1,6 +1,6 @@
 # Tasks — 0019 SEC filings intelligence
 
-Planning only; every task unchecked. Each names the test that proves it. Test
+Planning only; every task unchecked except H4, which ADR 0002 records. Each names the test that proves it. Test
 paths are planned locations. Wave A needs no key of any kind; Wave C needs an
 Anthropic key; Wave D needs the 0018 universe and price data.
 
@@ -12,12 +12,10 @@ Anthropic key; Wave D needs the 0018 universe and price data.
 - [ ] **H2 — Loughran–McDonald word lists.** Record the license terms for the
   master dictionary and whether our use is permitted; if not, substitute a
   permitted list and note the change. Blocks B2.
-- [ ] **H4 — vector store decision.** Confirm or overturn ADR 0002 (Pinecone
-  Serverless hosted, sqlite-vec local) in #93; create the Pinecone project and
-  enter the key through `sobres secrets set` when B6 starts. Blocks B6's hosted adapter only.
-- [ ] **H3 — Anthropic key and budget.** Create the key, store it through the
-  0018 secrets flow (Secret Manager in cloud mode), set the per-run budget.
-  Blocks C1.
+- [x] **H4 — vector store decision.** Decided 2026-09-28: sqlite-vec inside the
+  local SQLite database, recorded in ADR 0002; #93 closes when this merges.
+- [ ] **H3 — Anthropic key and budget.** Create the key, store it in the local
+  `0600` config file through `sobres config`, set the per-run budget. Blocks C1.
 
 ## Wave A — EDGAR provider and parsing (keyless)
 
@@ -51,10 +49,11 @@ Anthropic key; Wave D needs the 0018 universe and price data.
   → `tests/core/test_filings_events.py` (SF14, SF15, SF16)
 - [ ] **B5. `filings diff|risk|score|events|insiders|letters|embed`.**
   → `tests/cli/test_filings.py` (SF20, SF21)
-- [ ] **B6. Retrieval index.** `VectorIndex` port, sqlite-vec adapter (local
-  default), Pinecone adapter (hosted; after the ADR 0002 decision in #93), fake;
-  conformance suite with the `as_of` filter and the embedder-mismatch refusal;
-  `filings search`; settings and `provider:pinecone` doctor check.
+- [ ] **B6. Retrieval index.** `VectorIndex` port, sqlite-vec adapter inside the
+  existing SQLite database, fake; conformance suite with the `as_of` filter and
+  the embedder-mismatch refusal; `filings search`; `extra:vectors` doctor check
+  (sqlite-vec loadable); record query latency on the full corpus in the
+  design's section 1.
   → `tests/data/test_vector_index.py` (SF22), `tests/cli/test_filings.py::test_search_respects_as_of`
 
 ## Wave C — the LLM step
@@ -65,7 +64,6 @@ Anthropic key; Wave D needs the 0018 universe and price data.
 - [ ] **C2. Taxonomy prompt v1 and change-summary prompt v1**, versioned files;
   `filings risk` and `filings diff` show labels and summaries.
   → `tests/cli/test_filings.py::test_llm_labels_are_displayed_with_versions`
-- [ ] **C3. Vertex embedder for the hosted profile.** → `tests/data/test_embedders.py::TestVertex` (recorded)
 
 ## Wave D — evidence and the 0018 join
 
@@ -78,12 +76,14 @@ Anthropic key; Wave D needs the 0018 universe and price data.
 - [ ] **D4. Propose surviving features as 0018 score components** in a new score
   version; `available_at` join at the entry cutoff. → `tests/core/test_options_score.py::test_filings_components_respect_available_at` (SF19)
 
-## Wave E — website and hosting
+## Wave E — local web UI
 
-- [ ] **E1. Views** for score table, diff with quoted passages, risk taxonomy,
-  events and insiders; the research label. → `tests/ui/test_frontend_source.py`
-- [ ] **E2. Hosted profile** exposes the read commands; the daily job syncs new
-  filings for the universe under the request and LLM budgets.
-  → `tests/api/test_hosted_options.py::test_filings_reads_are_exposed`
+- [ ] **E1. Views** in the local web UI for score table, diff with quoted
+  passages, risk taxonomy, events and insiders; the research label.
+  → `tests/ui/test_frontend_source.py`
+- [ ] **E2. Incremental sync.** `filings sync --since-last` fetches only new
+  filings for the universe under the request and LLM budgets, run by hand or
+  from the user's own scheduler (cron, launchd).
+  → `tests/cli/test_filings.py::test_sync_since_last_fetches_only_new_filings`
 - [ ] **E3. Home page and INSTALLATION.md** updated when the commands ship; the
   roadmap entry moves to "what ships today". → `tests/ui/test_site_source.py`

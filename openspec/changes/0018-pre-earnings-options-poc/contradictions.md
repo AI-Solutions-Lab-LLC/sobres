@@ -48,13 +48,16 @@ entitlement exists today, and no ThetaData credential exists at all.
 **Compute and cost:** see C7 for the request counts. The difference between the
 two shapes is roughly two orders of magnitude in requests for the same backtest.
 
-**Resolution assumed:** the owned `OptionsDataSource` port has an
-`eod_quotes(underlying, expiries, session)` capability and every adapter declares
-whether it supplies it natively or by aggregation. Procurement stays a human
-task (H1); the recommendation to discuss on the call is: ThetaData (or an
-equivalent EOD product) for the one-time historical backfill, published as
-immutable Parquet artifacts, and Massive for daily current data only if its
-entitlement is upgraded. No purchase is implied by this change.
+**Resolution (decided 28 September 2026, H1):** buy Massive Options Advanced
+($199/month, https://massive.com/pricing?product=options), the only Massive
+tier with quotes, and use its Flat Files for the one-time historical backfill,
+written once as immutable local Parquet files, and REST for the daily scan.
+Each daily quote file is streamed, filtered to the contracts inside the event
+windows and discarded, so the full OPRA archive never sits on disk. The
+owned `OptionsDataSource` port has an `eod_quotes(underlying, expiries, session)`
+capability and every adapter declares whether it supplies it natively or by
+aggregation. ThetaData stays a possible later adapter behind the same port and
+is not required.
 
 ## C3 — The regime window makes the sample too small for the statistics the earlier draft promised
 
@@ -72,12 +75,14 @@ and any parameter sweep (C8) over it will find a spurious best cell.
 
 **Resolution assumed:** consistent with S12, promotion gates are replaced by a
 scoring system with a held-out calibration table, and no pass/fail claim is
-made. The proposed compromise for Q17: use pre-regime history (Massive quote
-history begins March 2022; ThetaData earlier) as the *exploration and weight
-fitting* set, and the regime window as the untouched confirmation set. That
-turns Sharon's regime hypothesis into something the report can test — do the
-same rules behave differently after January 2025? — instead of an assumption
-that discards most of the data. Regime-only figures are always shown beside it.
+made. Q17 is resolved as a parameter (28 September 2026): `--training
+current-regime` is the default, and `--training pre-regime` opts in to using
+pre-regime history (Massive quote history begins March 2022) as the
+*exploration and weight fitting* set, with the regime window, starting at
+`--regime-start` (default 2025-01-20), as the untouched confirmation set. That
+lets the report test Sharon's regime hypothesis (do the same rules behave
+differently after January 2025?) without discarding most of the data by
+default. Regime-only figures are always shown beside it.
 
 ## C4 — A 5-cent spread and a $200B cap ceiling pull in opposite directions
 
@@ -113,10 +118,13 @@ a $150 stock.
 
 **Resolution assumed:** two result layers. The primary ledger is equal-unit (one
 contract per event), which is what the score is calibrated on and does not
-depend on the sleeve. The portfolio layer takes the sleeve as an explicit
-command-line input, applies the per-name cap (default 5%, refused above 10%),
-buys whole contracts, and reports how many candidates were unaffordable at that
-sleeve. It never sizes real money and it prints the sleeve in every result.
+depend on the sleeve. The portfolio layer takes the sleeve as a command-line
+parameter (`--sleeve`, default 0.05 of `--account-equity` $100,000, refused
+above 0.25 without an explicit override), applies the per-name cap
+(`--per-name-cap`, default 5%, refused above 10%), buys whole contracts, and
+reports how many candidates were unaffordable at that sleeve. It never sizes
+real money and it prints the sleeve in every result. Q14 is resolved by these
+parameters (28 September 2026).
 
 ## C13 — Kelly sizing needs an edge estimate the sample cannot support
 
@@ -154,8 +162,9 @@ which is out of scope.
 
 **Resolution assumed:** a `hedge-sector` report computes each sector ETF's
 rolling 252-session beta and correlation to a tech proxy with the existing
-`core.risk.beta`, prints them, and the owners pick a sector as a recorded
-decision. The spec calls it a *diversifier*, and the UI never labels it a
+`core.risk.beta`, prints them, and a sector enters the universe only through
+`--diversifier-sector` (default none; Q15 resolved 28 September 2026). The spec
+calls it a *diversifier*, and the UI never labels it a
 hedge unless the measured beta is negative over the whole window.
 
 ## C7 — Compute is cheap; the data pulls are not
@@ -164,9 +173,8 @@ hedge unless the measured beta is negative over the whole window.
 rule, for every event in the window, with three prior events per name.
 
 **Compute:** once quotes are cached, evaluating a few hundred variants over a
-few thousand events is seconds to minutes in pandas; a Cloud Run Job at 1 vCPU
-and a 30-minute limit is ample for the daily scan and even for a full re-run.
-The cost is in the data:
+few thousand events is seconds to minutes in pandas on a laptop, for the daily
+scan and even for a full re-run. The cost is in the data:
 
 | Item | Rough count | Basis |
 |---|---|---|
@@ -175,13 +183,14 @@ The cost is in the data:
 | Contract-session quotes, events | 300,000–400,000 | product of the two rows above |
 | IV-rank history | ~250,000 | 250 names × 252 sessions × a few ATM contracts, or one vendor IV series per name |
 | Massive tick-quote requests for the same | ~600,000 | one request per contract-session |
-| ThetaData bulk EOD requests | ~10,000–20,000 | one request per underlying, expiry and session range |
+| Massive quote Flat Files | one daily file per session in the window | bulk download, filtered locally to the contracts above |
 
 **Resolution assumed:** the historical backfill is a one-time, locally run,
-budgeted job whose output is published as immutable Parquet artifacts (GCS in
-the hosted profile, SQLite blobs locally); the cloud only ever reads them. Quotes
-never enter Firestore. The daily scan touches only today's universe. Every fetch
-carries a request budget and stops with a reason when it is spent.
+budgeted job, reading Massive Flat Files where that is cheaper than REST, whose
+output is written as immutable Parquet files under the user data directory;
+SQLite holds only the manifests and pointers. The daily scan touches only
+today's universe. Every fetch carries a request budget and stops with a reason
+when it is spent.
 
 ## C8 — A data-driven grid over four seasons is a multiple-testing machine
 

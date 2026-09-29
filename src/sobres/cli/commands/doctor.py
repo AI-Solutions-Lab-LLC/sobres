@@ -75,13 +75,6 @@ class DoctorParams(Params):
         default=False, description="Apply every safe registered repair; never touches secrets."
     )
     strict: bool = Field(default=False, description="Exit 1 on warnings as well as failures.")
-    cloud: bool = Field(
-        default=False,
-        description=(
-            "Also check the hosted profile: gcloud login, project, Terraform, state bucket, "
-            "IAM and every Secret Manager secret by name (never a value)."
-        ),
-    )
     keys: bool = Field(
         default=False,
         description=(
@@ -119,7 +112,7 @@ def build_report(reports: list[CheckReport], *, strict: bool) -> DoctorReport:
     "doctor", "Diagnose the install; every failing line says how to fix it.", result=DoctorReport
 )
 def doctor(p: DoctorParams, ctx: Context) -> DoctorReport:
-    reports = run_checks(ctx, offline=p.offline, fix=p.fix, cloud=p.cloud)
+    reports = run_checks(ctx, offline=p.offline, fix=p.fix)
     if _collect_keys(p, ctx):
         reports = _rerun(ctx, p)
     report = build_report(reports, strict=p.strict)
@@ -142,13 +135,6 @@ def _collect_keys(p: DoctorParams, ctx: Context) -> bool:
         return False
     from sobres.cli.commands.init import essential_keys, prompt_for_keys
 
-    if ctx.config.cloud_mode:
-        if p.keys:
-            ctx.note(
-                "cloud mode keeps API keys in Secret Manager: run `sobres doctor --cloud` "
-                "(it offers each missing one) or `sobres secrets set <key>`"
-            )
-        return False
     keys = essential_keys()
     unset = [s for s in keys if ctx.config.get(s.key) in (None, "")]
     if not p.keys:
@@ -182,6 +168,6 @@ def _rerun(ctx: Context, p: DoctorParams) -> list[CheckReport]:
         fmt=ctx.fmt,
     )
     try:
-        return run_checks(fresh, offline=p.offline, fix=p.fix, cloud=p.cloud)
+        return run_checks(fresh, offline=p.offline, fix=p.fix)
     finally:
         fresh.close()

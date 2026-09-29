@@ -53,7 +53,7 @@ def test_dockerfile_makes_the_cli_the_entrypoint_with_no_container_code_path() -
     assert "EXPOSE 8787" in text
     assert "HEALTHCHECK" in text and '"deploy", "health"' in text
     assert "SOBRES_LOG_FORMAT=json" in text and "SOBRES_LOG_FILE" not in text
-    assert "[data,econ,web,otel,cloud]" in text  # tracing inert without OTEL_*; Firestore adapter
+    assert "[data,econ,web,otel]" in text  # tracing inert without OTEL_*
 
 
 # ------------------------------------------------------------- data on a volume

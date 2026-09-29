@@ -25,7 +25,6 @@ from pydantic import BaseModel, ValidationError
 
 from sobres.__about__ import __version__
 from sobres.api import auth
-from sobres.api import identity as ident
 from sobres.api.jobs import JobRunner, job_event
 from sobres.cli.context import Context
 from sobres.config import Config, display_value, process_environment, resolve
@@ -42,29 +41,12 @@ from sobres.doctor import run_checks
 from sobres.observability import get_logger, new_run_id, run_id, span
 from sobres.observability.tracing import current_trace_ids
 from sobres.registry import Command, all_commands, command_schema, validate_params
-from sobres.settings import (
-    AUTH_ALLOWLIST,
-    AUTH_BACKEND,
-    FIREBASE_WEB_KEY,
-    SESSION_SIGNING_KEY,
-    all_settings,
-    get_setting,
-)
+from sobres.settings import all_settings, get_setting
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 API_PREFIX = "/api/v1"
 READINESS_CHECKS = ("config-file", "db-reachable", "db-schema", "disk-space", "data-volume")
-PUBLIC_PATHS = {
-    f"{API_PREFIX}/health",
-    f"{API_PREFIX}/auth/login",
-    f"{API_PREFIX}/auth/logout",
-    f"{API_PREFIX}/auth/session",
-    f"{API_PREFIX}/auth/me",
-}
-OWNER_ONLY_PATHS = {f"{API_PREFIX}/settings"}
-OWNER_ONLY_SUFFIXES = ("/verify", "/cancel")
-"""Under managed sign-in a viewer runs and reads; changing settings or cancelling jobs is
-an owner's action (0018 OH6: explicit role checks on configuration changes)."""
+PUBLIC_PATHS = {f"{API_PREFIX}/health", f"{API_PREFIX}/auth/login", f"{API_PREFIX}/auth/logout"}
 STATUS_FOR: dict[type[SobresError], int] = {
     UsageError: 400,
     ConfigurationError: 400,
@@ -75,10 +57,6 @@ STATUS_FOR: dict[type[SobresError], int] = {
 
 class LoginBody(BaseModel):
     token: str
-
-
-class SessionBody(BaseModel):
-    id_token: str
 
 
 class SettingBody(BaseModel):
@@ -99,17 +77,6 @@ class AppState:
     require_token: bool
     sources: dict[str, Any] = field(default_factory=dict)
     limiter: auth.RateLimiter = field(default_factory=auth.RateLimiter)
-    auth_backend: str = "token"
-    allowlist: ident.Allowlist | None = None
-    sessions: ident.SessionCodec | None = None
-    verifier: ident.IdentityVerifier | None = None
-    firebase: dict[str, str] | None = None
-    """Public browser configuration for the Firebase SDK (never a credential)."""
-
-    def session_of(self, request: Request) -> ident.Session | None:
-        if self.sessions is None:
-            return None
-        return self.sessions.decode(request.cookies.get(ident.SESSION_COOKIE), now=int(time.time()))
 
     def context(self) -> Context:
         return Context(
@@ -130,7 +97,6 @@ def create_app(
     sources: dict[str, Any] | None = None,
     start_worker: bool = True,
     static_dir: Path | None = None,
-    verifier: ident.IdentityVerifier | None = None,
 ) -> FastAPI:
     """Build the application over one resolved configuration and one opened storage."""
     env = process_environment() if environ is None else dict(environ)
@@ -138,7 +104,6 @@ def create_app(
     if config.error is not None:
         raise config.error
     require_data_volume(config)
-    managed = _managed_sign_in(config, verifier)
     storage = open_storage(config.db_url, OpenOptions())
     runner = JobRunner(storage, config, env, sources=sources)
     state = AppState(
@@ -146,9 +111,8 @@ def create_app(
         config=config,
         storage=storage,
         runner=runner,
-        require_token=require_token and managed is None,
+        require_token=require_token,
         sources=dict(sources or {}),
-        **(managed or {}),
     )
     app = FastAPI(
         title="sobres",
@@ -264,7 +228,6 @@ def create_app(
             "ready": not any(s == "fail" for s in checks.values()),
             "checks": checks,
             "token_required": state.require_token,
-            "auth": {"backend": state.auth_backend, "firebase": state.firebase},
         }
 
     @app.get(f"{API_PREFIX}/commands", tags=["meta"])
@@ -274,8 +237,6 @@ def create_app(
     @app.post(f"{API_PREFIX}/auth/login", tags=["auth"])
     def login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
         source = request.client.host if request.client else "unknown"
-        if state.sessions is not None:  # no shared-token path beside managed sign-in (OH6)
-            return _unauthorized("this server uses managed sign-in: POST /api/v1/auth/session")  # type: ignore[return-value]
         if state.require_token and not state.limiter.allow(source):
             return JSONResponse({"error": "too many attempts"}, status_code=429)  # type: ignore[return-value]
         if not state.require_token:
@@ -290,53 +251,7 @@ def create_app(
     @app.post(f"{API_PREFIX}/auth/logout", tags=["auth"])
     def logout(response: Response) -> dict[str, Any]:
         response.delete_cookie(auth.COOKIE_NAME)
-        response.delete_cookie(ident.SESSION_COOKIE)
         return {"ok": True}
-
-    @app.post(f"{API_PREFIX}/auth/session", tags=["auth"])
-    def session_create(body: SessionBody, request: Request, response: Response) -> dict[str, Any]:
-        """Exchange a fresh identity token for a signed session cookie (OH18)."""
-        if state.sessions is None or state.verifier is None or state.allowlist is None:
-            return _unauthorized("this server does not use managed sign-in")  # type: ignore[return-value]
-        source = request.client.host if request.client else "unknown"
-        if not state.limiter.allow(source):
-            return JSONResponse({"error": "too many attempts"}, status_code=429)  # type: ignore[return-value]
-        try:
-            who = state.verifier.verify(body.id_token)
-        except ident.IdentityError as exc:
-            log.warning("auth.rejected", reason=str(exc))
-            return _unauthorized("the sign-in could not be verified; sign in again")  # type: ignore[return-value]
-        if not who.email or not who.email_verified:
-            return _forbidden("a verified email address is required")  # type: ignore[return-value]
-        role = state.allowlist.role_for(who.email)
-        if role is None:
-            log.warning("auth.not_allowlisted", subject=who.subject)
-            return _forbidden(  # type: ignore[return-value]
-                "that account is not on this workspace's allowlist; an owner adds it with "
-                f"sobres config set {AUTH_ALLOWLIST.key} ..."
-            )
-        token, session = state.sessions.issue(who, role, now=int(time.time()))
-        response.set_cookie(
-            ident.SESSION_COOKIE,
-            token,
-            max_age=ident.SESSION_TTL_S,
-            httponly=True,
-            samesite="strict",
-            secure=True,
-            path="/",
-        )
-        return {"ok": True, **_session_view(session)}
-
-    @app.get(f"{API_PREFIX}/auth/me", tags=["auth"])
-    def session_me(request: Request) -> dict[str, Any]:
-        """Who the browser is signed in as, and the CSRF token its requests must echo."""
-        if state.sessions is None:
-            signed_in = not state.require_token or _token_presented(request, state)
-            return {"signed_in": signed_in, "backend": state.auth_backend}
-        session = state.session_of(request)
-        if session is None:
-            return {"signed_in": False, "backend": state.auth_backend}
-        return {"signed_in": True, "backend": state.auth_backend, **_session_view(session)}
 
     # ------------------------------------------------------------ settings
     @app.get(f"{API_PREFIX}/settings", tags=["settings"])
@@ -478,124 +393,8 @@ def _registry_name(path: str) -> str | None:
     return ".".join(path[len(API_PREFIX) + 1 :].split("/"))
 
 
-def _unauthorized(hint: str | None = None) -> JSONResponse:
-    body: dict[str, Any] = {"error": "unauthorized"}
-    if hint:
-        body["hint"] = hint
-    return JSONResponse(body, status_code=401)
-
-
-def _forbidden(hint: str) -> JSONResponse:
-    return JSONResponse({"error": "forbidden", "hint": hint}, status_code=403)
-
-
-def _session_view(session: ident.Session) -> dict[str, Any]:
-    return {
-        "email": session.email,
-        "role": session.role,
-        "provider": session.provider,
-        "csrf": session.csrf,
-        "expires_at": session.expires_at,
-    }
-
-
-def _managed_sign_in(
-    config: Config, verifier: ident.IdentityVerifier | None
-) -> dict[str, Any] | None:
-    """The firebase backend's state, or None for the deployment-token backend.
-
-    Every missing piece is a configuration error (exit 3) naming its fix, raised before
-    the server binds: a hosted profile that cannot sign anyone in must not start.
-    """
-    backend = str(config.get(AUTH_BACKEND.key) or "token")
-    if backend != "firebase":
-        return None
-    allowlist = ident.Allowlist.parse(config.get(AUTH_ALLOWLIST.key))
-    if not len(allowlist):
-        raise ConfigurationError(
-            f"auth_backend is firebase but {AUTH_ALLOWLIST.key} names nobody",
-            hint=f"run: sobres config set {AUTH_ALLOWLIST.key} you@example.com:owner",
-        )
-    api_key = str(config.get(FIREBASE_WEB_KEY.key) or "")
-    if not api_key:
-        raise ConfigurationError(
-            f"auth_backend is firebase but {FIREBASE_WEB_KEY.key} is not set",
-            hint=f"run: sobres config set {FIREBASE_WEB_KEY.key} <browser key>  "
-            f"({FIREBASE_WEB_KEY.obtain})",
-        )
-    project = config.cloud_project()
-    if not project:
-        raise ConfigurationError(
-            "auth_backend is firebase but gcp_project is not set (the Firebase project)",
-            hint="run: sobres config set gcp_project <project-id>",
-        )
-    try:
-        sessions = ident.SessionCodec(str(config.get(SESSION_SIGNING_KEY.key) or ""))
-    except ConfigurationError as exc:
-        fix = (
-            f"run: sobres secrets set {SESSION_SIGNING_KEY.key}"
-            if config.cloud_mode
-            else f"run: sobres config set {SESSION_SIGNING_KEY.key} <value>"
-        )
-        raise ConfigurationError(str(exc), hint=f"{fix}  ({SESSION_SIGNING_KEY.obtain})") from exc
-    if verifier is None:
-        from sobres.cloud.identity import FirebaseIdentityVerifier
-
-        verifier = FirebaseIdentityVerifier(project)
-    return {
-        "auth_backend": backend,
-        "allowlist": allowlist,
-        "sessions": sessions,
-        "verifier": verifier,
-        "firebase": {
-            "api_key": api_key,
-            "auth_domain": f"{project}.firebaseapp.com",
-            "project_id": project,
-        },
-    }
-
-
-def _token_presented(request: Request, state: AppState) -> bool:
-    presented = None
-    header = request.headers.get("authorization", "")
-    if header.lower().startswith("bearer "):
-        presented = header[7:].strip()
-    elif auth.COOKIE_NAME in request.cookies:
-        presented = request.cookies[auth.COOKIE_NAME]
-    return bool(presented) and auth.verify_token(
-        presented or "", auth.stored_token(state.storage.kv)
-    )
-
-
-def _authorize_session(request: Request, state: AppState) -> Response | None:
-    """Managed sign-in: a valid session cookie, its CSRF token on writes, and roles.
-
-    The deployment token is not honoured here in any form (OH6: no local shared-token
-    bypass), and a token in the query string is refused as always.
-    """
-    path = request.url.path
-    if not path.startswith(API_PREFIX):
-        return None  # the page itself is public; every API call is not
-    if "token" in request.query_params:
-        return _unauthorized()
-    if path in PUBLIC_PATHS:
-        return None
-    session = state.session_of(request)
-    if session is None:
-        return _unauthorized("sign in first")
-    if request.method not in ident.SAFE_METHODS:
-        if not ident.csrf_matches(session, request.headers.get(ident.CSRF_HEADER)):
-            return _forbidden("missing or stale CSRF token; reload the page and try again")
-        owner_only = path in OWNER_ONLY_PATHS or path.endswith(OWNER_ONLY_SUFFIXES)
-        if owner_only and session.role != "owner":
-            return _forbidden("that action needs the owner role")
-    return None
-
-
 def _authorize(request: Request, state: AppState) -> Response | None:
     """401 for API calls without a valid token when one is required; never via query string."""
-    if state.sessions is not None:
-        return _authorize_session(request, state)
     path = request.url.path
     if not path.startswith(API_PREFIX) or path in PUBLIC_PATHS or not state.require_token:
         if "token" in request.query_params and path.startswith(API_PREFIX):

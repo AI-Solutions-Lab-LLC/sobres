@@ -1,10 +1,50 @@
 # ADR 0002: Vector store for SEC filings retrieval
 
-**Status: Proposed — awaiting owner decision (issue #93) before implementation.**
-Date: 20 September 2026. Owner's stated lean: Pinecone. Prices below were read
-from vendor pages and third-party summaries on this date and are quoted as
-list prices at our scale; every one must be re-checked at purchase. This ADR
-recommends; it buys nothing and provisions nothing.
+**Status: Accepted (2026-09-28): sqlite-vec, local, for the local-first phase.**
+Proposed 20 September 2026 with a Pinecone recommendation; decided 28 September
+2026 by the owner. Issue #93 is the decision issue and can close when this
+merges.
+
+## Decision
+
+Filings retrieval (`filings search "..." --as-of DATE` and the future filings
+agent, #69) uses **sqlite-vec inside the existing SQLite database**, behind the
+`VectorIndex` port.
+
+Why:
+
+- **The owner's local-first decision (#113).** sobres is built as a local CLI
+  first, with no Google Cloud, no hosted profile and no hosted SaaS vector
+  database. That removes Pinecone, Firestore, LanceDB on GCS and every Vertex
+  option from the running, since each needs a cloud account, a service or a key
+  the local CLI should not require. The shipped cloud code was removed in 2.0.0
+  (#114).
+- **It already scored well on the criteria that remain.** In the table below
+  sqlite-vec scored 5 on cost ($0), 4 on efficiency and 4 on ease of use; its
+  low total came from "Google Cloud integration" (1), a criterion the owner has
+  now dropped. It lives inside our own SQLite file: no new store, no new
+  vendor, no secret, and the offline test suite gets a real index.
+- **Its limits are acceptable at our size.** It is single-machine and
+  single-file, with no server or replication. Its `vec0` query is brute force
+  (exact k-nearest-neighbour), which suits the planned ~200–500k chunks and
+  under 1.5 GB of vectors for one user, and would not suit millions of chunks
+  or many concurrent users. The 0019 design records the measured latency.
+
+What stays open: the `VectorIndex` port and its conformance suite are kept, so
+Pinecone, Firestore vector search or LanceDB can be added later as one new
+adapter if sobres ever needs a hosted or larger index. None is planned.
+
+The sections below are the 20 September analysis, kept as history. Its
+recommendation of Pinecone for a hosted profile is superseded by the decision
+above; its references to a hosted profile, `sobres secrets set` and the 0018
+hosting plan describe a direction that was dropped.
+
+---
+
+Original note (20 September 2026): owner's stated lean at the time: Pinecone.
+Prices below were read from vendor pages and third-party summaries on this date
+and are quoted as list prices at our scale; every one must be re-checked at
+purchase. This ADR recommends; it buys nothing and provisions nothing.
 
 ## Context
 
@@ -87,7 +127,7 @@ not cost. It is whether the better retrieval ergonomics (hybrid search,
 namespaces, rerank, a purpose-built SDK) are worth one more vendor and one more
 secret.
 
-## Recommendation
+## Recommendation (20 September 2026, superseded)
 
 1. **Pinecone Serverless as the hosted retrieval adapter**, matching the
    owner's lean: start on Starter ($0); move to Standard ($50/month minimum)
@@ -112,7 +152,7 @@ secret.
 5. **Change scores stay in numpy over SQLite** — no vector database is involved
    in the 0019 features themselves; that part of the design is unchanged.
 
-## Consequences
+## Consequences (of the superseded recommendation)
 
 - New settings: `SOBRES_VECTOR_INDEX` (`sqlite` default, `pinecone`,
   later `firestore` | `lancedb`), `SOBRES_PINECONE_API_KEY` (secret),

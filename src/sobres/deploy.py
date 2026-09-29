@@ -56,8 +56,6 @@ def data_volume_status(config: Config) -> CheckResult:
     """Is the database's directory writable? Outside a container this is a skip."""
     if not in_container(config):
         return CheckResult("skip", "not running in the container image")
-    if config.cloud_mode:
-        return CheckResult("skip", "cloud mode: no local database on a volume")
     path = _sqlite_file(config.db_url)
     if path is None:
         return CheckResult(
@@ -127,27 +125,14 @@ def _report(name: str, result: CheckResult) -> CheckReport:
 
 
 def deployment_reports(
-    config: Config, *, host: str, port: int, token_configured: bool | None
+    config: Config, *, host: str, port: int, token_configured: bool
 ) -> list[CheckReport]:
-    """The deployment-specific lines: image, bind, exposure, credentials by key.
-
-    ``token_configured`` is None in cloud mode, where there is no local database to hold
-    a token and the hosted profile authenticates with Google identity instead.
-    """
+    """The deployment-specific lines: image, bind, exposure, credentials by key."""
     reports = [
         _report("image", CheckResult("ok", f"{IMAGE}:{__version__}", detail={"image": IMAGE})),
     ]
     path = _sqlite_file(config.db_url)
-    if config.cloud_mode:
-        reports.append(
-            _report(
-                "database",
-                CheckResult(
-                    "skip", "cloud mode: state lives in the hosted profile, not on a volume"
-                ),
-            )
-        )
-    elif path is None:
+    if path is None:
         reports.append(
             _report(
                 "database",
@@ -183,11 +168,7 @@ def deployment_reports(
             ),
         )
     )
-    if token_configured is None:
-        token = CheckResult(
-            "skip", "cloud mode: the hosted profile uses Google identity, not a token"
-        )
-    elif loopback:
+    if loopback:
         token = CheckResult("ok", "token not required on loopback")
     elif token_configured:
         token = CheckResult("ok", "token required and configured (stored hashed)")

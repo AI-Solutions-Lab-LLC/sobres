@@ -141,6 +141,27 @@ def get_setting(key: str) -> Setting:
         ) from None
 
 
+# Settings a release removed, with the version that removed them. A config file written
+# by an older version may still carry one: resolution skips it, `sobres doctor` names it
+# with the fix, and `sobres config unset` accepts it. Its environment variable is read by
+# nothing, so it is ignored.
+RETIRED_SETTINGS: dict[str, str] = {
+    "gcp_project": "2.0.0",
+    "gcp_region": "2.0.0",
+    "secrets_backend": "2.0.0",
+    "cloud_env": "2.0.0",
+    "auth_backend": "2.0.0",
+    "auth_allowlist": "2.0.0",
+    "firebase_web_key": "2.0.0",
+    "session_signing_key": "2.0.0",
+}
+
+
+def retired_setting(key: str) -> str | None:
+    """The version that removed ``key``, or None when it was never retired."""
+    return RETIRED_SETTINGS.get(key)
+
+
 def is_secret_key(key: str) -> bool:
     """The masking rule from the cli-shell spec: key/token/secret in the name."""
     lowered = key.lower()
@@ -235,8 +256,7 @@ ALPACA_SECRET_KEY = declare(
         description="Alpaca API secret key matching the key id.",
         pitch=(
             "The other half of the pair: with both, `sobres trade` can act on your account. "
-            "Typed without echo, stored only in the 0600 config file (or Secret Manager in "
-            "cloud mode), and never printed."
+            "Typed without echo, stored only in the 0600 config file, and never printed."
         ),
         secret=True,
         obtain=(
@@ -448,133 +468,6 @@ PPP_STALE_YEARS = declare(
         description="Flag a PPP figure whose benchmark year is older than this many years.",
         type="int",
         default=3,
-    )
-)
-
-GCP_PROJECT = declare(
-    Setting(
-        key="gcp_project",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_GCP_PROJECT",
-        description=(
-            "Google Cloud project the hosted profile deploys into. No default: every cloud "
-            "command exits 3 naming this setting until it is set."
-        ),
-        default=None,
-        obtain="the project id (not the name or number) from the Google Cloud console",
-    )
-)
-
-GCP_REGION = declare(
-    Setting(
-        key="gcp_region",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_GCP_REGION",
-        description=(
-            "Region for Cloud Run, Firestore and the buckets (no default; the hosting "
-            "notes propose us-central1)."
-        ),
-        default=None,
-        obtain="a Cloud Run region: gcloud run regions list",
-    )
-)
-
-SECRETS_BACKEND = declare(
-    Setting(
-        key="secrets_backend",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_SECRETS_BACKEND",
-        description=(
-            "Where secret-valued settings live: 'file' (the 0600 config file) or 'gcp' "
-            "(Secret Manager in gcp_project; the config file then holds no secret)."
-        ),
-        default="file",
-        choices=("file", "gcp"),
-    )
-)
-
-CLOUD_ENV = declare(
-    Setting(
-        key="cloud_env",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_CLOUD_ENV",
-        description="Hosted environment the cloud commands act on unless --env says otherwise.",
-        default="poc",
-        choices=("smoke", "poc"),
-    )
-)
-
-AUTH_BACKEND = declare(
-    Setting(
-        key="auth_backend",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_AUTH_BACKEND",
-        description=(
-            "How the web UI signs people in: 'token' (the deployment token `sobres serve` "
-            "prints; the local and Compose default) or 'firebase' (managed Google and "
-            "email-link sign-in through Firebase Authentication, the hosted profile; ADR 0001)."
-        ),
-        default="token",
-        choices=("token", "firebase"),
-    )
-)
-
-AUTH_ALLOWLIST = declare(
-    Setting(
-        key="auth_allowlist",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_AUTH_ALLOWLIST",
-        description=(
-            "Who may sign in with the firebase backend: comma-separated verified email "
-            "addresses, each optionally followed by :owner or :viewer (default viewer). "
-            "Owners may change settings and cancel jobs; viewers run and read. Nobody else "
-            "gets a session, whatever the identity provider says."
-        ),
-        default=None,
-        obtain="the Google or email-link addresses of the people who share the workspace",
-    )
-)
-
-FIREBASE_WEB_KEY = declare(
-    Setting(
-        key="firebase_web_key",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_FIREBASE_WEB_KEY",
-        description=(
-            "The Firebase web app's browser key (the console calls it apiKey), sent to the "
-            "sign-in page so the SDK can reach Firebase Authentication. Public configuration, "
-            "not a credential: it identifies the project and grants nothing by itself. "
-            "Required with auth_backend=firebase."
-        ),
-        default=None,
-        obtain=(
-            "Firebase console → Project settings → Your apps → Web app → apiKey "
-            "(restrict it to the Identity Toolkit API)"
-        ),
-    )
-)
-
-SESSION_SIGNING_KEY = declare(
-    Setting(
-        key="session_signing_key",
-        advanced=True,
-        browser_editable=False,
-        env="SOBRES_SESSION_SIGNING_KEY",
-        description=(
-            "Signs the browser session cookie the firebase backend issues after a verified "
-            "sign-in. Random, at least 32 bytes, one per environment; rotating it signs "
-            "everyone out. Required with auth_backend=firebase."
-        ),
-        secret=True,
-        default=None,
-        obtain='generate one: python -c "import secrets; print(secrets.token_urlsafe(32))"',
     )
 )
 

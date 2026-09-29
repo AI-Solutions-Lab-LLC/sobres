@@ -1,6 +1,6 @@
 # Research and data feasibility
 
-Primary sources consulted 18 September 2026. Vendor pages are mutable; implementers
+Primary sources consulted 18 September 2026; Massive plan rows rechecked 28 September 2026. Vendor pages are mutable; implementers
 must recheck entitlements with actual credentials before acquisition. Research
 motivates controls; it does not establish that this guide is profitable.
 
@@ -23,11 +23,12 @@ decay, spot path, dividend/rate assumptions and liquidity.
 
 | Source checked | Verified public statement | Decision |
 |---|---|---|
-| [Massive options pricing](https://massive.com/pricing?product=options) | Basic $0 / 2 years; Starter $29 / 2 years; Developer $79 / 4 years; Advanced $199 / 5+ years. Quotes are listed on Advanced; current snapshot IV is distinct from historical quotes | Do not select Starter merely because it lists Greeks/IV. The REST quote endpoint is tick-level, so a close NBBO costs one request per contract-session (C7). Individual-use plans do not establish hosted sharing rights; confirm business/display terms |
-| [Massive quote flat files](https://massive.com/docs/flat-files/options/quotes) | Quote-file access is not included in Basic/Starter/Developer; history begins March 7, 2022; archives are large | Full OPRA archive download conflicts with a tiny storage budget; require bounded extraction and verified rights |
-| [ThetaData subscription docs](https://docs.thetadata.us/Articles/Getting-Started/Subscriptions.html) | Advertises one year free EOD and requires Theta Terminal. Endpoint access differs by tier; rate-limit text/tables differ | Back in scope on 20 September (S13, C2): its EOD report carries close bid/ask per contract, the shape this backtest needs; no account or credential exists; the terminal is a runtime dependency to diagnose |
-| [ThetaData pricing](https://www.thetadata.net/pricing) | Live pricing interface did not expose a reliable paid options tier quote in the retrieved text | To be quoted on the vendor call (Q13); the guide's ~$40 VALUE price remains **unverified** |
-| [ThetaData EOD behavior](https://docs.thetadata.us/Articles/Data-And-Requests/OHLC-EOD.html) | Normalized EOD reports are generated at 17:15 ET; zero-trade bars need careful interpretation | Relevant: EOD reports are generated after the close, so a same-day scan waits for them; zero-trade bars still carry quotes |
+| [Massive options pricing](https://massive.com/pricing?product=options) | Basic $0 / 2 years; Starter $29 / 2 years; Developer $79 / 4 years; Advanced $199 / 5+ years. Quotes are listed on Advanced; current snapshot IV is distinct from historical quotes | **Selected 28 September 2026: Options Advanced ($199/month)**, the only tier with quotes; 5+ years reaches March 2022. Do not select Starter merely because it lists Greeks/IV. The REST quote endpoint is tick-level, so a close NBBO costs one request per contract-session (C7); bulk backfill uses Flat Files. Individual-use plans cover the owners' own local use only |
+| [Massive Benzinga earnings](https://massive.com/docs/rest/partners/benzinga/earnings) | `GET /benzinga/v1/earnings` with `date`, `time`, `date_status`, `last_updated`; history from 2010-04-30; paid add-on, $99/month ([partner page](https://massive.com/partners/benzinga)) | **Selected 28 September 2026** as the earnings calendar; the current key gets 403 until the add-on is bought |
+| [Massive quote flat files](https://massive.com/docs/flat-files/options/quotes) | Quote-file access is not included in Basic/Starter/Developer; history begins March 7, 2022; archives are large | Stream each daily file and keep only the contracts in the event windows; never store the full archive locally |
+| [ThetaData subscription docs](https://docs.thetadata.us/Articles/Getting-Started/Subscriptions.html) | Advertises one year free EOD and requires Theta Terminal. Endpoint access differs by tier; rate-limit text/tables differ | Not required after 28 September: its EOD report carries close bid/ask per contract, so it stays a possible later adapter behind the same port; no account exists |
+| [ThetaData pricing](https://www.thetadata.net/pricing) | Live pricing interface did not expose a reliable paid options tier quote in the retrieved text | Not needed for 0018; the guide's ~$40 VALUE price remains **unverified** |
+| [ThetaData EOD behavior](https://docs.thetadata.us/Articles/Data-And-Requests/OHLC-EOD.html) | Normalized EOD reports are generated at 17:15 ET; zero-trade bars need careful interpretation | Relevant only if a ThetaData adapter is added later |
 
 Implement a repository-owned licensed CSV/Parquet import adapter first if it avoids
 committing to a vendor runtime. Contract-level samples must cover an ordinary
@@ -46,9 +47,10 @@ must not masquerade as then-known information.
 If no affordable dataset meets this, ingest a small licensed historical file set
 or begin forward paper collection; ship research/demo mode. Do not invent
 historical spreads from OHLC, backfill current IV as history, or call synthetic
-fixtures a historical strategy validation. Buying data remains a Q4/Q5 decision.
+fixtures a historical strategy validation. The purchase is decided (Q13); the
+owner subscribes before live acceptance (H3).
 
-## Infrastructure
+## Calendars and filings
 
 Official calendar/filing starting points: [FOMC meeting calendars](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm),
 [BLS release schedule](https://www.bls.gov/schedule/) for CPI/employment,
@@ -59,14 +61,8 @@ for filings. Persist observed calendar revisions. Current calendar pages do not
 alone establish historical availability; issuer IR confirmation remains a
 separate requirement for each candidate.
 
-- [Cloud Storage mount limitations](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts)
-  establish missing locking; [Cloud Run runtime contract](https://docs.cloud.google.com/run/docs/container-contract)
-  establishes ephemeral storage/lifecycle constraints. These motivate the storage
-  split and Jobs design; merely wrapping the present SQLite container is insufficient.
-- [Firestore transaction contention](https://firebase.google.com/docs/firestore/transaction-data-contention)
-  documents retryable transactions. Publish/allocate in transactions and keep
-  provider and artifact I/O outside them, with durable idempotency.
-- Live pricing sources and the workload calculation are in [hosting.md](hosting.md).
+Publish and allocate inside SQLite transactions and keep provider and artifact
+I/O outside them, with durable idempotency (OP5).
 
 Social/network collection is optional. The POC does not assume public web content
 is licensed for commercial ingestion; source rights and availability must be

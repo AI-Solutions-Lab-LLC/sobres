@@ -32,18 +32,14 @@ from sobres.config import (
     legacy_dirs,
     user_config_dir,
 )
-from sobres.core.errors import ConfigurationError, SobresError
+from sobres.core.errors import SobresError
 from sobres.data.providers import PROVIDERS
 from sobres.data.storage.base import url_scheme
 from sobres.settings import (
     ALPACA_ENVIRONMENT,
     ALPACA_KEY_ID,
     ALPACA_SECRET_KEY,
-    AUTH_ALLOWLIST,
-    AUTH_BACKEND,
-    FIREBASE_WEB_KEY,
-    GCP_PROJECT,
-    SESSION_SIGNING_KEY,
+    RETIRED_SETTINGS,
     Setting,
     all_settings,
     get_setting,
@@ -60,7 +56,6 @@ EXTRAS: dict[str, tuple[str, ...]] = {
     "opt": ("cvxpy",),
     "otel": ("opentelemetry.sdk",),
     "web": ("fastapi", "uvicorn"),
-    "cloud": ("google.cloud.firestore",),
 }
 
 
@@ -86,8 +81,6 @@ class Check:
     """Idempotent repair returning what it did, or None when not applicable."""
     network: bool = False
     touches_secret: bool = False  # always False: fixes never write secrets
-    cloud: bool = False
-    """Talks to gcloud or Terraform: run only under ``doctor --cloud`` and the cloud preflight."""
 
 
 @dataclass(frozen=True)
@@ -121,13 +114,10 @@ def run_checks(
     offline: bool = False,
     fix: bool = False,
     only: Sequence[str] | None = None,
-    cloud: bool = False,
 ) -> list[CheckReport]:
     reports: list[CheckReport] = []
     for check in _CHECKS:
         if only is not None and check.name not in only:
-            continue
-        if check.cloud and not cloud:
             continue
         if check.network and offline:
             reports.append(
@@ -405,111 +395,29 @@ declare_check(
 )
 
 
-CLOUD_MODE_SKIP = "cloud mode: no local database; state lives in the hosted profile"
-
-
-def _mode(ctx: Any) -> CheckResult:
-    """One install is all local or all cloud; a mix is a failing line with the fix."""
-    config = ctx.config
-    if not config.cloud_mode:
-        return CheckResult(
-            "ok",
-            f"local: SQLite at {config.db_url.split('://', 1)[-1].lstrip('/') or 'default'}, "
-            "API keys in the config file",
-            detail={"mode": "local"},
-        )
-    if config.db_url.startswith("firestore://"):
-        return CheckResult(
-            "ok",
-            f"cloud: state in {config.db_url}, API keys in Secret Manager in "
-            f"{config.cloud_project() or '<project>'}",
-            detail={"mode": "cloud", "db_url": config.db_url},
-        )
-    conflict = config.local_database_conflict()
-    if conflict is not None and conflict != "default":
-        return CheckResult(
-            "fail",
-            f"cloud mode, yet a local SQLite database is configured (db_url from {conflict})",
-            "one or the other: sobres config unset db_url  (or make it local: "
-            "sobres init --mode local)",
-            detail={"mode": "cloud", "db_url_source": conflict},
-        )
-    project = config.cloud_project()
-    if not project:
-        return CheckResult(
-            "warn",
-            "cloud mode without a project",
-            "run: sobres init --mode cloud  (asks for the project and region)",
-            detail={"mode": "cloud"},
-        )
+def _retired_settings(ctx: Any) -> CheckResult:
+    """A config file from an older version may carry settings a release removed (0021)."""
+    retired = ctx.config.retired_keys
+    if not retired:
+        return CheckResult("ok", "no retired settings in the config file")
+    named = ", ".join(f"{key} (removed in {RETIRED_SETTINGS[key]})" for key in retired)
     return CheckResult(
-        "ok",
-        f"cloud: no local database; API keys in Secret Manager in {project}",
-        detail={"mode": "cloud", "project": project},
+        "warn",
+        f"the config file carries retired settings, now ignored: {named}",
+        "run: " + " && ".join(f"sobres config unset {key}" for key in retired),
+        detail={"retired": retired},
     )
 
 
-declare_check(Check("mode", "configuration", _mode))
+declare_check(Check("retired-settings", "configuration", _retired_settings))
 
 
 def _auth(ctx: Any) -> CheckResult:
-    """Which sign-in the web UI uses, and whether the managed one can actually sign anyone in."""
-    from sobres.api.identity import Allowlist, validate_signing_key
-
-    config = ctx.config
-    backend = str(config.get(AUTH_BACKEND.key) or "token")
-    if backend != "firebase":
-        return CheckResult(
-            "ok",
-            "token: the deployment token `sobres serve` prints (loopback needs none)",
-            detail={"backend": backend},
-        )
-    try:
-        allowlist = Allowlist.parse(config.get(AUTH_ALLOWLIST.key))
-    except ConfigurationError as exc:
-        return CheckResult("fail", f"firebase: {exc}", exc.hint, detail={"backend": backend})
-    if not len(allowlist):
-        return CheckResult(
-            "fail",
-            f"firebase: {AUTH_ALLOWLIST.key} names nobody, so nobody can sign in",
-            f"run: sobres config set {AUTH_ALLOWLIST.key} you@example.com:owner,them@example.com",
-            detail={"backend": backend},
-        )
-    if not config.get(FIREBASE_WEB_KEY.key):
-        return CheckResult(
-            "fail",
-            f"firebase: {FIREBASE_WEB_KEY.key} is not set; the sign-in page cannot load the SDK",
-            f"run: sobres config set {FIREBASE_WEB_KEY.key} <browser key>  "
-            f"({FIREBASE_WEB_KEY.obtain})",
-            detail={"backend": backend},
-        )
-    project = config.get(GCP_PROJECT.key)
-    if not project:
-        return CheckResult(
-            "fail",
-            "firebase: gcp_project is not set (identity tokens are verified against it)",
-            f"run: sobres config set {GCP_PROJECT.key} <project-id>",
-            detail={"backend": backend},
-        )
-    try:
-        validate_signing_key(str(config.get(SESSION_SIGNING_KEY.key) or "") or None)
-    except ConfigurationError as exc:
-        fix = (
-            f"run: sobres secrets set {SESSION_SIGNING_KEY.key}"
-            if config.cloud_mode
-            else f"run: sobres config set {SESSION_SIGNING_KEY.key} <value>"
-        )
-        return CheckResult(
-            "fail",
-            f"firebase: {exc}",
-            f"{fix}  ({SESSION_SIGNING_KEY.obtain})",
-            detail={"backend": backend},
-        )
+    """How the web UI signs people in: the deployment token."""
     return CheckResult(
         "ok",
-        f"firebase: {len(allowlist)} allowlisted ({allowlist.owners} owner), sessions signed, "
-        f"project {project}",
-        detail={"backend": backend, "allowlisted": len(allowlist), "owners": allowlist.owners},
+        "token: the deployment token `sobres serve` prints (loopback needs none)",
+        detail={"backend": "token"},
     )
 
 
@@ -517,12 +425,13 @@ declare_check(Check("auth", "configuration", _auth))
 
 
 def _db_url(ctx: Any) -> CheckResult:
-    if ctx.config.cloud_mode:
-        return CheckResult("skip", CLOUD_MODE_SKIP)
     url = ctx.config.db_url
     scheme = url_scheme(url)
-    from sobres.data.storage.base import registered_backends
+    from sobres.data.storage.base import registered_backends, removed_backend_error
 
+    removed = removed_backend_error(scheme)
+    if removed is not None:
+        return CheckResult("fail", removed.message, removed.hint)
     if scheme not in registered_backends():
         return CheckResult(
             "fail",
@@ -536,8 +445,6 @@ declare_check(Check("db-url", "storage", _db_url))
 
 
 def _db_reachable(ctx: Any) -> CheckResult:
-    if ctx.config.cloud_mode:
-        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     if not storage.integrity_check():
         return CheckResult(
@@ -555,8 +462,6 @@ declare_check(Check("db-reachable", "storage", _db_reachable))
 
 
 def _db_schema(ctx: Any) -> CheckResult:
-    if ctx.config.cloud_mode:
-        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     pending = storage.pending_migrations()
     if pending:
@@ -577,8 +482,6 @@ declare_check(Check("db-schema", "storage", _db_schema, fix=_fix_db_schema))
 
 
 def _cache(ctx: Any) -> CheckResult:
-    if ctx.config.cloud_mode:
-        return CheckResult("skip", CLOUD_MODE_SKIP)
     stats = ctx.storage.observations.cache_stats()
     if stats.entries == 0:
         return CheckResult("ok", "cache is empty")
@@ -597,8 +500,6 @@ declare_check(Check("cache", "storage", _cache))
 
 
 def _disk_space(ctx: Any) -> CheckResult:
-    if ctx.config.cloud_mode:
-        return CheckResult("skip", CLOUD_MODE_SKIP)
     storage = ctx.storage
     location = Path(storage.location) if storage.location != ":memory:" else Path.cwd()
     probe = location if location.exists() else location.parent
@@ -705,10 +606,7 @@ def setting_for(key: str) -> Setting:
 # The deployment checks (0005) live beside the deployment knowledge; importing
 # them here is what registers them, so `sobres doctor` in the container reports
 # the data mount and the user it runs as.
-# The cloud profile's checks (0018 D4) register the same way; they run only under
-# `doctor --cloud` and the `deploy cloud-run` preflight.
-from sobres import cloud as _cloud  # noqa: E402
 from sobres import deploy as _deploy  # noqa: E402
 
 __all__ = ["Check", "CheckReport", "CheckResult", "all_checks", "declare_check", "run_checks"]
-_ = (_deploy, _cloud)
+_ = _deploy
