@@ -18,7 +18,7 @@ import shutil
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -340,6 +340,37 @@ def _setting_check(setting: Setting) -> Callable[[Any], CheckResult]:
 
 for _setting in all_settings():
     declare_check(Check(f"setting:{_setting.key}", "settings", _setting_check(_setting)))
+
+
+def _options_config(ctx: Any) -> CheckResult:
+    """The options research settings: a parseable study start, a positive budget, a key."""
+    start = ctx.config.get("options_study_start")
+    if start not in (None, ""):
+        try:
+            date.fromisoformat(str(start))
+        except ValueError:
+            return CheckResult(
+                "fail",
+                f"options_study_start {start!r} is not a YYYY-MM-DD date",
+                "run: sobres config set options_study_start 2021-01-04",
+            )
+    budget = ctx.config.get("options_request_budget")
+    if budget not in (None, "") and int(budget) < 1:
+        return CheckResult(
+            "fail",
+            f"options_request_budget must be at least 1; got {budget}",
+            "run: sobres config set options_request_budget 50000",
+        )
+    if ctx.config.get("massive_api_key") in (None, ""):
+        return CheckResult(
+            "ok",
+            "options settings are valid; massive_api_key is not set, so live options "
+            "reads are unavailable",
+        )
+    return CheckResult("ok", "options settings are valid")
+
+
+declare_check(Check("options-config", "settings", _options_config))
 
 
 def _setting_live_check(setting: Setting) -> Callable[[Any], CheckResult]:

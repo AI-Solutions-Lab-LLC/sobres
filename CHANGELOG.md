@@ -11,6 +11,14 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Options and earnings data ports (`OptionsDataSource`, `EarningsCalendarSource`) with
+  capability declarations and a shared conformance suite (0018, #116).
+- Settings `SOBRES_OPTIONS_PROVIDER`, `SOBRES_EARNINGS_PROVIDER`,
+  `SOBRES_OPTIONS_STUDY_START` and `SOBRES_OPTIONS_REQUEST_BUDGET`, with an
+  `options-config` doctor check.
+
 ## [2.0.0] - 2026-09-28
 
 sobres is local-first ([0021](openspec/changes/0021-local-first/), #113, #114).

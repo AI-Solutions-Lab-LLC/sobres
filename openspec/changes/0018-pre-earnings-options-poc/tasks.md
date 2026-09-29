@@ -51,7 +51,7 @@ any real backtest do not.
 
 ### A2 Ports, adapters and conformance (live acceptance blocked by H3)
 
-- [ ] `OptionsDataSource` and `EarningsCalendarSource` ports with capability
+- [x] `OptionsDataSource` and `EarningsCalendarSource` ports with capability
       declarations including `eod_quotes: native|aggregated`; recorded-fixture
       conformance suite over every adapter.
       → `tests/data/options_conformance.py`, `tests/data/test_options_providers.py` (OD3, OD9, OD12)
@@ -67,7 +67,7 @@ any real backtest do not.
 - [ ] Licensed file import with idempotent hashes and actionable quality errors;
       immutable local Parquet artifacts for backfills under the user data directory.
       → `tests/data/test_options_import.py` (OD3, OD7)
-- [ ] Settings `SOBRES_OPTIONS_PROVIDER` (default `massive`),
+- [x] Settings `SOBRES_OPTIONS_PROVIDER` (default `massive`),
       `SOBRES_EARNINGS_PROVIDER` (default `massive-benzinga`),
       `SOBRES_OPTIONS_STUDY_START`, `SOBRES_OPTIONS_REQUEST_BUDGET` with doctor
       checks and redaction. `SOBRES_MASSIVE_API_KEY` is done (0020, 1.3.0).
