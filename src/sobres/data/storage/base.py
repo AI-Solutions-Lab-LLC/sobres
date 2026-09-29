@@ -565,7 +565,15 @@ class ModelVersionRepository(Protocol):
         ...
 
     def rollback(
-        self, kind: str, name: str, version: int, *, actor: str, reason: str, event_id: str
+        self,
+        kind: str,
+        name: str,
+        version: int,
+        *,
+        actor: str,
+        reason: str,
+        event_id: str,
+        evidence: dict[str, Any] | None = None,
     ) -> ModelEventRecord:
         """Return to a previously promoted, previously passing version."""
         ...

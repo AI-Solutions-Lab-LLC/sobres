@@ -225,9 +225,17 @@ class _Models:
         return self._activate("promote", kind, name, version, actor, reason, event_id, evidence)
 
     def rollback(
-        self, kind: str, name: str, version: int, *, actor: str, reason: str, event_id: str
+        self,
+        kind: str,
+        name: str,
+        version: int,
+        *,
+        actor: str,
+        reason: str,
+        event_id: str,
+        evidence: dict[str, Any] | None = None,
     ) -> ModelEventRecord:
-        return self._activate("rollback", kind, name, version, actor, reason, event_id, None)
+        return self._activate("rollback", kind, name, version, actor, reason, event_id, evidence)
 
     def _activate(
         self,

@@ -884,6 +884,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record whether a saved version passes a stated held-out rule, so it can be promoted. Terminal only.
+         * @description Record whether a saved version passes a stated held-out rule, so it can be promoted. Terminal only.
+         */
+        post: operations["options_evaluate_api_v1_options_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options/hedge_sector": {
         parameters: {
             query?: never;
@@ -1014,10 +1034,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Promote an evaluated version, recording who and why. Terminal only.
-         * @description Promote an evaluated version, recording who and why. Terminal only.
+         * Promote an evaluated version or roll back to a promoted one, with who and why. Terminal only.
+         * @description Promote an evaluated version or roll back to a promoted one, with who and why. Terminal only.
          */
         post: operations["options_promote_api_v1_options_promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan, then publish each candidate as a retained recommendation revision. Terminal only.
+         * @description Scan, then publish each candidate as a retained recommendation revision. Terminal only.
+         */
+        post: operations["options_publish_api_v1_options_publish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3623,6 +3663,48 @@ export interface components {
              */
             to: string;
         };
+        /** OptionsEvaluateParams */
+        OptionsEvaluateParams: {
+            /**
+             * Actor
+             * @description Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.
+             */
+            actor?: string | null;
+            /**
+             * Kind
+             * @description Which kind of version. Default strategy.
+             * @default strategy
+             * @enum {string}
+             */
+            kind: "strategy" | "score";
+            /**
+             * Min Heldout Mean
+             * @description Lowest held-out mean return on debit a strategy needs to pass. Default 0.0: the held-out block must not lose money on average.
+             * @default 0
+             */
+            min_heldout_mean: number;
+            /**
+             * Min Heldout N
+             * @description Fewest resolved held-out events a strategy needs to pass. Default 100, the candidate rule's count.
+             * @default 100
+             */
+            min_heldout_n: number;
+            /**
+             * Name
+             * @description Version name. Default: pre-earnings-long-call for a strategy, earnings-score for a score.
+             */
+            name?: string | null;
+            /**
+             * Reason
+             * @description Why you chose this rule. Required, recorded.
+             */
+            reason: string;
+            /**
+             * Version
+             * @description Version to evaluate. It must be evaluated.
+             */
+            version: number;
+        };
         /** OptionsHedgeSectorParams */
         OptionsHedgeSectorParams: {
             /**
@@ -3804,10 +3886,133 @@ export interface components {
              */
             reason: string;
             /**
+             * Rollback
+             * @description Return to a version that was promoted before and has passing evidence, instead of promoting a new one. Default off.
+             * @default false
+             */
+            rollback: boolean;
+            /**
              * Version
              * @description Version to promote. It must be evaluated.
              */
             version: number;
+        };
+        /** OptionsPublishParams */
+        OptionsPublishParams: {
+            /**
+             * Account Equity
+             * @description Account equity in USD that --sleeve is a fraction of. Default 100000: a round reference account, so the default sleeve is the $5,000 the known answers use. Must be positive.
+             * @default 100000
+             */
+            account_equity: number;
+            /**
+             * Allow Large Sleeve
+             * @description Allow a sleeve above 0.25 of account equity. Default off: a quarter of the account in long premium is the ceiling. When used, the result says the override was used.
+             * @default false
+             */
+            allow_large_sleeve: boolean;
+            /**
+             * As Of
+             * @description Decide with data through this day, for an entry on the next session. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * Entry
+             * @description Keep only rows whose entry is this session offset (for example T-10). Default none: one row per event whose next-session offset is inside T-15..T-5.
+             */
+            entry?: string | null;
+            /**
+             * Exit
+             * @description Scheduled exit session. Default T-1: the last close before the release.
+             * @default T-1
+             */
+            exit: string;
+            /**
+             * Expiry
+             * @description Expiry rule. Default after_14d.
+             * @default after_14d
+             * @enum {string}
+             */
+            expiry: "after_14d" | "first_after";
+            /**
+             * Kelly Fraction
+             * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
+             * @default 0.25
+             */
+            kelly_fraction: number;
+            /**
+             * Per Name Cap
+             * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
+             * @default 0.05
+             */
+            per_name_cap: number;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Save Run
+             * @description Record this run in the run history.
+             * @default false
+             */
+            save_run: boolean;
+            /**
+             * Sizing
+             * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
+             * @default fixed-cap
+             * @enum {string}
+             */
+            sizing: "fixed-cap" | "kelly";
+            /**
+             * Sleeve
+             * @description Paper sleeve as a fraction of --account-equity. Default 0.05: a long-premium trade can lose most of its premium, so 5% caps the damage at a twentieth of the account. Above 0.25 is refused unless --allow-large-sleeve is also passed.
+             * @default 0.05
+             */
+            sleeve: number;
+            /**
+             * Sleeve Usd
+             * @description Sleeve in dollars instead of a fraction. Default none, which uses --sleeve. Refused together with an explicit --sleeve; the same 0.25-of-equity ceiling applies.
+             */
+            sleeve_usd?: number | null;
+            /**
+             * Spread Kind
+             * @description Whether --spread-max is dollars (abs) or a fraction of the midpoint. Default abs.
+             * @default abs
+             * @enum {string}
+             */
+            spread_kind: "abs" | "rel_mid";
+            /**
+             * Spread Max
+             * @description Widest bid-ask spread allowed. Default 0.05 dollars, so wider quotes are skipped.
+             * @default 0.05
+             */
+            spread_max: number;
+            /**
+             * Threshold
+             * @description Score at or above which a candidate is marked above_threshold. Default 0.60 (or the threshold saved with `options threshold set`): a tenth above the midpoint of the 0-1 score, chosen before any data, so it stays uncalibrated until the held-out calibration table exists.
+             */
+            threshold?: number | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the universe admits.
+             */
+            tickers?: string[] | null;
+            /**
+             * Training
+             * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
+             * @default current-regime
+             * @enum {string}
+             */
+            training: "current-regime" | "pre-regime";
         };
         /** OptionsRampParams */
         OptionsRampParams: {
@@ -6400,6 +6605,39 @@ export interface operations {
             };
         };
     };
+    options_evaluate_api_v1_options_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsEvaluateParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     options_hedge_sector_api_v1_options_hedge_sector_post: {
         parameters: {
             query?: never;
@@ -6608,6 +6846,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OptionsPromoteParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_publish_api_v1_options_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPublishParams"];
             };
         };
         responses: {

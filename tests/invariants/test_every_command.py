@@ -283,6 +283,20 @@ SAMPLE_ARGS: dict[str, list[str]] = {
         "--actor",
         "tester",
     ],
+    "options.evaluate": [
+        "options",
+        "evaluate",
+        "1",
+        "--min-heldout-n",
+        "1",
+        "--min-heldout-mean",
+        "-1",
+        "--reason",
+        "sample",
+        "--actor",
+        "tester",
+    ],
+    "options.publish": ["options", "publish", "--as-of", "2026-07-24"],
     "options.promote": [
         "options",
         "promote",
@@ -439,6 +453,7 @@ SAMPLE_ARGS: dict[str, list[str]] = {
 # Commands whose sample needs state that an earlier command creates.
 PREPARE: dict[str, list[list[str]]] = {
     "options.threshold.set": [["options", "score", "--end", "2026-09-01"]],
+    "options.evaluate": [["options", "sweep", "--end", "2026-09-01", "--resamples", "50"]],
     "cache.clear": [["data", "prices", "AAPL", "--start", "2020-01-01", "--end", "2020-01-31"]],
     "watchlist.add": [["watchlist", "delete", "tech", "--yes"]],
     "portfolio.show": [["portfolio", "save", "core", "--tickers", "AAPL", "MSFT", "--force"]],
@@ -559,7 +574,7 @@ def _seed_owner_state(name: str, tmp_path: Any) -> None:
             store.models.set_state(
                 "strategy", "pre-earnings-long-call", 1, "evaluated", {"passed": True}
             )
-        else:
+        elif name == "options.position.close":
             store.paper_positions.record(
                 PaperPositionRecord(
                     "pos-sample", "ALFA", "2026Q2", "ALFA260918C00105000", 2,
@@ -572,7 +587,7 @@ def _seed_owner_state(name: str, tmp_path: Any) -> None:
 
 def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
     """Run the state-setting commands a sample needs; return the sample with ids filled in."""
-    if name in ("options.promote", "options.position.close"):
+    if name in ("options.promote", "options.position.close", "options.publish"):
         _seed_owner_state(name, tmp_path)
     for prep in PREPARE.get(name, []):
         cli(*_with_plan(prep, cli), env_extra=ENV)
@@ -622,6 +637,7 @@ def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
 VOLATILE_KEYS = {
     "intent_id",
     "event_id",
+    "artifact",
     "plan_hash",
     "order_id",
     "broker_order_id",
@@ -655,6 +671,8 @@ STATEFUL = {
     "options.position.close",
     "options.position.record",
     "options.promote",
+    "options.evaluate",
+    "options.publish",
     "run.delete",
     "run.diff",
     "run.list",

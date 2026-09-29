@@ -13,6 +13,13 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- Local publication for the options research (0018 C3, #128): `options publish` writes each
+  candidate's evidence to a checksummed JSON artifact and only then moves the recommendation
+  pointer, keeps every revision, and invalidates rows that lose eligibility. `options evaluate`
+  records a stated held-out rule as `passed` evidence so `options promote` can succeed, and
+  `options promote --rollback` returns to a previously promoted version; both pin the evidence
+  in an artifact on the model event. Credentials are stripped from every artifact. All four
+  commands run only from a terminal.
 - Options and earnings data ports (`OptionsDataSource`, `EarningsCalendarSource`) with
   capability declarations and a shared conformance suite (0018, #116).
 - Licensed CSV quote import with idempotent content hashes and line-level quality errors,

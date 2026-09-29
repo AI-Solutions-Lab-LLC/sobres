@@ -54,6 +54,8 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
         "options.score",
         "options.models",
         "options.promote",
+        "options.evaluate",
+        "options.publish",
         "options.recommendations",
         "options.threshold.set",
         "options.position.record",
@@ -763,3 +765,108 @@ def test_positions_are_never_created_by_a_scan_or_a_backtest(
     _json(cli, "options", "scan", "--as-of", "2026-07-24")
     _json(cli, "options", "backtest", "--end", END)
     assert make_context().storage.paper_positions.list() == []
+
+
+# --- the local journey: scan -> recommendation -> paper position (0018 C3) ---------------------
+
+
+def test_journey_scan_to_recommendation_to_paper_position(
+    cli: Cli, make_context: Callable[..., Any], tmp_path: Path
+) -> None:
+    """Scenarios: OP3 Publish, promote and roll back; OP4 Revision, expiry and stale inputs;
+    OP6 Secret privacy.
+
+    Offline against the fixtures: the sweep saves a strategy version, `evaluate` records the
+    owner's rule, `publish` writes artifacts then pointers, `recommendations` shows them,
+    `promote` and `promote --rollback` pin evidence and add one event each, and the user marks
+    a paper position by hand for a published contract.
+    """
+    env = {"SOBRES_FRED_API_KEY": "SENTINEL-SECRET-abcdef1234567890", "SOBRES_LOG_LEVEL": "DEBUG"}
+    sweep = _json(cli, "options", "sweep", "--end", END, "--resamples", "100", env=env)
+    assert sweep["strategy_version"] == 1
+
+    # a version without a verdict cannot be promoted, and nothing is recorded
+    early = cli("options", "promote", "1", "--reason", "too soon")
+    assert early.exit_code == 2 and "passing evaluation evidence" in early.stderr
+    assert make_context().storage.models.events() == []
+
+    failed = _json(
+        cli, "options", "evaluate", "1", "--min-heldout-n", "100000", "--reason", "strict rule"
+    )
+    assert _rows(failed)[0]["passed"] == "no"
+    assert cli("options", "promote", "1", "--reason", "x").exit_code == 2
+    passed = _json(
+        cli, "options", "evaluate", "1", "--min-heldout-n", "1", "--min-heldout-mean", "-1",
+        "--reason", "paper-trading rule", "--actor", "jj",
+    )  # fmt: skip
+    assert _rows(passed)[0]["passed"] == "yes" and _rows(passed)[0]["actor"] == "jj"
+
+    published = _json(cli, "options", "publish", "--as-of", "2026-07-24", env=env)
+    rows = _rows(published)
+    assert {r["ticker"] for r in rows} == {"ALFA", "BRVO"}  # the two candidates of the scan
+    assert {r["revision"] for r in rows} == {1} and {r["action"] for r in rows} == {"published"}
+    again = _json(cli, "options", "publish", "--as-of", "2026-07-24")
+    assert {r["action"] for r in _rows(again)} == {"unchanged"}  # a re-run adds no revision
+
+    shown = _json(cli, "options", "recommendations", "--as-of", "2026-07-30", env=env)
+    by_ticker = {r["ticker"]: r for r in _rows(shown)}
+    assert set(by_ticker) == {"ALFA", "BRVO"}
+    assert by_ticker["ALFA"]["state"] == "published" and by_ticker["ALFA"]["label"] == "research"
+    assert shown["actionable"] == 0  # no calibrated threshold, so nothing is actionable
+    late = _json(cli, "options", "recommendations", "--as-of", "2026-08-05")
+    assert {r["ticker"]: r["state"] for r in _rows(late)}["ALFA"] == "expired"  # exit_by 08-04
+
+    promoted = _json(cli, "options", "promote", "1", "--reason", "rule met", "--actor", "jj")
+    artifact = _rows(promoted)[0]["artifact"]
+    assert artifact and (tmp_path / "data" / "artifacts" / "options" / "publications").is_dir()
+    ctx = make_context()
+    assert [e.action for e in ctx.storage.models.events()] == ["promote"]
+    rerun = _json(cli, "options", "sweep", "--end", END, "--resamples", "100")
+    assert rerun["strategy_version"] == 1  # retraining over the same data: no new event
+    assert len(ctx.storage.models.events()) == 1
+
+    refused = cli("options", "promote", "1", "--rollback", "--reason", "no prior")
+    assert refused.exit_code == 2  # the promoted version is not a rollback target
+    assert len(ctx.storage.models.events()) == 1
+
+    alfa = by_ticker["ALFA"]
+    position = _json(
+        cli, "options", "position", "record", "ALFA", "--quarter", alfa["quarter"],
+        "--contract", alfa["contract"], "--contracts", "1", "--entry", "2026-07-27",
+        "--entry-price", "1.10", "--exit-by", alfa["exit_by"], "--actor", "jj",
+    )  # fmt: skip
+    assert _rows(position)[0]["contract"] == alfa["contract"]
+    listing = _json(cli, "options", "position", "list", "--as-of", "2026-07-28")
+    assert [r["ticker"] for r in _rows(listing)] == ["ALFA"]
+    assert any("no order was sent" in n for n in position["notes"])
+
+    on_disk = "".join(
+        p.read_text(encoding="utf-8")
+        for p in (tmp_path / "data" / "artifacts" / "options").rglob("*.json")
+    )
+    assert "SENTINEL-SECRET" not in on_disk
+
+
+def test_rollback_returns_to_a_previously_promoted_version(
+    cli: Cli, make_context: Callable[..., Any]
+) -> None:
+    """Scenario: OP3 Publish, promote and roll back."""
+    ctx = make_context()
+    for version in (1, 2):
+        ctx.storage.models.save(_strategy_record(version))
+        ctx.storage.models.set_state(
+            "strategy", "pre-earnings-long-call", version, "evaluated", {"passed": True}
+        )
+    for version in (1, 2):
+        _json(cli, "options", "promote", str(version), "--reason", f"v{version}", "--actor", "jj")
+    back = _json(
+        cli, "options", "promote", "1", "--rollback", "--reason", "v2 drifted", "--actor", "jj"
+    )
+    assert _rows(back)[0]["action"] == "rollback" and _rows(back)[0]["version"] == 1
+    listing = _json(cli, "options", "models")
+    assert listing["promoted"] == {"strategy:pre-earnings-long-call": 1}
+    assert [r["action"] for r in _rows(listing) if r["section"] == "event"] == [
+        "promote", "promote", "rollback",
+    ]  # fmt: skip
+    assert cli("options", "promote", "2", "--rollback", "--reason", "x").exit_code == 0
+    assert cli("options", "promote", "2", "--reason", "x").exit_code == 2  # retired, not evaluated
