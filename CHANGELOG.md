@@ -28,6 +28,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   excludes unconfirmed or not-yet-known events with counted reasons, and immutable input
   manifests that pin artifact checksums, the revision cutoff and calendar and
   normalization versions (0018, #119).
+- Options features: 30-day constant-maturity ATM IV by total-variance interpolation, IV rank
+  and percentile with explicit unavailability, an American-aware IV solver protocol with
+  failure modes, ramp history over the last three in-window events, and trend, ATR, 52-week,
+  VIX and historical-vol overlays that are unavailable rather than zero (0018, #120).
 
 ## [2.0.0] - 2026-09-28
 

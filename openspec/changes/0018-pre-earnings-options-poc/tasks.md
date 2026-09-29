@@ -86,14 +86,14 @@ any real backtest do not.
 
 ### B1 Features
 
-- [ ] Constant-maturity 30-day ATM IV by total-variance interpolation; IV rank
+- [x] Constant-maturity 30-day ATM IV by total-variance interpolation; IV rank
       and percentile with unavailability rules; American-aware solver protocol
       with failure modes.
       → `tests/core/test_options_features.py` (EO5, OD8); hand-computed fixtures
-- [ ] Ramp history over the last three in-window events under a given contract
+- [x] Ramp history over the last three in-window events under a given contract
       rule; `insufficient_history`.
       → `tests/core/test_options_features.py::test_ramp_history` (EO15)
-- [ ] Trend, ATR, 52-week distance, VIX and HV overlay features; unavailable is
+- [x] Trend, ATR, 52-week distance, VIX and HV overlay features; unavailable is
       never zero.
       → `tests/core/test_options_features.py::test_overlays` (OD6)
 
