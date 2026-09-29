@@ -1,4 +1,4 @@
-# Installation and deployment
+# Installation
 
 Three ways to run sobres, from the terminal outward. The CLI is the primary
 surface and the source of every other one: the web UI and the API are
@@ -11,6 +11,7 @@ control.
 | [1. The CLI](#1-the-cli) | Daily use on your own machine | Shipped (1.1.0; keys and uninstall in 1.3.0) |
 | [2. The local web UI](#2-the-local-web-ui) | The same commands in a browser on your machine | Shipped (1.1.0) |
 | [3. Docker](#3-docker) | Running it on a server you control | Shipped (1.1.0); see [DEPLOYING.md](DEPLOYING.md) |
+| [4. Pre-earnings options research](#4-pre-earnings-options-research) | The `sobres options` commands and their data plans | Shipped (0018), except the real-history run, which needs the data subscriptions |
 
 Nothing here is investment advice. Every report the tool prints says so.
 
@@ -36,7 +37,7 @@ before it asks.
 |---|---|---|---|
 | FRED | `SOBRES_FRED_API_KEY` | 800,000+ Federal Reserve series and the live risk-free rate behind every Sharpe ratio | https://fredaccount.stlouisfed.org/apikeys |
 | Alpaca pair | `SOBRES_ALPACA_KEY_ID`, `SOBRES_ALPACA_SECRET_KEY` | `sobres trade`: preview, place and track orders, on a paper account with simulated money by default | Sign up at https://app.alpaca.markets/signup, then https://app.alpaca.markets/paper/dashboard/overview → API Keys → Generate |
-| Massive (formerly Polygon.io) | `SOBRES_MASSIVE_API_KEY` | US stocks and options data for the pre-earnings options research ([0018](../openspec/changes/0018-pre-earnings-options-poc/)), in progress; the key is stored and verified now | Sign up at https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
+| Massive (formerly Polygon.io) | `SOBRES_MASSIVE_API_KEY` | US stocks and options data and the earnings calendar for `sobres options` ([section 4](#4-pre-earnings-options-research)); the key is stored and verified by `init` | Sign up at https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
 | SEC contact address (planned, 0019) | `SOBRES_SEC_CONTACT_EMAIL` | `sobres filings`; EDGAR requires it in the User-Agent, it is not a secret | Your own email |
 | Anthropic (planned, 0019) | `SOBRES_ANTHROPIC_API_KEY` | The LLM labelling step of `sobres filings` | https://console.anthropic.com |
 
@@ -134,10 +135,65 @@ sobres deploy check                            # doctor's checks plus image, mou
 
 Full details, the volume layout and backups: [DEPLOYING.md](DEPLOYING.md).
 
-## Cloud deployment
+## 4. Pre-earnings options research
 
-Cloud deployment (Cloud Run, Firestore, Firebase sign-in) was removed in 2.0.0;
-sobres is local-first. See #113 and #114.
+`sobres options` is a research workflow, not a trading service: a point-in-time
+backtest of buying calls into the implied-volatility ramp before earnings, a
+pre-registered sweep, a versioned candidate score, and paper recommendations.
+It never places an order and every result is labelled research. It runs on your
+machine, from the CLI, and needs no cloud account.
+
+### Data plans and settings
+
+The commands read options and earnings data from Massive. As of 28 September
+2026 the minimum plans are Options Advanced (quotes and 5+ years of history,
+https://massive.com/pricing?product=options) and the Benzinga Earnings add-on
+(https://massive.com/partners/benzinga). Massive sets the prices. Without them
+the commands run against recorded fixtures in tests only; a live run reports the
+missing entitlement and stops.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `SOBRES_MASSIVE_API_KEY` | none | The Massive key (secret; entered by `sobres init`) |
+| `SOBRES_OPTIONS_PROVIDER` | `massive` | Options data adapter |
+| `SOBRES_EARNINGS_PROVIDER` | `massive-benzinga` | Earnings calendar adapter |
+| `SOBRES_OPTIONS_STUDY_START` | unset (earliest entitled date) | First session of the backfill and backtest window |
+| `SOBRES_OPTIONS_REQUEST_BUDGET` | unset (unbounded) | Most provider requests one run may spend; the run stops at a checkpoint and reports what it covered |
+
+`sobres doctor` checks each one and prints the fix for any that is wrong.
+
+### The workflow
+
+```bash
+sobres options universe                      # names the strategy may trade
+sobres options calendar                      # earnings events with every retained revision
+sobres options sweep --end 2026-06-30        # the pre-registered grid, every cell reported
+sobres options evaluate 1 --reason "rule"    # record whether a saved version passes your stated rule
+sobres options scan                          # candidates for the next session, with score components
+sobres options publish                       # scan, then keep each candidate as a recommendation revision
+sobres options recommendations --history     # what was recommended, every revision
+sobres options promote 1 --reason "rule met" # terminal only; pins evidence; --rollback undoes it
+sobres options position record ...           # mark a paper position you entered by hand
+```
+
+`sobres options --help` lists the rest (`iv`, `ramp`, `hedge-sector`, `backtest`,
+`score`, `models`, `threshold`). Every parameter's help text states its default and
+why: the paper sleeve is 5% of account equity (refused above 25% without
+`--allow-large-sleeve`), the per-name cap is 5% (refused above 10%), and the score
+threshold 0.60 is labelled uncalibrated until a held-out calibration table exists.
+
+Artifacts (Parquet and JSON) live under your user data directory and the pointers
+in the SQLite database. `sobres cache clear` never removes them. The optional
+local UI (`sobres serve`) shows candidates with score components, models,
+recommendation history and paper positions; promote and threshold changes stay
+in the terminal.
+
+### Not yet run on real history
+
+The code is complete and tested against recorded fixtures, but the bounded
+historical run and its published report (task B6 in the change) wait on the
+Massive subscriptions. Until then no performance number from this tool describes
+real options trading, and the docs do not quote one.
 
 ## Verifying an install
 

@@ -69,6 +69,7 @@ export interface CommandSchema {
   report: boolean;
   emits_data: boolean;
   long_running: boolean;
+  terminal_only: boolean;
   route: string;
   params: ParamSchema[];
 }

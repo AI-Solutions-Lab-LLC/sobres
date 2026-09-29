@@ -124,6 +124,11 @@
             <p>Convert once, explicitly; split a return into asset and currency; price a hedge; compare market rates with purchasing-power rates — labelled as a valuation gap, never a forecast.</p>
             <pre><code>sobres ppp compare --base USD --vs EUR MXN</code></pre>
           </li>
+          <li class="cap">
+            <h3>Pre-earnings options research</h3>
+            <p>A point-in-time backtest of buying calls into the implied-volatility ramp and selling before the print, a pre-registered sweep that reports every cell with a multiplicity-adjusted p-value, a versioned candidate score, and paper recommendations you promote from the terminal. It runs on your machine against your own Massive data plan (Options Advanced and the Benzinga earnings add-on, priced by Massive) and says so when the evidence is inconclusive. Research only, a paper sleeve, never a broker order. The optional local UI shows candidates, models, recommendations and paper positions.</p>
+            <pre><code>sobres options sweep --end 2026-06-30</code></pre>
+          </li>
         </ol>
         <figure class="figure">
           <div id="equity" class="chart" role="img" aria-label="Equity curves of the walk-forward strategy and the equal-weight benchmark over the backtest window."></div>
@@ -164,7 +169,7 @@
           <button type="button" class="copy" data-copy="docker" aria-describedby="copy-status">Copy</button>
         </div>
         <p id="copy-status" class="status" role="status" aria-live="polite"></p>
-        <p class="muted">Then <code>sobres init</code>, <code>sobres doctor</code>, and you are three commands in. Works with no API key. <code>init</code> offers three free ones, each skippable and typed without echo: FRED for macro series and the live risk-free rate, an Alpaca paper account for trading, and a Massive key, verified and stored now for the options research on the roadmap. <code>sobres uninstall</code> removes the keys and data along with the package.</p>
+        <p class="muted">Then <code>sobres init</code>, <code>sobres doctor</code>, and you are three commands in. Works with no API key. <code>init</code> offers three free ones, each skippable and typed without echo: FRED for macro series and the live risk-free rate, an Alpaca paper account for trading, and a Massive key for the pre-earnings options research. <code>sobres uninstall</code> removes the keys and data along with the package.</p>
       </section>
 
       <section class="wrap roadmap" aria-labelledby="roadmap-title">
@@ -173,10 +178,9 @@
         <ul>
           <li>Direct machine-learning forecasters (elastic-net, boosted trees) and the FRED macro preset for the price forecast (OpenSpec 0009 follow-up).</li>
           <li>Broker execution: preview and place orders from a saved portfolio through a broker adapter, paper trading first (issue #22).</li>
-          <li>Pre-earnings options research: a point-in-time backtest of buying calls into the implied-volatility ramp and selling before the print, a daily candidate scan with a transparent score, and paper recommendations, all from the terminal (OpenSpec 0018).</li>
           <li>SEC filings intelligence: year-over-year change scores for 10-K risk factors and MD&amp;A, 8-K and insider-trade features, an LLM that labels risk factors and never picks stocks, all timestamped to EDGAR acceptance so nothing looks ahead (OpenSpec 0019, issue #73).</li>
         </ul>
-        <p class="muted">How it is meant to fit together: the CLI is the product; the local web UI and the API are generated from the same command registry, so nothing exists on the website that the terminal cannot compute. See <a href="https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a> for every install and deployment path and what is shipped versus planned.</p>
+        <p class="muted">How it is meant to fit together: the CLI is the product; the local web UI and the API are generated from the same command registry, so nothing exists in the browser that the terminal cannot compute. See <a href="https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a> for the pip, local UI and Docker install paths and the keys each one unlocks.</p>
       </section>
     </main>
 

@@ -242,3 +242,38 @@ def test_interaction_latency_uses_downsampling_and_canvas() -> None:
     chart = _read("src/charts/BacktestCharts.tsx")
     assert chart.count('sampling: "lttb"') >= 3 and "large: true" in chart
     assert 'renderer: "canvas"' in _read("src/charts/EChart.tsx")
+
+
+def test_options_views_carry_the_research_label_and_every_state() -> None:
+    """Scenarios: OP1 Candidate evidence across surfaces; OP4 Revision, expiry and stale
+    inputs; EO8 Exit deadline without confirmation (the UI never claims a flat account)."""
+    view = _read("src/views/OptionsView.tsx")
+    assert "research only: not investment advice" in view
+    assert view.count("RESEARCH_LABEL") >= 2  # declared once, rendered on every panel
+    for panel in ("candidates", "models", "recommendations", "paper positions"):
+        assert panel in view
+    for route in (
+        "options/scan",
+        "options/models",
+        "options/recommendations",
+        "options/position/list",
+    ):
+        assert f"/api/v1/{route}" in view
+    for state in ("stale", "revised", "past the exit deadline", "no paper positions marked"):
+        assert state in view
+    assert "does not say the account is flat" in view
+    assert "not a broker account and no order was sent" in view
+    assert "uncalibrated" in view.lower()
+    assert "equivalent command" in view  # the CLI line is beside every panel
+    assert "/options" in _read("src/App.tsx") and "OptionsView" in _read("src/App.tsx")
+
+
+def test_terminal_only_options_commands_have_no_form() -> None:
+    """Scenario: OP2 Terminal-only owner actions."""
+    view = _read("src/views/OptionsView.tsx")
+    assert "CommandForm" not in view and "options.promote" not in view  # no link to a form
+    assert "sobres options promote" in view and "sobres options threshold set" in view
+    command_view = _read("src/views/CommandView.tsx")
+    assert "schema.terminal_only ?" in command_view
+    assert "runs only from a terminal" in command_view
+    assert "terminal_only: boolean" in _read("src/api/client.ts")

@@ -12,6 +12,7 @@ import { DoctorView } from "@/views/DoctorView";
 import { RunDiffView, RunView, RunsView } from "@/views/RunsView";
 import { PortfolioView, PortfoliosView } from "@/views/PortfoliosView";
 import { JobsView } from "@/views/JobsView";
+import { OptionsView } from "@/views/OptionsView";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -40,6 +41,7 @@ function Shell() {
   const nav = [
     ["/", "commands"],
     ["/portfolios", "portfolios"],
+    ["/options", "options"],
     ["/runs", "runs"],
     ["/jobs", "jobs"],
     ["/doctor", "doctor"],
@@ -73,6 +75,7 @@ function Shell() {
           <Route path="/runs/:a/diff/:b" element={<RunDiffView />} />
           <Route path="/portfolios" element={<PortfoliosView />} />
           <Route path="/portfolios/:name" element={<PortfolioView />} />
+          <Route path="/options" element={<OptionsView />} />
           <Route path="/jobs" element={<JobsView />} />
           <Route path="*" element={<p>no such view</p>} />
         </Routes>

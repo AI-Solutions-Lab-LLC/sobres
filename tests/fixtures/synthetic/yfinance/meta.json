@@ -9,6 +9,34 @@
       "exchangeName": "synthetic",
       "symbol": "SPY",
       "synthetic": true
+    },
+    "XLK": {
+      "currency": "USD",
+      "exchangeName": "synthetic",
+      "symbol": "XLK",
+      "synthetic": true,
+      "note": "stand-in built from AAPL, MSFT, NVDA; not a recording of XLK"
+    },
+    "XLV": {
+      "currency": "USD",
+      "exchangeName": "synthetic",
+      "symbol": "XLV",
+      "synthetic": true,
+      "note": "stand-in built from JNJ; not a recording of XLV"
+    },
+    "XLE": {
+      "currency": "USD",
+      "exchangeName": "synthetic",
+      "symbol": "XLE",
+      "synthetic": true,
+      "note": "stand-in built from XOM; not a recording of XLE"
+    },
+    "XLB": {
+      "currency": "USD",
+      "exchangeName": "synthetic",
+      "symbol": "XLB",
+      "synthetic": true,
+      "note": "stand-in built from GLD; not a recording of XLB"
     }
   }
 }

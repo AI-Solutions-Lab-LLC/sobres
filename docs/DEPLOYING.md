@@ -90,11 +90,6 @@ The image serves plain HTTP. Put Caddy, nginx or Traefik in front for TLS —
 that is the operator's choice, and nothing here depends on it. Keep the
 deployment token; a proxy does not replace it.
 
-## Cloud deployment
-
-Cloud deployment (Cloud Run, Firestore, Firebase sign-in) was removed in 2.0.0;
-sobres is local-first. See #113 and #114. Run the image on a server you control.
-
 ## Publishing (maintainers)
 
 The release workflow builds the image from the **exact wheel it just published

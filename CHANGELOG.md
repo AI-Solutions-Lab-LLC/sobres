@@ -13,6 +13,18 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- Documentation for the options research (0018 docs, #92): the home page lists it under "What
+  ships today" and drops it from the roadmap, `docs/INSTALLATION.md` covers the options commands,
+  data plans and settings, a relative-link check runs over the docs, and 0018 is marked
+  implemented except B6 (the real-history run, blocked by the Massive subscriptions). Tests now
+  cover scenarios OD1 and EO3 by name.
+- Local publication for the options research (0018 C3, #128): `options publish` writes each
+  candidate's evidence to a checksummed JSON artifact and only then moves the recommendation
+  pointer, keeps every revision, and invalidates rows that lose eligibility. `options evaluate`
+  records a stated held-out rule as `passed` evidence so `options promote` can succeed, and
+  `options promote --rollback` returns to a previously promoted version; both pin the evidence
+  in an artifact on the model event. Credentials are stripped from every artifact. All four
+  commands run only from a terminal.
 - Options and earnings data ports (`OptionsDataSource`, `EarningsCalendarSource`) with
   capability declarations and a shared conformance suite (0018, #116).
 - Licensed CSV quote import with idempotent content hashes and line-level quality errors,
@@ -36,6 +48,37 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   delta with a `delta_unavailable` ATM fallback, entry gates with reason codes and counts
   (universe, spread, ramp history, macro veto, contract quality), close-evaluated stops,
   targets and `iv_no_expansion` with overshoot, and a lookahead perturbation test (0018, #121).
+- Equal-unit event ledger (ask in, bid out, commissions, midpoint and half-spread stress),
+  Greeks attribution with a vega-share summary, a paper portfolio layer (explicit sleeve,
+  per-name cap refused above 10%, whole contracts, drawdown on bids, unresolved exits with
+  adverse bounds) and optional fractional Kelly sizing that can only reduce size (0018, #122).
+- Purged chronological season splits with embargo, trial manifests, a seeded block bootstrap
+  and the pre-registered 192-cell sweep with a max-statistic p-value (`--exploration` runs are
+  labelled and refused as evidence), regime-window handling, score version 1 with a held-out
+  calibration table and a ridge challenger fit inside purged training folds, and evidence
+  reports that read research/inconclusive while any condition fails (0018, #123).
+- Diversifier-sector report ranking sector ETFs by rolling beta and correlation to a technology
+  proxy on `core.risk.beta` (a sector is called a hedge only if its measured beta is negative),
+  and a straddle variant on the same events for the vega-only comparison (0018, #124).
+- Operational storage for the options research (schema version 4): strategy and score
+  versions, owner promotion and rollback with one model-change event each, per-score-version
+  thresholds, recommendation revisions behind an atomic current pointer, paper positions the
+  user closes themselves, and job leases. `cache clear` never touches them (0018, #125).
+- `sobres options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`: the
+  pre-earnings long-call research commands, declared once in the registry (CLI, API and UI
+  forms derive from it), `backtest`, `sweep` and `score` as jobs. Typed parameters with their
+  defaults and reasons in `--help`: sleeve 0.05 of $100,000 (refused above 0.25 without
+  `--allow-large-sleeve`), per-name cap 0.05 (refused above 0.10), `current-regime` training
+  from 2025-01-20, diversifier sector none, threshold 0.60 marked uncalibrated until a
+  held-out calibration table exists, `fixed-cap` sizing. Every result prints those values and
+  a research label; `sweep` and `score` save strategy and score versions, `calendar` stores an
+  event artifact, and `scan` rows are indicative, never fills (0018, #126).
+- `sobres options recommendations|models|promote|threshold set|position record|list|close`
+  (0018, #127): owner actions and the views over them. `promote` and `threshold set` are
+  terminal-only (refused over HTTP, no form in the local UI) and record actor and reason.
+  Nothing is labelled actionable until a threshold is recorded against a calibrated score
+  version. Paper positions are marked by hand and stay open, and keep using capacity, past
+  their exit deadline. The local UI gains an Options page over the same commands.
 
 ## [2.0.0] - 2026-09-28
 

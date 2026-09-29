@@ -245,6 +245,83 @@ SAMPLE_ARGS: dict[str, list[str]] = {
         "--fill",
         "ffill",
     ],
+    "options.backtest": ["options", "backtest", "--end", "2026-09-01"],
+    "options.calendar": ["options", "calendar", "--from", "2026-05-01", "--to", "2026-08-31"],
+    "options.hedge_sector": ["options", "hedge-sector", "--as-of", "2024-12-31"],
+    "options.iv": ["options", "iv", "ALFA", "--lookback", "30", "--as-of", "2026-08-04"],
+    "options.models": ["options", "models"],
+    "options.position.close": [
+        "options",
+        "position",
+        "close",
+        "pos-sample",
+        "--exit",
+        "2026-09-14",
+        "--exit-price",
+        "4.20",
+        "--actor",
+        "tester",
+    ],
+    "options.position.list": ["options", "position", "list", "--as-of", "2026-09-10"],
+    "options.position.record": [
+        "options",
+        "position",
+        "record",
+        "ALFA",
+        "--quarter",
+        "2026Q2",
+        "--contract",
+        "ALFA260918C00105000",
+        "--contracts",
+        "2",
+        "--entry",
+        "2026-09-01",
+        "--entry-price",
+        "3.10",
+        "--exit-by",
+        "2026-09-15",
+        "--actor",
+        "tester",
+    ],
+    "options.evaluate": [
+        "options",
+        "evaluate",
+        "1",
+        "--min-heldout-n",
+        "1",
+        "--min-heldout-mean",
+        "-1",
+        "--reason",
+        "sample",
+        "--actor",
+        "tester",
+    ],
+    "options.publish": ["options", "publish", "--as-of", "2026-07-24"],
+    "options.promote": [
+        "options",
+        "promote",
+        "1",
+        "--reason",
+        "sample",
+        "--actor",
+        "tester",
+    ],
+    "options.ramp": ["options", "ramp", "ALFA", "--as-of", "2026-09-01"],
+    "options.recommendations": ["options", "recommendations", "--history"],
+    "options.scan": ["options", "scan", "--as-of", "2026-07-24"],
+    "options.score": ["options", "score", "--end", "2026-09-01"],
+    "options.sweep": ["options", "sweep", "--end", "2026-09-01", "--resamples", "50"],
+    "options.threshold.set": [
+        "options",
+        "threshold",
+        "set",
+        "0.65",
+        "--reason",
+        "sample",
+        "--actor",
+        "tester",
+    ],
+    "options.universe": ["options", "universe", "--as-of", "2026-05-01"],
     "plan.car": [
         "plan",
         "car",
@@ -375,6 +452,8 @@ SAMPLE_ARGS: dict[str, list[str]] = {
 }
 # Commands whose sample needs state that an earlier command creates.
 PREPARE: dict[str, list[list[str]]] = {
+    "options.threshold.set": [["options", "score", "--end", "2026-09-01"]],
+    "options.evaluate": [["options", "sweep", "--end", "2026-09-01", "--resamples", "50"]],
     "cache.clear": [["data", "prices", "AAPL", "--start", "2020-01-01", "--end", "2020-01-31"]],
     "watchlist.add": [["watchlist", "delete", "tech", "--yes"]],
     "portfolio.show": [["portfolio", "save", "core", "--tickers", "AAPL", "MSFT", "--force"]],
@@ -468,8 +547,48 @@ def _with_plan(args: list[str], cli: Callable[..., Any]) -> list[str]:
     return [a.replace("{plan}", plan) for a in args]
 
 
+def _seed_owner_state(name: str, tmp_path: Any) -> None:
+    """Fresh database holding what only the storage port can write: an evaluated version
+    with passing evidence (promote) or an open paper position (close).
+
+    Starting from an empty file each time keeps version 1 and the position id fixed, so
+    repeated runs of the same sample stay comparable.
+    """
+    import datetime as dt
+
+    from sobres.data.storage.base import (
+        ModelVersionRecord,
+        OpenOptions,
+        PaperPositionRecord,
+        open_storage,
+    )
+
+    db = tmp_path / "data" / "sobres.db"
+    for suffix in ("", "-wal", "-shm"):
+        db.with_name(db.name + suffix).unlink(missing_ok=True)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    store = open_storage(f"sqlite:///{db.as_posix()}", OpenOptions())
+    try:
+        if name == "options.promote":
+            store.models.save(ModelVersionRecord("strategy", "pre-earnings-long-call", 1, {"v": 1}))
+            store.models.set_state(
+                "strategy", "pre-earnings-long-call", 1, "evaluated", {"passed": True}
+            )
+        elif name == "options.position.close":
+            store.paper_positions.record(
+                PaperPositionRecord(
+                    "pos-sample", "ALFA", "2026Q2", "ALFA260918C00105000", 2,
+                    dt.date(2026, 9, 1), 3.10, dt.date(2026, 9, 15), actor="tester",
+                )
+            )  # fmt: skip
+    finally:
+        store.close()
+
+
 def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
     """Run the state-setting commands a sample needs; return the sample with ids filled in."""
+    if name in ("options.promote", "options.position.close", "options.publish"):
+        _seed_owner_state(name, tmp_path)
     for prep in PREPARE.get(name, []):
         cli(*_with_plan(prep, cli), env_extra=ENV)
     args = _with_plan(list(SAMPLE_ARGS[name]), cli)
@@ -517,6 +636,8 @@ def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
 
 VOLATILE_KEYS = {
     "intent_id",
+    "event_id",
+    "artifact",
     "plan_hash",
     "order_id",
     "broker_order_id",
@@ -547,6 +668,11 @@ STATEFUL = {
     "db.repair",
     "portfolio.delete",
     "portfolio.save",
+    "options.position.close",
+    "options.position.record",
+    "options.promote",
+    "options.evaluate",
+    "options.publish",
     "run.delete",
     "run.diff",
     "run.list",

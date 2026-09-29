@@ -68,10 +68,10 @@ the milestone plans in [`openspec/changes/`](openspec/changes/).
 | [0010](openspec/changes/0010-currency-and-ppp/) | Exchange rates & PPP | FX attribution, hedging, PPP-adjusted goals | ✅ Done |
 | [0011](openspec/changes/0011-rebrand-sobres/) | Rebrand | One name everywhere: `sobres` | ✅ Done (PyPI name reserved on first publish, #21) |
 | [0016](openspec/changes/0016-broker-execution/) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | ✅ Done (real-money verification is the owner's step, #22) |
-| [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | 📝 Proposed, not implemented |
+| [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | ✅ Implemented, except the real-history run (B6), which waits on the Massive data subscriptions |
 | [0019](openspec/changes/0019-sec-filings-intelligence/) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, local point-in-time retrieval (sqlite-vec), an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
 
-sobres is local-first: it runs on your machine or on a server you control. Cloud deployment (Cloud Run, Firestore, Firebase sign-in) was removed in 2.0.0; see #113 and #114. The whole tool also runs from one container — see [docs/DEPLOYING.md](docs/DEPLOYING.md):
+sobres is local-first: it runs on your machine or on a server you control. The whole tool also runs from one container — see [docs/DEPLOYING.md](docs/DEPLOYING.md):
 
 ```bash
 docker run -p 8787:8787 -v sobres:/data aisolutionslab/sobres serve --host 0.0.0.0
@@ -96,7 +96,7 @@ is skippable:
 |---|---|---|
 | FRED | Macro series and the live risk-free rate | https://fredaccount.stlouisfed.org/apikeys |
 | Alpaca (paper) | `sobres trade`, on simulated money by default | https://app.alpaca.markets/signup, then https://app.alpaca.markets/paper/dashboard/overview → API Keys |
-| Massive | Stocks and options data for the options research in progress ([0018](openspec/changes/0018-pre-earnings-options-poc/)) | https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
+| Massive | Stocks and options data and the earnings calendar for the pre-earnings options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)) | https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
 
 Missed one? `sobres doctor` offers every key that is still unset; `sobres doctor
 --keys` re-enters them all.
@@ -327,8 +327,9 @@ accepted on a query string.
 | [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | — | Daily exchange rates |
 | [World Bank ICP](https://data.worldbank.org/indicator/PA.NUS.PPP) / [OECD](https://data.oecd.org/conversion/purchasing-power-parities-ppp.htm) | — | PPP conversion factors and price levels |
 
-Planned, not yet implemented ([0018](openspec/changes/0018-pre-earnings-options-poc/)): Massive and ThetaData for options
-chains, IV and Greeks. The Massive key can already be stored and verified.
+The options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)) reads options chains, IV and Greeks and
+the earnings calendar from Massive (Options Advanced plus the Benzinga earnings add-on); see
+[docs/INSTALLATION.md](docs/INSTALLATION.md#4-pre-earnings-options-research).
 
 Every provider, what it supplies, and its doctor line: [DATA.md](DATA.md).
 

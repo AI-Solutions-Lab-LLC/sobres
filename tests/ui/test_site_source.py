@@ -14,7 +14,8 @@ reading; Only shipped capabilities are claimed; Install commands are generated;
 Numbers are sourced; Disclaimer; Lighthouse budget; Bundle budget; Readable
 before JavaScript; Deferred libraries; Self-hosted assets; No tracking;
 Keyboard; Structure; Small screens; Link previews; Hosting inquiry;
-Publication is disabled or the repository is private.
+Publication is disabled or the repository is private; OP8 The home page explains the shipped
+workflow and nothing more.
 """
 
 from __future__ import annotations
@@ -147,6 +148,23 @@ def test_only_shipped_capabilities_are_claimed() -> None:
     assert "sobres open" in shipped and "optimize backtest" in shipped
     for command in ("analyze factors", "plan retire", "econ forecast", "ppp compare"):
         assert command in shipped, command
+
+
+def test_the_home_page_explains_the_shipped_workflow_and_nothing_more() -> None:
+    """Scenario: OP8 The home page explains the shipped workflow and nothing more."""
+    body = INDEX.split("<main", 1)[1]
+    shipped, roadmap = body.split('<section class="wrap roadmap"', 1)
+    # The options research shipped in 0018: described under "What ships today", off the roadmap.
+    assert "Pre-earnings options research" in shipped and "sobres options sweep" in shipped
+    assert "Massive" in shipped and "Benzinga" in shipped  # the data plans it needs
+    assert "Research only" in shipped and "paper" in shipped
+    assert "pre-earnings" not in roadmap.lower() and "0018" not in roadmap
+    # SEC filings intelligence is still unshipped, so it stays on the roadmap.
+    assert "SEC filings intelligence" in roadmap and "0019" in roadmap
+    assert "SEC filings intelligence" not in shipped
+    # Local-first: no hosted site or cloud deployment is named anywhere on the page.
+    for word in ("Cloud Run", "Firestore", "Firebase", "Google Cloud"):
+        assert word not in INDEX, word
 
 
 def test_hosting_inquiry_is_public_and_asks_for_nothing_confidential() -> None:

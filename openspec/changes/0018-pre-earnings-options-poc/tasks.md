@@ -1,6 +1,13 @@
 # Implementation plan and proof map
 
-**Planning contract.** A1 shipped in PR #107; every other implementation task stays unchecked until its proof passes. Each task is one
+**Status (28 September 2026).** Implemented, except B6 (the actual historical
+evidence run, blocked by H3, the two Massive data subscriptions) and H3 itself,
+which is the owner's purchase. Everything else is checked with its proof in the
+repository; the local end-to-end journey (scan, recommendation, paper position)
+is `tests/cli/test_options.py::test_journey_scan_to_recommendation_to_paper_position`.
+No real-data performance figure exists until B6 runs.
+
+**Planning contract.** Every implementation task stays unchecked until its proof passes. Each task is one
 coherent commit of about one to two hours and names the test that proves it;
 if an adapter or a research run exceeds that, split by contract or scenario
 before implementing rather than claiming a platform fits in two hours. Data
@@ -113,42 +120,42 @@ any real backtest do not.
 
 ### B3 Ledgers
 
-- [ ] Equal-unit event ledger with ask entry, bid exit, commissions, midpoint
+- [x] Equal-unit event ledger with ask entry, bid exit, commissions, midpoint
       and half-spread stress; the $137.40 / $127.40 known answer.
       → `tests/core/test_options_backtest.py` (OB1)
-- [ ] Greeks attribution with the OB9 known answer and the vega-share summary.
+- [x] Greeks attribution with the OB9 known answer and the vega-share summary.
       → `tests/core/test_options_backtest.py::test_attribution` (OB9)
-- [ ] Portfolio layer: explicit sleeve, per-name cap default 5% refusing above
+- [x] Portfolio layer: explicit sleeve, per-name cap default 5% refusing above
       10%, whole contracts, deterministic order, unaffordable count, drawdown on
       bids; unresolved exits and breaches with adverse bounds.
       → `tests/core/test_options_backtest.py` (EO6, EO7, OB2, OB3)
-- [ ] Optional Kelly sizing mode: replayed prior-event returns, Laplace-smoothed
+- [x] Optional Kelly sizing mode: replayed prior-event returns, Laplace-smoothed
       probability, reduce-only budget inside the cap, `kelly_unavailable`,
       reported inputs.
       → `tests/core/test_options_sizing.py` (EO17–EO20); hand-computed fixture
 
 ### B4 Sweep, evaluation and score
 
-- [ ] Purged chronological season splits, embargo, trial manifests, seeded
+- [x] Purged chronological season splits, embargo, trial manifests, seeded
       block bootstrap.
       → `tests/core/test_options_evaluation.py` (OB4, OB7)
-- [ ] Pre-registered grid runner with every cell reported and the bootstrap
+- [x] Pre-registered grid runner with every cell reported and the bootstrap
       maximum-statistic p-value; `--exploration` labelling.
       → `tests/core/test_options_evaluation.py::test_sweep` (OB11)
-- [ ] Regime-window handling and `training: pre-regime`.
+- [x] Regime-window handling and `training: pre-regime`.
       → `tests/core/test_options_evaluation.py::test_regime` (OB12)
-- [ ] Score version 1: components, normalization, equal weights, calibration
+- [x] Score version 1: components, normalization, equal weights, calibration
       table; ridge weight challenger inside training folds only.
       → `tests/core/test_options_score.py` (EO9, EO11, OB5, OB8)
-- [ ] Reports with sample sizes, segments, universe counts, inconclusive
+- [x] Reports with sample sizes, segments, universe counts, inconclusive
       labelling.
       → `tests/core/test_options_report.py` (OB6, OB7)
 
 ### B5 Sector report and deferred straddle
 
-- [ ] `hedge-sector` report on `core.risk.beta` with the negative-beta naming rule.
+- [x] `hedge-sector` report on `core.risk.beta` with the negative-beta naming rule.
       → `tests/core/test_options_sector.py` (EO16)
-- [ ] Straddle variant on the same events for the vega-only comparison
+- [x] Straddle variant on the same events for the vega-only comparison
       (design 5.4; $194.80 / $114.80 known answer).
       → `tests/core/test_options_backtest.py::test_straddle_variant`
 
@@ -164,29 +171,29 @@ any real backtest do not.
 
 ### C1 Operational repositories
 
-- [ ] SQLite migrations and repositories for strategy and score versions,
+- [x] SQLite migrations and repositories for strategy and score versions,
       thresholds, recommendations, paper positions; job repositories with leases;
       WAL-safe export; `cache clear` never touches them.
       → `tests/data/test_options_storage.py` and `tests/data/storage_conformance.py` (EO7, EO8, OP3–OP5)
 
 ### C2 Registry, CLI and research UI
 
-- [ ] Declare the `options` command family with typed parameters and results,
+- [x] Declare the `options` command family with typed parameters and results,
       model validators (`--per-name-cap` ≤ 0.10, `--sleeve` ≤ 0.25, entry inside
       T-15…T-5, exit before entry, grid names), `long_running` where needed,
       examples for usage errors.
       → `tests/cli/test_options.py`, `tests/invariants/test_every_command.py`, `tests/api/test_parity.py` (OP1, EO7)
-- [ ] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
+- [x] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
       handlers: fetch → core → persist; byte-identical stdout across log levels.
       → `tests/cli/test_options.py` (EO10, OP1)
-- [ ] `options recommendations|models|promote|threshold|position`;
+- [x] `options recommendations|models|promote|threshold|position`;
       `promote`/`threshold` terminal-only.
       → `tests/cli/test_options.py::test_owner_actions` (EO10, OP2, OP3)
-- [ ] Optional local UI views (`sobres serve`): candidates with score
+- [x] Optional local UI views (`sobres serve`): candidates with score
       components and evidence, models, recommendations history, paper positions;
       stale, revised, overdue and empty states; the research label everywhere.
       → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
-- [ ] Parameters with documented defaults (design 6.2), each `Field`
+- [x] Parameters with documented defaults (design 6.2), each `Field`
       description stating its default and reason (EO21):
       - `--sleeve` 0.05 of `--account-equity` 100000, or `--sleeve-usd`; refused
         above 0.25 without `--allow-large-sleeve` (EO22)
@@ -203,18 +210,20 @@ any real backtest do not.
         → `tests/cli/test_options_parameters.py::test_sizing`
       - help text for every parameter above (EO21)
         → `tests/cli/test_options_parameters.py::test_help_states_defaults`
-- [ ] CLI/local-UI parity for every options command the local UI renders.
+- [x] CLI/local-UI parity for every options command the local UI renders.
       → `tests/api/test_parity.py::test_options_views_map_to_commands` (OP7)
-- [ ] Home page roadmap entry now; capabilities section and `docs/INSTALLATION.md`
-      updated when the commands ship. → `tests/ui/test_site_source.py` (OP8)
+- [x] Home page capabilities section and `docs/INSTALLATION.md` describe the shipped
+      CLI-first workflow, the optional local UI and the Massive plans; options left the
+      roadmap. → `tests/ui/test_site_source.py`, `tests/architecture/test_docs_links.py` (OP8)
 
 ### C3 Publication
 
-- [ ] Artifact-first local publication (Parquet/JSON artifacts under the user
+- [x] Artifact-first local publication (Parquet/JSON artifacts under the user
       data directory, pointer in SQLite), promotion and threshold audit, retained
       revision history, crash between artifact write and pointer commit,
       redaction at every log level.
-      → `tests/data/test_options_publication.py` (OP3–OP6)
+      → `tests/data/test_options_publication.py` (OP3–OP6); local journey (scan → recommendation
+      → paper position) in `tests/cli/test_options.py::test_journey_scan_to_recommendation_to_paper_position`
 
 ## Required implementation gates
 
@@ -229,7 +238,7 @@ any real backtest do not.
   or the existing local and Compose paths.
 - Live provider evidence requires the H3 subscriptions and bounded request
   budgets; fixtures prove code behavior only.
-- The change is not marked implemented until every required scenario and a
+- The change is implemented when every required scenario and a
   local end-to-end journey (scan → recommendation → paper position) are
-  demonstrated; the straddle variant, 25-delta calls and
+  demonstrated (done, offline, against fixtures; B6 real-history evidence is separate); the straddle variant, 25-delta calls and
   the crush strategy remain out of the implemented scope.
