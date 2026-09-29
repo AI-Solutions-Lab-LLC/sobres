@@ -129,18 +129,18 @@ any real backtest do not.
 
 ### B4 Sweep, evaluation and score
 
-- [ ] Purged chronological season splits, embargo, trial manifests, seeded
+- [x] Purged chronological season splits, embargo, trial manifests, seeded
       block bootstrap.
       → `tests/core/test_options_evaluation.py` (OB4, OB7)
-- [ ] Pre-registered grid runner with every cell reported and the bootstrap
+- [x] Pre-registered grid runner with every cell reported and the bootstrap
       maximum-statistic p-value; `--exploration` labelling.
       → `tests/core/test_options_evaluation.py::test_sweep` (OB11)
-- [ ] Regime-window handling and `training: pre-regime`.
+- [x] Regime-window handling and `training: pre-regime`.
       → `tests/core/test_options_evaluation.py::test_regime` (OB12)
-- [ ] Score version 1: components, normalization, equal weights, calibration
+- [x] Score version 1: components, normalization, equal weights, calibration
       table; ridge weight challenger inside training folds only.
       → `tests/core/test_options_score.py` (EO9, EO11, OB5, OB8)
-- [ ] Reports with sample sizes, segments, universe counts, inconclusive
+- [x] Reports with sample sizes, segments, universe counts, inconclusive
       labelling.
       → `tests/core/test_options_report.py` (OB6, OB7)
 

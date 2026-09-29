@@ -40,6 +40,11 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   Greeks attribution with a vega-share summary, a paper portfolio layer (explicit sleeve,
   per-name cap refused above 10%, whole contracts, drawdown on bids, unresolved exits with
   adverse bounds) and optional fractional Kelly sizing that can only reduce size (0018, #122).
+- Purged chronological season splits with embargo, trial manifests, a seeded block bootstrap
+  and the pre-registered 192-cell sweep with a max-statistic p-value (`--exploration` runs are
+  labelled and refused as evidence), regime-window handling, score version 1 with a held-out
+  calibration table and a ridge challenger fit inside purged training folds, and evidence
+  reports that read research/inconclusive while any condition fails (0018, #123).
 
 ## [2.0.0] - 2026-09-28
 
