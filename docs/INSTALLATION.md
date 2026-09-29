@@ -22,7 +22,7 @@ Python 3.11 or newer.
 ### Install and set up
 
 ```bash
-pip install sobres            # or: pipx install sobres   or: uv tool install sobres
+pip install sobres
 sobres --version
 sobres init                   # asks for the API keys below, typed without echo
 sobres doctor                 # every check is actionable; offers any key still missing
