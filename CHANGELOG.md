@@ -18,6 +18,9 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 - Settings `SOBRES_OPTIONS_PROVIDER`, `SOBRES_EARNINGS_PROVIDER`,
   `SOBRES_OPTIONS_STUDY_START` and `SOBRES_OPTIONS_REQUEST_BUDGET`, with an
   `options-config` doctor check.
+- Massive options and Benzinga earnings adapters behind those ports, with synthetic
+  fixtures, a `setting-live:massive_entitlements` doctor check that reports each dataset
+  the key can and cannot read, and `pytest -m network` probes (0018, #117).
 
 ## [2.0.0] - 2026-09-28
 

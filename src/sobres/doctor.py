@@ -33,6 +33,7 @@ from sobres.config import (
     user_config_dir,
 )
 from sobres.core.errors import SobresError
+from sobres.data import massive as massive_probe
 from sobres.data.providers import PROVIDERS
 from sobres.data.storage.base import url_scheme
 from sobres.settings import (
@@ -401,6 +402,28 @@ for _setting in all_settings():
                 network=True,
             )
         )
+
+
+def _massive_entitlements(ctx: Any) -> CheckResult:
+    """Authentication is not entitlement: name each dataset the key can and cannot read."""
+    key = ctx.config.get("massive_api_key")
+    if key in (None, ""):
+        return CheckResult("skip", "massive_api_key not set; entitlements not checked")
+    outcomes = massive_probe.probe_entitlements(str(key))
+    denied = [o.message for o in outcomes if not o.ok]
+    if not denied:
+        return CheckResult("ok", "massive entitlements: " + "; ".join(o.message for o in outcomes))
+    return CheckResult(
+        "warn",
+        "massive entitlements: " + "; ".join(denied),
+        "options quotes need Options Advanced and earnings need the Benzinga add-on: "
+        "https://massive.com/pricing?product=options",
+    )
+
+
+declare_check(
+    Check("setting-live:massive_entitlements", "settings", _massive_entitlements, network=True)
+)
 
 
 def _alpaca_credentials(ctx: Any) -> CheckResult:
