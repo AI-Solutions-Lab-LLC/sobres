@@ -36,6 +36,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   delta with a `delta_unavailable` ATM fallback, entry gates with reason codes and counts
   (universe, spread, ramp history, macro veto, contract quality), close-evaluated stops,
   targets and `iv_no_expansion` with overshoot, and a lookahead perturbation test (0018, #121).
+- Equal-unit event ledger (ask in, bid out, commissions, midpoint and half-spread stress),
+  Greeks attribution with a vega-share summary, a paper portfolio layer (explicit sleeve,
+  per-name cap refused above 10%, whole contracts, drawdown on bids, unresolved exits with
+  adverse bounds) and optional fractional Kelly sizing that can only reduce size (0018, #122).
 
 ## [2.0.0] - 2026-09-28
 
