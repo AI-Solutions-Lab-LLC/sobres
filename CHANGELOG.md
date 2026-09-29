@@ -11,6 +11,11 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-09-29
+
+Provider rate limiting and a narrower earnings calendar fetch. Upgrading from 2.1.0 needs no
+action; the two new settings have defaults.
+
 ### Added
 
 - One retry and pacing policy for every data provider ([0022](openspec/changes/0022-provider-rate-limit-and-pacing/), #160).
