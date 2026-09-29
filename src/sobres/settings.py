@@ -309,6 +309,55 @@ MASSIVE_API_KEY = declare(
     )
 )
 
+OPTIONS_PROVIDER = declare(
+    Setting(
+        key="options_provider",
+        advanced=True,
+        env="SOBRES_OPTIONS_PROVIDER",
+        description="Options data adapter for the pre-earnings research (0018).",
+        default="massive",
+        choices=("massive",),
+    )
+)
+
+EARNINGS_PROVIDER = declare(
+    Setting(
+        key="earnings_provider",
+        advanced=True,
+        env="SOBRES_EARNINGS_PROVIDER",
+        description="Earnings calendar adapter for the pre-earnings research (0018).",
+        default="massive-benzinga",
+        choices=("massive-benzinga",),
+    )
+)
+
+OPTIONS_STUDY_START = declare(
+    Setting(
+        key="options_study_start",
+        advanced=True,
+        env="SOBRES_OPTIONS_STUDY_START",
+        description=(
+            "First session (YYYY-MM-DD) of the options backfill and backtest window. "
+            "Unset means the adapter's earliest entitled date."
+        ),
+        default=None,
+    )
+)
+
+OPTIONS_REQUEST_BUDGET = declare(
+    Setting(
+        key="options_request_budget",
+        advanced=True,
+        env="SOBRES_OPTIONS_REQUEST_BUDGET",
+        description=(
+            "Most provider requests one options run may spend. A run that reaches it stops "
+            "at a checkpoint and reports what it covered. Unset means unbounded."
+        ),
+        type="int",
+        default=None,
+    )
+)
+
 TRADING_LIVE_ENABLED = declare(
     Setting(
         key="trading_live_enabled",
