@@ -71,3 +71,53 @@ def test_request_budget_rejects_non_integers(make_context: Callable[..., Context
         make_context(environ={"SOBRES_OPTIONS_REQUEST_BUDGET": "many"}).config.get(
             "options_request_budget"
         )
+
+
+def test_massive_entitlement_probe_names_each_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OD10 Authentication is distinct from entitlement: the doctor probe reports the quote
+    and earnings datasets separately and never a bad key when the plan is the gap."""
+    import httpx
+
+    from sobres.data.massive import probe_entitlements
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/benzinga"):
+            return httpx.Response(403, json={})
+        return httpx.Response(200, json={"results": []})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    outcomes = probe_entitlements("SENTINEL-key", client=client)
+    assert [o.ok for o in outcomes] == [True, True, False]
+    assert "plan lacks this dataset" in outcomes[2].message
+    assert all("SENTINEL-key" not in o.message for o in outcomes)
+
+
+def test_massive_entitlement_doctor_check_paths(
+    make_context: Callable[..., Context], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OD10 Authentication is distinct from entitlement: doctor skips without a key, warns
+    with the missing dataset and the upgrade link, and is ok when every dataset answers."""
+    from sobres.data import massive
+    from sobres.doctor import run_checks
+    from sobres.settings import LiveResult
+
+    name = "setting-live:massive_entitlements"
+    [skipped] = run_checks(make_context(), only=[name])
+    assert skipped.status == "skip"
+    ctx = make_context(environ={"SOBRES_MASSIVE_API_KEY": SENTINEL_KEY})
+    monkeypatch.setattr(
+        massive,
+        "probe_entitlements",
+        lambda v: [
+            LiveResult(True, "options quotes: entitled"),
+            LiveResult(False, "earnings calendar: key is valid but the plan lacks this dataset"),
+        ],
+    )
+    [warned] = run_checks(ctx, only=[name])
+    assert warned.status == "warn" and "earnings calendar" in warned.message
+    assert "massive.com/pricing" in (warned.fix_hint or "") and SENTINEL_KEY not in warned.message
+    monkeypatch.setattr(
+        massive, "probe_entitlements", lambda v: [LiveResult(True, "all: entitled")]
+    )
+    [ok] = run_checks(ctx, only=[name])
+    assert ok.status == "ok"

@@ -55,12 +55,12 @@ any real backtest do not.
       declarations including `eod_quotes: native|aggregated`; recorded-fixture
       conformance suite over every adapter.
       → `tests/data/options_conformance.py`, `tests/data/test_options_providers.py` (OD3, OD9, OD12)
-- [ ] Massive options adapter: contract reference, close NBBO from quotes (Flat
+- [x] Massive options adapter: contract reference, close NBBO from quotes (Flat
       Files for bulk backfill, REST for the daily scan) under a request budget,
       Greeks/IV and open interest, rate-limit and error translation (401/403 →
       config, 429 → bounded retry, 5xx → provider).
       → `tests/data/test_options_providers.py::TestMassive`
-- [ ] Massive Benzinga earnings adapter: `/benzinga/v1/earnings` with
+- [x] Massive Benzinga earnings adapter: `/benzinga/v1/earnings` with
       `date_status`, `last_updated` and every revision retained; 403 without the
       add-on reported as a missing entitlement.
       → `tests/data/test_options_providers.py::TestMassiveBenzinga` (OD2, OD10)
@@ -72,7 +72,7 @@ any real backtest do not.
       `SOBRES_OPTIONS_STUDY_START`, `SOBRES_OPTIONS_REQUEST_BUDGET` with doctor
       checks and redaction. `SOBRES_MASSIVE_API_KEY` is done (0020, 1.3.0).
       → `tests/cli/test_doctor.py::test_every_setting_and_provider_has_a_check`, `tests/data/test_provider_credentials.py` (OD10, OD11)
-- [ ] Validate a recorded sample of confirmed events against investor-relations
+- [x] Validate a recorded sample of confirmed events against investor-relations
       releases and EDGAR Item 2.02; bounded historical and upcoming probes.
       → `tests/network/test_options_services.py` (marked `network`)
 

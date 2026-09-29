@@ -1,0 +1,29 @@
+{
+  "status": "OK",
+  "request_id": "synthetic",
+  "results": [
+    {
+      "ticker": "O:XYZ261120C00105000",
+      "underlying_ticker": "XYZ",
+      "contract_type": "call",
+      "expiration_date": "2026-11-20",
+      "strike_price": 105,
+      "shares_per_contract": 100,
+      "exercise_style": "american",
+      "primary_exchange": "BATO",
+      "cfi": "OCASPS"
+    },
+    {
+      "ticker": "O:XYZ261120P00095000",
+      "underlying_ticker": "XYZ",
+      "contract_type": "put",
+      "expiration_date": "2026-11-20",
+      "strike_price": 95,
+      "shares_per_contract": 100,
+      "exercise_style": "american",
+      "primary_exchange": "BATO",
+      "cfi": "OCASPS"
+    }
+  ],
+  "next_url": "https://api.massive.com/v3/reference/options/contracts?cursor=page2"
+}

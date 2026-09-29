@@ -1,0 +1,32 @@
+{
+  "status": "OK",
+  "request_id": "synthetic",
+  "results": [
+    {
+      "benzinga_id": "synthetic-2026-10-01",
+      "ticker": "XYZ",
+      "company_name": "XYZ Corp (synthetic)",
+      "date": "2026-10-28",
+      "time": "16:30:00",
+      "date_status": "confirmed",
+      "fiscal_year": 2026,
+      "fiscal_period": "Q3",
+      "importance": 3,
+      "last_updated": "2026-10-01T14:00:00Z",
+      "currency": "USD"
+    },
+    {
+      "benzinga_id": "synthetic-2026-09-02",
+      "ticker": "XYZ",
+      "company_name": "XYZ Corp (synthetic)",
+      "date": "2026-10-27",
+      "time": "16:30:00",
+      "date_status": "projected",
+      "fiscal_year": 2026,
+      "fiscal_period": "Q3",
+      "importance": 3,
+      "last_updated": "2026-09-02T09:00:00Z",
+      "currency": "USD"
+    }
+  ]
+}

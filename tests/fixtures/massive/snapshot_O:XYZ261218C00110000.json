@@ -1,0 +1,25 @@
+{
+  "status": "OK",
+  "request_id": "synthetic",
+  "results": {
+    "open_interest": 500,
+    "implied_volatility": 0.62,
+    "greeks": {
+      "delta": 0.51,
+      "gamma": 0.04,
+      "theta": -0.09,
+      "vega": 0.11
+    },
+    "day": {
+      "last_updated": 1792526400000000000,
+      "close": 3.0
+    },
+    "details": {
+      "ticker": "O:XYZ261218C00110000"
+    },
+    "underlying_asset": {
+      "ticker": "XYZ",
+      "price": 101.3
+    }
+  }
+}
