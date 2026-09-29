@@ -1,6 +1,13 @@
 # Implementation plan and proof map
 
-**Planning contract.** A1 shipped in PR #107; every other implementation task stays unchecked until its proof passes. Each task is one
+**Status (28 September 2026).** Implemented, except B6 (the actual historical
+evidence run, blocked by H3, the two Massive data subscriptions) and H3 itself,
+which is the owner's purchase. Everything else is checked with its proof in the
+repository; the local end-to-end journey (scan, recommendation, paper position)
+is `tests/cli/test_options.py::test_journey_scan_to_recommendation_to_paper_position`.
+No real-data performance figure exists until B6 runs.
+
+**Planning contract.** Every implementation task stays unchecked until its proof passes. Each task is one
 coherent commit of about one to two hours and names the test that proves it;
 if an adapter or a research run exceeds that, split by contract or scenario
 before implementing rather than claiming a platform fits in two hours. Data
@@ -205,8 +212,9 @@ any real backtest do not.
         → `tests/cli/test_options_parameters.py::test_help_states_defaults`
 - [x] CLI/local-UI parity for every options command the local UI renders.
       → `tests/api/test_parity.py::test_options_views_map_to_commands` (OP7)
-- [ ] Home page roadmap entry now; capabilities section and `docs/INSTALLATION.md`
-      updated when the commands ship. → `tests/ui/test_site_source.py` (OP8)
+- [x] Home page capabilities section and `docs/INSTALLATION.md` describe the shipped
+      CLI-first workflow, the optional local UI and the Massive plans; options left the
+      roadmap. → `tests/ui/test_site_source.py`, `tests/architecture/test_docs_links.py` (OP8)
 
 ### C3 Publication
 
@@ -230,7 +238,7 @@ any real backtest do not.
   or the existing local and Compose paths.
 - Live provider evidence requires the H3 subscriptions and bounded request
   budgets; fixtures prove code behavior only.
-- The change is not marked implemented until every required scenario and a
+- The change is implemented when every required scenario and a
   local end-to-end journey (scan → recommendation → paper position) are
-  demonstrated; the straddle variant, 25-delta calls and
+  demonstrated (done, offline, against fixtures; B6 real-history evidence is separate); the straddle variant, 25-delta calls and
   the crush strategy remain out of the implemented scope.

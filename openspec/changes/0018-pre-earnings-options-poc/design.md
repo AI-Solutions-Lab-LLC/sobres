@@ -287,10 +287,12 @@ section 4.4 before it may size anything.
 
 ### 4.3 Pre-registered sweep (S4, C8)
 
-The default grid is `E` × `X` × `stop` × `target` × `expiry_rule` × `spread_max`
-as listed in section 2 (4 × 2 × 3 × 2 × 2 × 4 = 192 cells; the spread
-dimension only changes eligibility, so 48 cells of trades are evaluated
-against 4 universes). Every cell is evaluated on identical events, every cell
+The full product of the section 2 dimensions `E` × `X` × `stop` × `target` ×
+`expiry_rule` × `spread_max` is 4 × 2 × 3 × 2 × 2 × 4 = 384 cells. The
+pre-registered default grid fixes `expiry_rule` at `after_14d` and is
+4 × 2 × 3 × 2 × 4 = 192 cells; `first_after` is a sensitivity that only the
+`--exploration` grid includes. The spread dimension only changes
+eligibility, so 48 cells of trades are evaluated against 4 universes. Every cell is evaluated on identical events, every cell
 appears in the report, and the report states the number of cells and a
 multiplicity-adjusted p-value for the best cell (seeded bootstrap of the maximum
 mean net return across the grid, 2,000 resamples, block length fixed before

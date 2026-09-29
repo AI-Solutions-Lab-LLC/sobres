@@ -226,6 +226,21 @@ def test_invalidation_and_expiry_are_retained_history_and_never_actionable(
     ]
 
 
+def test_eo3_a_release_moved_earlier_invalidates_the_recommendation_with_a_revision(
+    db: Storage, store: PublicationStore
+) -> None:
+    """Scenario: EO3 Calendar revision after entry: the published row is invalidated by a
+    recorded revision that names the moved date; the earlier row is never rewritten."""
+    _publish(db, store)
+    reason = "release moved earlier to 2026-10-27; planned exit 2026-10-28 would follow the print"
+    out = invalidate_recommendation(db, store, "ALFA", "2026Q2", reason=reason)
+    assert out.action == "invalidated" and out.record.revision == 2
+    history = db.recommendations.history("ALFA", "2026Q2")
+    assert [h.status for h in history] == ["published", "invalidated"]
+    assert history[-1].reason == reason and history[0].reason != reason
+    assert db.recommendations.list_current(actionable_at=NOW) == []
+
+
 # --- OP5 ------------------------------------------------------------------------------
 
 

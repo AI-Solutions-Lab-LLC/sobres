@@ -13,6 +13,11 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- Documentation for the options research (0018 docs, #92): the home page lists it under "What
+  ships today" and drops it from the roadmap, `docs/INSTALLATION.md` covers the options commands,
+  data plans and settings, a relative-link check runs over the docs, and 0018 is marked
+  implemented except B6 (the real-history run, blocked by the Massive subscriptions). Tests now
+  cover scenarios OD1 and EO3 by name.
 - Local publication for the options research (0018 C3, #128): `options publish` writes each
   candidate's evidence to a checksummed JSON artifact and only then moves the recommendation
   pointer, keeps every revision, and invalidates rows that lose eligibility. `options evaluate`

@@ -7,14 +7,20 @@ the generator's layout: 4 tickers, 7 quarters each, 16 sessions before each rele
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from sobres.core.options.calendar import nyse_calendar, release_date, t_minus
-from sobres.core.options.models import UniverseMember
-from sobres.data.options.base import RequestBudget
+from sobres.core.options.models import OptionContract, UniverseMember
+from sobres.data.options.base import (
+    CapabilityUnavailableError,
+    OptionsCapabilities,
+    QuoteBatch,
+    RequestBudget,
+)
 from sobres.data.options.fixture import FixtureEarnings, FixtureOptionsWorld
 from sobres.data.options.research import collect_event_inputs, group_versions
 from sobres.data.universe import GICS_SECTORS, FundamentalsUniverseSource
@@ -150,3 +156,36 @@ def test_a_missing_world_file_is_a_provider_error(tmp_path: Path) -> None:
 
     with pytest.raises(ProviderError):
         FixtureOptionsWorld(tmp_path)
+
+
+def test_od1_a_source_without_historical_quotes_is_refused_for_backtests(
+    world: FixtureOptionsWorld,
+) -> None:
+    """Scenario: OD1 Cheap data without historical quotes: a plan with aggregates or current
+    IV but no historical bid/ask reports the missing capability and no ledger is built."""
+    caps = OptionsCapabilities(name="aggregates-only", eod_quotes="unavailable")
+
+    class AggregatesOnly:
+        name = caps.name
+        capabilities = caps
+
+        def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
+            return world.contracts(underlying_id, as_of)
+
+        def eod_quotes(
+            self, contract_ids: Sequence[str], session: date, budget: RequestBudget
+        ) -> QuoteBatch:
+            caps.require("eod_quotes")
+            raise AssertionError("unreachable: require() raises first")
+
+    versions = FixtureEarnings(world).events(date(2025, 1, 1), date(2026, 12, 31))
+    with pytest.raises(CapabilityUnavailableError) as exc:
+        collect_event_inputs(
+            AggregatesOnly(),  # type: ignore[arg-type]
+            versions,
+            _members(world, ["ALFA"]),
+            CAL,
+            world.closes,
+            RequestBudget(),
+        )
+    assert exc.value.capability == "eod_quotes" and "aggregates-only" in str(exc.value)

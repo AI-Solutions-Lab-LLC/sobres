@@ -2,7 +2,7 @@
 change: 0018-pre-earnings-options-poc
 milestone: next options research POC
 depends_on: [0001-foundation-data-and-cli, 0003-local-persistence, 0004-web-ui, 0005-docker-distribution, 0020-keys-and-clean-uninstall]
-status: proposed
+status: implemented
 ---
 
 # 0018. Pre-earnings IV-ramp long calls: point-in-time backtest, daily scan, paper recommendations, local CLI
@@ -25,9 +25,10 @@ Parquet backfill files under the user data directory, the Massive key in the
 `0600` config file, and the CLI as the primary surface. The local web UI that
 0004 ships (`sobres serve`) may show the options views; nothing is hosted.
 
-This PR is the planning contract, not an implementation or a completed
-backtest. No paid subscriptions or trades are created by it. Implementation
-acceptance remains unchecked in [tasks.md](tasks.md).
+Status: implemented as code, tests and documentation, except the actual
+historical run (B6), which waits on the Massive data subscriptions (H3). No
+completed backtest exists yet and none is claimed. No paid subscriptions or
+trades are created by the software. See [tasks.md](tasks.md).
 
 ## Why
 
