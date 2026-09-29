@@ -1,9 +1,12 @@
 name: PR issue link
 
-# Every pull request closes a GitHub issue (.claude/rules/pr-issue-link.md). The count
-# comes from GitHub's own closingIssuesReferences, so issues linked from the PR sidebar
-# count too and a keyword pointing at an issue that does not exist does not. Editing the
-# PR body re-runs the check. Make "Closes an issue" a required status check on main.
+# Every pull request closes a GitHub issue (.claude/rules/pr-issue-link.md). The first
+# count comes from GitHub's own closingIssuesReferences, so issues linked from the PR
+# sidebar count too. GitHub records that only while the base is the default branch, and
+# does not re-read the body when a stacked PR is retargeted, so a second count resolves
+# the body's closing keywords against the issues API: a keyword naming an issue that
+# exists counts, one naming nothing (or a pull request) does not. Editing the PR body
+# re-runs the check. Make "Closes an issue" a required status check on main.
 
 on:
   pull_request:
@@ -44,9 +47,29 @@ jobs:
             }' \
             --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount') || count=""
           echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Count the existing issues the body's closing keywords name
+        id: keywords
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # A stacked PR (base is not main) has no closingIssuesReferences, so resolve the
+          # keywords ourselves. One ref per line as owner/repo#n; a ref that is not an
+          # issue this token can read, or that is a pull request, counts for nothing.
+          refs=$(python .github/scripts/check_pr_issue_link.py --references)
+          count=0
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            kind=$(gh api "repos/${ref%#*}/issues/${ref#*#}" \
+              --jq 'if .pull_request then "pull request" else "issue" end' 2>/dev/null) || kind="missing"
+            echo "$ref: $kind"
+            if [ "$kind" = "issue" ]; then count=$((count + 1)); fi
+          done <<< "$refs"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Require a linked issue
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           LINKED_ISSUES: ${{ steps.links.outputs.count }}
+          KEYWORD_ISSUES: ${{ steps.keywords.outputs.count }}
         run: python .github/scripts/check_pr_issue_link.py

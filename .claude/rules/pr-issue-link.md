@@ -66,6 +66,8 @@ The cost is a minute per PR. The cost of skipping it is a history nobody can rec
   fix it.
 - `.codex/hooks.json` runs the same script for Codex. Codex asks you to trust a project hook
   once.
-- CI fails any PR whose GitHub `closingIssuesReferences` is empty. That catches PRs opened
-  from the browser or by hand, and counts issues linked from the PR sidebar too. Make that
-  check required in branch protection.
+- CI fails any PR that neither has a GitHub `closingIssuesReferences` entry nor names an
+  existing issue with a closing keyword. That catches PRs opened from the browser or by
+  hand, counts issues linked from the PR sidebar too, and still passes a stacked PR (base
+  is another branch), where GitHub records no closing reference until the base is `main`.
+  Make that check required in branch protection.
