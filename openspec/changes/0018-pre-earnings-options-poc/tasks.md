@@ -64,7 +64,7 @@ any real backtest do not.
       `date_status`, `last_updated` and every revision retained; 403 without the
       add-on reported as a missing entitlement.
       → `tests/data/test_options_providers.py::TestMassiveBenzinga` (OD2, OD10)
-- [ ] Licensed file import with idempotent hashes and actionable quality errors;
+- [x] Licensed file import with idempotent hashes and actionable quality errors;
       immutable local Parquet artifacts for backfills under the user data directory.
       → `tests/data/test_options_import.py` (OD3, OD7)
 - [x] Settings `SOBRES_OPTIONS_PROVIDER` (default `massive`),

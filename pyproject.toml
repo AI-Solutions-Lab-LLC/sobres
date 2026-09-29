@@ -47,7 +47,8 @@ otel = [
   "opentelemetry-exporter-otlp-proto-http>=1.25",
 ]
 web = ["fastapi>=0.115", "uvicorn>=0.30"]
-all = ["sobres[data,econ,opt,otel,web]"]
+parquet = ["pyarrow>=15"]
+all = ["sobres[data,econ,opt,otel,web,parquet]"]
 dev = [
   "sobres[all]",
   "pytest>=8.2",
@@ -130,5 +131,5 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["yfinance.*", "pandas_datareader.*", "statsmodels.*", "cvxpy.*", "scipy.*", "opentelemetry.*", "uvicorn.*"]
+module = ["yfinance.*", "pandas_datareader.*", "statsmodels.*", "cvxpy.*", "scipy.*", "opentelemetry.*", "uvicorn.*", "pyarrow.*"]
 ignore_missing_imports = true
