@@ -60,7 +60,7 @@ excluded. `backtest` and `sweep` SHALL keep their single stored-artifact path.
 
 #### Scenario: EC6 Two fetches, history only for admitted names
 - **WHEN** `scan --as-of 2026-09-29 --tickers JPM,BAC,C` runs and the universe admits `C` only
-- **THEN** the earnings source SHALL receive exactly two `events()` calls: `(2026-09-30, 2026-10-24, tickers=[BAC, C, JPM])` and `(2025-01-20, 2026-09-29, tickers=[C])`
+- **THEN** the earnings source SHALL receive exactly two `events()` calls: `(2026-09-30, 2026-10-27, tickers=[BAC, C, JPM])` and `(2025-01-20, 2026-09-29, tickers=[C])`
 - **AND** `JPM` and `BAC` SHALL appear in the exclusion counts with their reasons, as today
 
 #### Scenario: EC7 Backtest is unchanged
@@ -69,13 +69,13 @@ excluded. `backtest` and `sweep` SHALL keep their single stored-artifact path.
 
 ### Requirement: The scan window is a documented, bounded parameter
 
-`scan` SHALL declare `--horizon-days` (integer, 8 to 60, default 25) and
+`scan` SHALL declare `--horizon-days` (integer, 8 to 60, default 28) and
 `--from`/`--to` (dates, given together) as registry parameters, so the CLI,
 API and UI derive them and the parity test covers them. `--from/--to` and
 `--horizon-days` SHALL exclude each other by model validator. The default
 SHALL be defined once in `core/options/pipeline.py` beside the entry window it
 derives from, and the CLI module SHALL carry no horizon constant of its own.
-`universe --window-days` SHALL default to the same 25 days.
+`universe --window-days` SHALL default to the same 28 days.
 
 #### Scenario: EC8 Range and exclusivity are usage errors
 - **WHEN** `scan --horizon-days 7`, `scan --horizon-days 61`, `scan --from 2026-10-01`, or `scan --from 2026-10-01 --to 2026-10-20 --horizon-days 25` is given
@@ -83,7 +83,7 @@ derives from, and the CLI module SHALL carry no horizon constant of its own.
 
 #### Scenario: EC9 Default horizon covers the entry window with slack
 - **WHEN** no window flags are given
-- **THEN** the forward window SHALL end 25 calendar days after `--as-of`, and 25 SHALL be at least the calendar span of the next 15 exchange sessions for every `as_of` in the NYSE calendar for 2025 and 2026 (the worst case, over Christmas and New Year, is 24 days)
+- **THEN** the forward window SHALL end 28 calendar days after `--as-of`, and 28 SHALL exceed the calendar distance from `--as-of` to the furthest release that still has entry offset T-15, for every `as_of` in the NYSE calendar for 2025 and 2026 (the worst case, around holidays, is 27 days)
 
 #### Scenario: EC10 A wide explicit window warns once
 - **WHEN** `scan --from 2026-10-01 --to 2026-12-31` is given with `--as-of 2026-09-29`
@@ -99,7 +99,7 @@ SHALL carry `scan_from`, `scan_to`, `scan_window_how`, `history_from` and
 
 #### Scenario: EC11 Header and run record carry the windows
 - **WHEN** `scan --as-of 2026-09-29 --tickers JPM,BAC,C --save-run` runs on the synthetic world
-- **THEN** the header SHALL contain `scan window: 2026-09-30 to 2026-10-24 (--horizon-days 25)` and `history: from 2025-01-20 for 1 admitted name`
+- **THEN** the header SHALL contain `scan window: 2026-09-30 to 2026-10-27 (--horizon-days 28)` and `history: from 2025-01-20 for 1 admitted name`
 - **AND** the saved run's parameters SHALL contain the same five fields with those values
 
 ### Requirement: A full-market scan never shows the bare page error

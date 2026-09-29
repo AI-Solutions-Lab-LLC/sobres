@@ -1,0 +1,89 @@
+{
+ "pages": {
+  "1": {
+   "status": "OK",
+   "request_id": "synthetic",
+   "results": [
+    {
+     "benzinga_id": "syn-jpm-1",
+     "ticker": "JPM",
+     "company_name": "JPM (synthetic)",
+     "date": "2026-10-13",
+     "time": "07:00:00",
+     "date_status": "projected",
+     "fiscal_year": 2026,
+     "fiscal_period": "Q3",
+     "importance": 3,
+     "last_updated": "2026-09-01T09:00:00Z",
+     "currency": "USD"
+    },
+    {
+     "benzinga_id": "syn-bac-1",
+     "ticker": "BAC",
+     "company_name": "BAC (synthetic)",
+     "date": "2026-10-14",
+     "time": "07:00:00",
+     "date_status": "projected",
+     "fiscal_year": 2026,
+     "fiscal_period": "Q3",
+     "importance": 3,
+     "last_updated": "2026-09-02T09:00:00Z",
+     "currency": "USD"
+    }
+   ],
+   "next_url": "https://api.massive.com/benzinga/v1/earnings?cursor=2"
+  },
+  "2": {
+   "status": "OK",
+   "request_id": "synthetic",
+   "results": [
+    {
+     "benzinga_id": "syn-jpm-2",
+     "ticker": "JPM",
+     "company_name": "JPM (synthetic)",
+     "date": "2026-10-14",
+     "time": "07:00:00",
+     "date_status": "confirmed",
+     "fiscal_year": 2026,
+     "fiscal_period": "Q3",
+     "importance": 3,
+     "last_updated": "2026-09-20T09:00:00Z",
+     "currency": "USD"
+    },
+    {
+     "benzinga_id": "syn-wfc-1",
+     "ticker": "WFC",
+     "company_name": "WFC (synthetic)",
+     "date": "2026-10-14",
+     "time": "07:00:00",
+     "date_status": "confirmed",
+     "fiscal_year": 2026,
+     "fiscal_period": "Q3",
+     "importance": 3,
+     "last_updated": "2026-09-03T09:00:00Z",
+     "currency": "USD"
+    }
+   ],
+   "next_url": "https://api.massive.com/benzinga/v1/earnings?cursor=3"
+  },
+  "3": {
+   "status": "OK",
+   "request_id": "synthetic",
+   "results": [
+    {
+     "benzinga_id": "syn-bac-2",
+     "ticker": "BAC",
+     "company_name": "BAC (synthetic)",
+     "date": "2026-10-15",
+     "time": "07:00:00",
+     "date_status": "confirmed",
+     "fiscal_year": 2026,
+     "fiscal_period": "Q3",
+     "importance": 3,
+     "last_updated": "2026-09-21T09:00:00Z",
+     "currency": "USD"
+    }
+   ]
+  }
+ }
+}

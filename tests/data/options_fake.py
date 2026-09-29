@@ -101,7 +101,11 @@ class FakeEarningsSource:
     def capabilities(self) -> EarningsCapabilities:
         return EarningsCapabilities(name=self.name)
 
-    def events(self, start: date, end: date) -> list[EarningsEventVersion]:
+    def events(
+        self, start: date, end: date, *, tickers: Sequence[str] | None = None
+    ) -> list[EarningsEventVersion]:
+        if tickers is not None and UNDERLYING not in tickers:
+            return []
         first = EarningsEventVersion(
             UNDERLYING,
             "2026Q3",

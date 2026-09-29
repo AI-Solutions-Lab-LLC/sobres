@@ -39,7 +39,11 @@ from tests.data.massive_transport import (
     MassiveFixtureServer,
     underlying_close,
 )
-from tests.data.options_conformance import EarningsConformance, OptionsConformance
+from tests.data.options_conformance import (
+    EarningsConformance,
+    EarningsTickerFilterConformance,
+    OptionsConformance,
+)
 from tests.data.options_fake import FakeEarningsSource, FakeOptionsSource
 
 # One entry per adapter; adding a vendor means adding here and nothing else in the suite.
@@ -93,7 +97,7 @@ class TestOptionsConformance(OptionsConformance):
     pass
 
 
-class TestEarningsConformance(EarningsConformance):
+class TestEarningsConformance(EarningsConformance, EarningsTickerFilterConformance):
     pass
 
 

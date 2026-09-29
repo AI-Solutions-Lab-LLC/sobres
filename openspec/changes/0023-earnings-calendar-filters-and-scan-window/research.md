@@ -69,13 +69,19 @@ not the constraint; response size and the page cap are.
   (`ENTRY_MIN = 5`, `ENTRY_MAX = 15`, `core/options/pipeline.py:84-85`), and
   `scan_events` (`:656-674`) keeps only events whose next-session offset is in
   that band. A release more than 15 sessions out cannot enter next session.
-- 15 exchange sessions span 21 calendar days in an ordinary stretch (three
-  weeks) and up to 24 over Christmas and New Year (2026-12-18 to 2027-01-11,
-  counted on the NYSE calendar with 2026-12-25 and 2027-01-01 closed). 25 is
-  the smallest round default that never truncates the entry window. Today's
-  45 fetches three weeks of releases that are then hidden.
+- The furthest release that can still enter next session is the one whose
+  offset is T-15: the sessions from the entry day up to, not including, the
+  release day number 15 (`_offset_label`). Counted that way on the NYSE
+  calendar for every `as_of` from 2025-01-01 to 2026-12-31 it is 21 calendar
+  days out in an ordinary stretch and up to 27 (`as_of` 2025-12-24: entry on
+  12-26, T-15 release on 01-21) around Juneteenth, July 4, Thanksgiving and
+  Christmas. A 25-day default would miss the far edge of the band on 30 of
+  those 730 days, so the default is 28: the worst case plus a day of slack.
+  (An earlier draft of this note counted 15 sessions from one December window
+  and got 24; that is not the maximum and it skips the release-day offset.)
+  Today's 45 fetches releases that are then hidden.
 - Peak-season volume: Benzinga's US calendar runs to roughly 1,500 to 2,500
-  rows per 25-day window in the busiest stretch (mid-October to mid-November),
+  rows per 28-day window in the busiest stretch (mid-October to mid-November),
   revisions included. One page at 10,000. The exact count is a live number;
   the network test records it.
 - History for a 23-name bank list from 2025-01-20: about 7 quarters × 23
@@ -86,9 +92,9 @@ not the constraint; response size and the page cap are.
 
 | What | Before | After | Where documented |
 |---|---|---|---|
-| `scan` forward horizon | 45 days, constant | 25 days, `--horizon-days` (8..60) or `--from/--to` | EC8, EC9 |
+| `scan` forward horizon | 45 days, constant | 28 days, `--horizon-days` (8..60) or `--from/--to` | EC8, EC9 |
 | `scan` history fetch | whole market, from `history_start` | admitted names only, via `ticker.any_of` | EC6 |
-| `universe --window-days` | 90 | 25 | EC8 (default line) |
+| `universe --window-days` | 90 | 28 | EC8 (default line) |
 | Earnings page size | 1000 | 10,000 | EC2 |
 | Page guard message | bare "more than 20 pages" | rows, pages, window, filter, three flags | EC5 |
 

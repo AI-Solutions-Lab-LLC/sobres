@@ -193,9 +193,14 @@ class FixtureEarnings:
     def capabilities(self) -> EarningsCapabilities:
         return EarningsCapabilities(name=EARNINGS_NAME)
 
-    def events(self, start: date, end: date) -> list[EarningsEventVersion]:
+    def events(
+        self, start: date, end: date, *, tickers: Sequence[str] | None = None
+    ) -> list[EarningsEventVersion]:
+        wanted = None if tickers is None else set(tickers)
         out = []
         for e in self._world.doc["events"]:
+            if wanted is not None and e["security_id"] not in wanted:
+                continue
             release = _when(e["release_at"])
             if start <= release.astimezone(NEW_YORK).date() <= end:
                 out.append(

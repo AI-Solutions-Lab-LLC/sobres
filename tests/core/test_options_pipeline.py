@@ -381,3 +381,30 @@ def test_a_grid_with_too_few_seasons_says_no_held_out_block_exists() -> None:
     blocks = assign_blocks(events, training="current-regime", regime_start=date(2025, 1, 20))
     assert blocks.heldout == ()
     assert blocks.note is not None and "in-sample" in blocks.note
+
+
+def test_default_horizon_covers_the_entry_window_with_slack() -> None:
+    """0023 EC9: no T-15 release is ever further out than the default scan horizon.
+
+    The furthest release that still has entry offset T-15 is the 16th session counted from
+    the entry day (offset is the number of sessions in ``[entry, release)``). Checked for
+    every day of 2025 and 2026 against the NYSE calendar; the worst case is 27 days, around
+    Christmas and Juneteenth, so 28 leaves a day of slack.
+    """
+    from sobres.core.options.pipeline import DEFAULT_SCAN_HORIZON_DAYS, ENTRY_MAX
+
+    calendar = nyse_calendar(range(2024, 2028))
+    worst = 0
+    day = date(2025, 1, 1)
+    while day <= date(2026, 12, 31):
+        entry = day + timedelta(days=1)
+        while not calendar.is_session(entry):
+            entry += timedelta(days=1)
+        release, sessions = entry, 1
+        while sessions <= ENTRY_MAX:
+            release += timedelta(days=1)
+            sessions += calendar.is_session(release)
+        worst = max(worst, (release - day).days)
+        day += timedelta(days=1)
+    assert worst == 27
+    assert worst < DEFAULT_SCAN_HORIZON_DAYS

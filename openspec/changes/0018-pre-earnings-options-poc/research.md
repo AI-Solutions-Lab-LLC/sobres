@@ -68,3 +68,9 @@ Social/network collection is optional. The POC does not assume public web conten
 is licensed for commercial ingestion; source rights and availability must be
 verified before enabling any board/news adapter. No text was scraped to create
 training data in this planning PR.
+
+## Later change
+
+The earnings calendar fetch (page size, ticker filter, the scan's forward and history windows)
+was reworked in [0023](../0023-earnings-calendar-filters-and-scan-window/proposal.md), and provider
+retries in [0022](../0022-provider-rate-limit-and-pacing/proposal.md).

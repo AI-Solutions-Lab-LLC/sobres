@@ -19,15 +19,15 @@ peak earnings season instead of stopping with
 `massive-benzinga: earnings calendar has more than 20 pages`. The Massive
 request carries the ticker filter and a page size near the documented maximum,
 so the bank case is two requests, not twenty thousand rows. `scan` without
-`--tickers` fetches only the forward window it can act on (25 calendar days,
-about 15 sessions, plus slack), resolves the universe on those names, and
-then fetches history for the admitted names only. The effective windows are
+`--tickers` fetches only the forward window it can act on (28 calendar days:
+the latest T-15 entry is 27 days out around holidays, plus a day of slack),
+resolves the universe on those names, and then fetches history for the admitted names only. The effective windows are
 printed in the header and saved with the run. When the page guard still
 trips, the error says what was fetched and which flag narrows it.
 
 ```bash
 $ sobres options scan --diversifier-sector Financials --tickers JPM,BAC,C,WFC,GS,MS
-scan window: 2026-09-30 to 2026-10-24 (--horizon-days 25); history from 2025-01-20 for 6 names
+scan window: 2026-09-30 to 2026-10-27 (--horizon-days 28); history from 2025-01-20 for 6 names
 ticker  release     entry  exit_by     contract               call_mid  spread  score   status
 JPM     2026-10-14  T-10   2026-10-13  O:JPM261017C00320000   4.85      0.05    0.61    candidate
 ...
@@ -73,12 +73,12 @@ adapter just does not ask it.
    as_of]` for the admitted names only, sent with the ticker filter. The
    universe is resolved between the two fetches, so history is never pulled
    for names the cap or sector band rejects.
-5. **`--horizon-days`** (default 25, valid 8 to 60) replaces the
+5. **`--horizon-days`** (default 28, valid 8 to 60) replaces the
    `SCAN_HORIZON_DAYS = 45` constant. **`--from` / `--to`** on `scan` name an
    explicit release window, mutually exclusive with `--horizon-days` by model
    validator. A `--from/--to` wider than T-15..T-5 can use warns once.
-6. **`universe --window-days` default 90 → 25**, matching the scan horizon.
-   90 days is a full season of names to look up one by one on yfinance; 25
+6. **`universe --window-days` default 90 → 28**, matching the scan horizon.
+   90 days is a full season of names to look up one by one on yfinance; 28
    days is the set the strategy can enter next.
 7. **The effective windows print** in the table header and land in the saved
    run's parameters (`scan_from`, `scan_to`, `history_from`, `history_names`).
@@ -109,9 +109,10 @@ adapter just does not ask it.
   every version (vintage) of an event the way an unfiltered query does is a
   live question. The network test asserts the filtered and unfiltered
   responses agree for three names on one day.
-- **The default horizon shrink is a behavior change** (45 → 25 days). A scan
-  row whose release was 26 to 45 days out is no longer shown; it was never
-  enterable (entry is T-15 at the earliest, about 21 calendar days). Noted in
+- **The default horizon shrink is a behavior change** (45 → 28 days). A scan
+  row whose release was 29 to 45 days out is no longer shown; it was never
+  enterable (entry is T-15 at the earliest: 21 calendar days in an ordinary
+  stretch, up to 27 around holidays). Noted in
   `CHANGELOG.md`; the `--horizon-days` flag restores the old width.
 - **Two fetches where there was one.** The forward fetch and the history fetch
   come from the same source at different times; a version that appears

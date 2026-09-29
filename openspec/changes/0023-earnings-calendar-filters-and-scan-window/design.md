@@ -89,7 +89,7 @@ versions = forward[admitted] + history
 collect_event_inputs(...)                                          # unchanged
 ```
 
-The forward fetch is small by construction: 25 calendar days of the whole US
+The forward fetch is small by construction: 28 calendar days of the whole US
 calendar in peak season is on the order of 1,500 to 2,500 rows (one page at
 10,000). The history fetch is bounded by the universe, which is bounded by
 the cap band and sector list, so it is tens of names, not thousands.
@@ -107,8 +107,8 @@ call is already the forward fetch.
 ```python
 class OptionsScanParams(Params):
     horizon_days: int | None = Field(default=None, ge=8, le=60,
-        description="Calendar days past --as-of to look for releases. Default 25: "
-                    "T-15 is about 21 calendar days, plus slack for weekends and holidays. "
+        description="Calendar days past --as-of to look for releases. Default 28: "
+                    "T-15 is 21 calendar days in an ordinary stretch and up to 27 around holidays. "
                     "Excludes --from/--to.")
     from_date: date | None = Field(default=None, alias="from",
         description="First release date to consider. Requires --to; excludes --horizon-days.")
@@ -128,9 +128,9 @@ class OptionsScanParams(Params):
         """(first, last, how) where how is 'horizon' or 'explicit'."""
 ```
 
-`DEFAULT_SCAN_HORIZON_DAYS = 25` lives next to `ENTRY_MIN`/`ENTRY_MAX` in
-`core/options/pipeline.py`, so the number and its reason (15 sessions ≈ 21
-calendar days, plus 4 days of slack) sit with the entry rule it derives from.
+`DEFAULT_SCAN_HORIZON_DAYS = 28` lives next to `ENTRY_MIN`/`ENTRY_MAX` in
+`core/options/pipeline.py`, so the number and its reason (the furthest T-15 release is 21 to
+27 calendar days out, plus a day of slack) sit with the entry rule it derives from.
 The CLI constant `SCAN_HORIZON_DAYS = 45` is deleted.
 
 The API route and the UI form derive from the same declaration; the parity
@@ -146,7 +146,7 @@ filtered out by the entry rule. Not an error: the user asked for it.
 Header lines added to `OptionsScanTable.header_lines()`:
 
 ```
-scan window: 2026-09-30 to 2026-10-24 (--horizon-days 25)
+scan window: 2026-09-30 to 2026-10-27 (--horizon-days 28)
 history: from 2025-01-20 for 6 admitted names (2 requests)
 ```
 
@@ -200,6 +200,6 @@ Saved run parameters gain `scan_from`, `scan_to`, `scan_window_how`,
 - **Filtering by `importance` or `date_status=confirmed` at the API.** Would
   cut rows further but changes what the study sees (projected dates are part
   of the revision history the replay depends on, EO3). Not touched.
-- **Keeping 45 days as the default horizon.** Nothing past T-15 (about 21
+- **Keeping 45 days as the default horizon.** Nothing past T-15 (21 to 27
   calendar days) can enter; the extra three weeks were rows to fetch, score
   and then hide.
