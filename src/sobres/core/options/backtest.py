@@ -219,6 +219,106 @@ def summarize_events(results: Sequence[EventResult]) -> EventSummary:
     )
 
 
+# --- straddle variant -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StraddleTrade:
+    """Call and put at one strike and expiry on the same event (design 5.4).
+
+    The variant runs on the events the long-call strategy already selected, for the
+    vega-only comparison: the call leg is the long-call trade, the put leg is the
+    matching put quoted on the same sessions.
+    """
+
+    call: Trade
+    put: Trade
+
+    def __post_init__(self) -> None:
+        if self.call.event_id != self.put.event_id:
+            raise UsageError("straddle legs must belong to the same event")
+
+
+def straddle_event_result(
+    trade: StraddleTrade,
+    quantity: int = 1,
+    variant: FillVariant = "ask_bid",
+    commission: float = COMMISSION,
+) -> EventResult:
+    """Ledger row for a straddle: the two leg rows added, four leg-sides of commission.
+
+    Known answer (design 5.4): q=2, M=100, entry asks 6+6, exit bids 7+6, $0.65 per
+    contract-side gives ``gross = 2*100*((7+6)-(6+6)) = 200``, ``fees = 4*2*0.65 = 5.20``
+    and ``net = 194.80``. With every leg-side spread at 0.20, ``half_spread`` moves each
+    of the four fills 0.10 against the trade, ``-2*100*4*0.10 = -80``, so net is 114.80.
+    The baseline spread is already in the ask/bid fills and is not charged twice.
+
+    If either leg has no executable exit the pair is unresolved (or breached), carries
+    both legs' full debit as its downside bound and is never promotable (OB2).
+    """
+    legs = [event_result(t, quantity, variant, commission) for t in (trade.call, trade.put)]
+    debit = sum(r.debit for r in legs)
+    fees = sum(r.fees for r in legs)
+    if any(r.status != "resolved" for r in legs):
+        breach = next((r.breach for r in legs if r.breach), None)
+        return EventResult(
+            trade.call.event_id,
+            "breached" if breach else "unresolved",
+            quantity,
+            variant,
+            debit,
+            None,
+            fees,
+            None,
+            None,
+            -debit,
+            False,
+            breach,
+        )
+    gross = sum(r.gross or 0.0 for r in legs)
+    net = gross - fees
+    return EventResult(
+        trade.call.event_id,
+        "resolved",
+        quantity,
+        variant,
+        debit,
+        gross,
+        fees,
+        net,
+        net / debit if debit > 0 else None,
+        net,
+        True,
+    )
+
+
+@dataclass(frozen=True)
+class VariantComparison:
+    """Long call and straddle over the events both resolved."""
+
+    event_ids: tuple[str, ...]
+    call: EventSummary
+    straddle: EventSummary
+
+
+def compare_straddle_to_call(
+    calls: Sequence[EventResult], straddles: Sequence[EventResult]
+) -> VariantComparison:
+    """Summaries of both structures restricted to events present in both ledgers.
+
+    Restricting to shared event ids keeps the comparison on the same events; events
+    only one structure entered are dropped from both sides here and stay in each
+    ledger's own summary.
+    """
+    shared = {r.event_id for r in calls} & {r.event_id for r in straddles}
+    ids = tuple(sorted(shared))
+    return VariantComparison(
+        ids,
+        summarize_events([r for r in calls if r.event_id in shared]),
+        summarize_events([r for r in straddles if r.event_id in shared]),
+    )
+
+
 # --- Greeks attribution ---------------------------------------------------------
 
 

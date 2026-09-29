@@ -19,10 +19,13 @@ import pytest
 from sobres.core.errors import UsageError
 from sobres.core.options.backtest import (
     AttributionRow,
+    StraddleTrade,
     Trade,
     attribute_gross,
+    compare_straddle_to_call,
     event_result,
     run_portfolio,
+    straddle_event_result,
     summarize_events,
     vega_share_summary,
 )
@@ -204,3 +207,53 @@ def test_eo18_kelly_never_raises_cap_or_cash() -> None:
     fixed = run_portfolio([cheap], sleeve=5000.0, sizing="fixed-cap")
     assert fixed.positions[0].contracts == 4
     assert r.paper_only and "paper" in r.note
+
+
+def _straddle(event_id: str = "S1", **put_kw: object) -> StraddleTrade:
+    """Asks 6+6 in, bids 7+6 out; every leg-side spread is 0.20."""
+    common = {"event_id": event_id, "entry_date": D1, "scheduled_exit": D3}
+    call = Trade(entry_bid=5.80, entry_ask=6.00, exit_bid=7.00, exit_ask=7.20, **common)  # type: ignore[arg-type]
+    put_args: dict[str, object] = {
+        **common,
+        "entry_bid": 5.80,
+        "entry_ask": 6.00,
+        "exit_bid": 6.00,
+        "exit_ask": 6.20,
+    }
+    put_args.update(put_kw)
+    return StraddleTrade(call, Trade(**put_args))  # type: ignore[arg-type]
+
+
+def test_straddle_variant() -> None:
+    """Straddle variant: asks 6+6, bids 7+6, two pairs, $194.80 net and $114.80 stressed."""
+    base = straddle_event_result(_straddle(), quantity=2)
+    assert base.gross == pytest.approx(200.00)
+    assert base.fees == pytest.approx(5.20)
+    assert base.net == pytest.approx(194.80)
+    assert base.debit == pytest.approx(2 * 100 * 12 + 5.20 / 2)  # entry fees only: 2.60
+    stress = straddle_event_result(_straddle(), quantity=2, variant="half_spread")
+    assert stress.net == pytest.approx(114.80)
+    assert stress.fees == pytest.approx(5.20)  # spread is not charged as a fee, nor twice
+
+
+def test_straddle_missing_leg_exit_is_unresolved() -> None:
+    r = straddle_event_result(_straddle(exit_bid=None, exit_ask=None), quantity=2)
+    assert r.status == "unresolved"
+    assert r.net is None
+    assert not r.promotable
+    assert r.downside_bound_net == pytest.approx(-r.debit)
+
+
+def test_straddle_compares_on_shared_events_only() -> None:
+    calls = [event_result(_trade("A")), event_result(_trade("B"))]
+    straddles = [straddle_event_result(_straddle("B")), straddle_event_result(_straddle("C"))]
+    cmp = compare_straddle_to_call(calls, straddles)
+    assert cmp.event_ids == ("B",)
+    assert cmp.call.n_events == 1
+    assert cmp.straddle.net == pytest.approx(97.40)
+
+
+def test_straddle_legs_must_share_an_event() -> None:
+    s = _straddle()
+    with pytest.raises(UsageError):
+        StraddleTrade(s.call, replace(s.put, event_id="other"))

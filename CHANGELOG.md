@@ -45,6 +45,9 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   labelled and refused as evidence), regime-window handling, score version 1 with a held-out
   calibration table and a ridge challenger fit inside purged training folds, and evidence
   reports that read research/inconclusive while any condition fails (0018, #123).
+- Diversifier-sector report ranking sector ETFs by rolling beta and correlation to a technology
+  proxy on `core.risk.beta` (a sector is called a hedge only if its measured beta is negative),
+  and a straddle variant on the same events for the vega-only comparison (0018, #124).
 
 ## [2.0.0] - 2026-09-28
 

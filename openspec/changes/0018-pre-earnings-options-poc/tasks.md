@@ -146,9 +146,9 @@ any real backtest do not.
 
 ### B5 Sector report and deferred straddle
 
-- [ ] `hedge-sector` report on `core.risk.beta` with the negative-beta naming rule.
+- [x] `hedge-sector` report on `core.risk.beta` with the negative-beta naming rule.
       → `tests/core/test_options_sector.py` (EO16)
-- [ ] Straddle variant on the same events for the vega-only comparison
+- [x] Straddle variant on the same events for the vega-only comparison
       (design 5.4; $194.80 / $114.80 known answer).
       → `tests/core/test_options_backtest.py::test_straddle_variant`
 
