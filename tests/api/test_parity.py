@@ -216,6 +216,8 @@ def test_owner_actions_are_refused_over_http_and_carry_no_ui_form(
     for name, body in (
         ("options.promote", {"version": 1, "reason": "r"}),
         ("options.threshold.set", {"value": 0.7, "reason": "r"}),
+        ("options.evaluate", {"version": 1, "reason": "r"}),
+        ("options.publish", {}),
     ):
         cmd = get_command(name)
         assert cmd.terminal_only and command_schema(cmd)["terminal_only"] is True
@@ -232,6 +234,12 @@ OPTIONS_VIEWS = {  # what the Options page renders -> the registry command behin
     "recommendations": "options.recommendations",
     "positions": "options.position.list",
 }
+OWNER_ONLY = (
+    "options.promote",
+    "options.threshold.set",
+    "options.evaluate",
+    "options.publish",
+)
 UI_FORMS = ("options.position.record", "options.position.close")
 
 
@@ -256,7 +264,7 @@ def test_options_views_map_to_commands(
     for cmd in options:
         assert cmd.route in api.get("/api/openapi.json").json()["paths"], cmd.name
         assert cmd.name in manifest, cmd.name  # a route and a view for every non-terminal one
-        assert cmd.terminal_only == (cmd.name in ("options.promote", "options.threshold.set"))
+        assert cmd.terminal_only == (cmd.name in OWNER_ONLY)
     for name in UI_FORMS:
         assert not get_command(name).terminal_only and name in manifest
     for name in ("options.recommendations", "options.position.list", "options.models"):

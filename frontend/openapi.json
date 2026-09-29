@@ -3014,6 +3014,77 @@
         "title": "OptionsCalendarParams",
         "type": "object"
       },
+      "OptionsEvaluateParams": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.",
+            "title": "Actor"
+          },
+          "kind": {
+            "default": "strategy",
+            "description": "Which kind of version. Default strategy.",
+            "enum": [
+              "strategy",
+              "score"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "min_heldout_mean": {
+            "default": 0.0,
+            "description": "Lowest held-out mean return on debit a strategy needs to pass. Default 0.0: the held-out block must not lose money on average.",
+            "title": "Min Heldout Mean",
+            "type": "number"
+          },
+          "min_heldout_n": {
+            "default": 100,
+            "description": "Fewest resolved held-out events a strategy needs to pass. Default 100, the candidate rule's count.",
+            "minimum": 1.0,
+            "title": "Min Heldout N",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version name. Default: pre-earnings-long-call for a strategy, earnings-score for a score.",
+            "title": "Name"
+          },
+          "reason": {
+            "description": "Why you chose this rule. Required, recorded.",
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version to evaluate. It must be evaluated.",
+            "minimum": 1.0,
+            "positional": true,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "OptionsEvaluateParams",
+        "type": "object"
+      },
       "OptionsHedgeSectorParams": {
         "additionalProperties": false,
         "properties": {
@@ -3317,6 +3388,12 @@
             "title": "Reason",
             "type": "string"
           },
+          "rollback": {
+            "default": false,
+            "description": "Return to a version that was promoted before and has passing evidence, instead of promoting a new one. Default off.",
+            "title": "Rollback",
+            "type": "boolean"
+          },
           "version": {
             "description": "Version to promote. It must be evaluated.",
             "minimum": 1.0,
@@ -3330,6 +3407,186 @@
           "reason"
         ],
         "title": "OptionsPromoteParams",
+        "type": "object"
+      },
+      "OptionsPublishParams": {
+        "additionalProperties": false,
+        "properties": {
+          "account_equity": {
+            "default": 100000.0,
+            "description": "Account equity in USD that --sleeve is a fraction of. Default 100000: a round reference account, so the default sleeve is the $5,000 the known answers use. Must be positive.",
+            "exclusiveMinimum": 0.0,
+            "title": "Account Equity",
+            "type": "number"
+          },
+          "allow_large_sleeve": {
+            "default": false,
+            "description": "Allow a sleeve above 0.25 of account equity. Default off: a quarter of the account in long premium is the ceiling. When used, the result says the override was used.",
+            "title": "Allow Large Sleeve",
+            "type": "boolean"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decide with data through this day, for an entry on the next session. Default: today.",
+            "title": "As Of"
+          },
+          "diversifier_sector": {
+            "default": "none",
+            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "title": "Diversifier Sector",
+            "type": "string"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keep only rows whose entry is this session offset (for example T-10). Default none: one row per event whose next-session offset is inside T-15..T-5.",
+            "title": "Entry"
+          },
+          "exit": {
+            "default": "T-1",
+            "description": "Scheduled exit session. Default T-1: the last close before the release.",
+            "title": "Exit",
+            "type": "string"
+          },
+          "expiry": {
+            "default": "after_14d",
+            "description": "Expiry rule. Default after_14d.",
+            "enum": [
+              "after_14d",
+              "first_after"
+            ],
+            "title": "Expiry",
+            "type": "string"
+          },
+          "kelly_fraction": {
+            "default": 0.25,
+            "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
+            "title": "Kelly Fraction",
+            "type": "number"
+          },
+          "per_name_cap": {
+            "default": 0.05,
+            "description": "Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.",
+            "title": "Per Name Cap",
+            "type": "number"
+          },
+          "regime_start": {
+            "default": "2025-01-20",
+            "description": "First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.",
+            "format": "date",
+            "title": "Regime Start",
+            "type": "string"
+          },
+          "save_run": {
+            "default": false,
+            "description": "Record this run in the run history.",
+            "title": "Save Run",
+            "type": "boolean"
+          },
+          "sizing": {
+            "default": "fixed-cap",
+            "description": "How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.",
+            "enum": [
+              "fixed-cap",
+              "kelly"
+            ],
+            "title": "Sizing",
+            "type": "string"
+          },
+          "sleeve": {
+            "default": 0.05,
+            "description": "Paper sleeve as a fraction of --account-equity. Default 0.05: a long-premium trade can lose most of its premium, so 5% caps the damage at a twentieth of the account. Above 0.25 is refused unless --allow-large-sleeve is also passed.",
+            "exclusiveMinimum": 0.0,
+            "title": "Sleeve",
+            "type": "number"
+          },
+          "sleeve_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sleeve in dollars instead of a fraction. Default none, which uses --sleeve. Refused together with an explicit --sleeve; the same 0.25-of-equity ceiling applies.",
+            "title": "Sleeve Usd"
+          },
+          "spread_kind": {
+            "default": "abs",
+            "description": "Whether --spread-max is dollars (abs) or a fraction of the midpoint. Default abs.",
+            "enum": [
+              "abs",
+              "rel_mid"
+            ],
+            "title": "Spread Kind",
+            "type": "string"
+          },
+          "spread_max": {
+            "default": 0.05,
+            "description": "Widest bid-ask spread allowed. Default 0.05 dollars, so wider quotes are skipped.",
+            "exclusiveMinimum": 0.0,
+            "title": "Spread Max",
+            "type": "number"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Score at or above which a candidate is marked above_threshold. Default 0.60 (or the threshold saved with `options threshold set`): a tenth above the midpoint of the 0-1 score, chosen before any data, so it stays uncalibrated until the held-out calibration table exists.",
+            "title": "Threshold"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict to these tickers. Default: every name the universe admits.",
+            "title": "Tickers"
+          },
+          "training": {
+            "default": "current-regime",
+            "description": "Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.",
+            "enum": [
+              "current-regime",
+              "pre-regime"
+            ],
+            "title": "Training",
+            "type": "string"
+          }
+        },
+        "title": "OptionsPublishParams",
         "type": "object"
       },
       "OptionsRampParams": {
@@ -7062,6 +7319,46 @@
         ]
       }
     },
+    "/api/v1/options/evaluate": {
+      "post": {
+        "description": "Record whether a saved version passes a stated held-out rule, so it can be promoted. Terminal only.",
+        "operationId": "options_evaluate_api_v1_options_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsEvaluateParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record whether a saved version passes a stated held-out rule, so it can be promoted. Terminal only.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
     "/api/v1/options/hedge_sector": {
       "post": {
         "description": "Sector ETF betas and correlations to technology; names a hedge only if beta is negative.",
@@ -7304,7 +7601,7 @@
     },
     "/api/v1/options/promote": {
       "post": {
-        "description": "Promote an evaluated version, recording who and why. Terminal only.",
+        "description": "Promote an evaluated version or roll back to a promoted one, with who and why. Terminal only.",
         "operationId": "options_promote_api_v1_options_promote_post",
         "requestBody": {
           "content": {
@@ -7336,7 +7633,47 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Promote an evaluated version, recording who and why. Terminal only.",
+        "summary": "Promote an evaluated version or roll back to a promoted one, with who and why. Terminal only.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
+    "/api/v1/options/publish": {
+      "post": {
+        "description": "Scan, then publish each candidate as a retained recommendation revision. Terminal only.",
+        "operationId": "options_publish_api_v1_options_publish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPublishParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan, then publish each candidate as a retained recommendation revision. Terminal only.",
         "tags": [
           "options"
         ]

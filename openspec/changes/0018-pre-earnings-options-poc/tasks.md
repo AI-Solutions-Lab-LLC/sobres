@@ -210,11 +210,12 @@ any real backtest do not.
 
 ### C3 Publication
 
-- [ ] Artifact-first local publication (Parquet/JSON artifacts under the user
+- [x] Artifact-first local publication (Parquet/JSON artifacts under the user
       data directory, pointer in SQLite), promotion and threshold audit, retained
       revision history, crash between artifact write and pointer commit,
       redaction at every log level.
-      → `tests/data/test_options_publication.py` (OP3–OP6)
+      → `tests/data/test_options_publication.py` (OP3–OP6); local journey (scan → recommendation
+      → paper position) in `tests/cli/test_options.py::test_journey_scan_to_recommendation_to_paper_position`
 
 ## Required implementation gates
 

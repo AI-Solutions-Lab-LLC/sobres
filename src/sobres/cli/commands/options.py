@@ -98,11 +98,17 @@ from sobres.core.options.universe import (
     resolve_universe,
 )
 from sobres.data.options.events import EventStore
+from sobres.data.options.publication import (
+    PublicationStore,
+    invalidate_recommendation,
+    publish_recommendation,
+)
 from sobres.data.options.research import Collected, collect_event_inputs
 from sobres.data.storage.base import ModelVersionRecord, PaperPositionRecord
 from sobres.data.universe import GICS_SECTORS
 from sobres.registry import Params, TickerList, positional, register
 from sobres.results import Provenance, RecordsResult, Result
+from sobres.settings import all_settings
 
 RESEARCH_LABEL = (
     "research only: not investment advice; paper sleeve, sizes no real money, "
@@ -1352,6 +1358,11 @@ class OptionsScanTable(OptionsTable):
     example="options scan --as-of 2026-08-04",
 )
 def scan(p: OptionsScanParams, ctx: Context) -> OptionsScanTable:
+    return _run_scan(p, ctx)[0]
+
+
+def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, list[EventOutcome]]:
+    """The scan table and, row for row, the outcomes behind it (``options publish`` reuses it)."""
     as_of = p.as_of or ctx.today()
     if p.regime_start > as_of:
         raise UsageError(f"--regime-start {p.regime_start} is after --as-of {as_of}")
@@ -1383,10 +1394,12 @@ def scan(p: OptionsScanParams, ctx: Context) -> OptionsScanTable:
     )
     sleeve = p.resolved_sleeve()
     rows: list[dict[str, Any]] = []
+    kept: list[EventOutcome] = []
     for o in outcomes:
         offset = _offset_label(o, loaded.calendar)
         if entry_k is not None and offset != f"T-{entry_k}":
             continue
+        kept.append(o)
         row: dict[str, Any] = {
             "ticker": o.security_id,
             "release": None if o.release is None else o.release.isoformat(),
@@ -1462,7 +1475,7 @@ def scan(p: OptionsScanParams, ctx: Context) -> OptionsScanTable:
             "the score has no held-out calibration table yet: candidates at or above the "
             "threshold are above_threshold and uncalibrated, and none is actionable"
         )
-    return OptionsScanTable(
+    table = OptionsScanTable(
         rows=rows,
         columns=columns,
         parameters=parameters,
@@ -1472,6 +1485,7 @@ def scan(p: OptionsScanParams, ctx: Context) -> OptionsScanTable:
         label="research" if not calibrated else "research (calibrated score)",
         provenance=_provenance(loaded, history, as_of),
     )
+    return table, kept
 
 
 def _offset_label(o: EventOutcome, calendar: SessionCalendar) -> str | None:
@@ -2230,6 +2244,13 @@ class OptionsPromoteParams(Params):
             f"Version name. Default: {STRATEGY_NAME} for a strategy, {SCORE_NAME} for a score."
         ),
     )
+    rollback: bool = Field(
+        default=False,
+        description=(
+            "Return to a version that was promoted before and has passing evidence, instead "
+            "of promoting a new one. Default off."
+        ),
+    )
     reason: str = Field(min_length=1, description="Why you are promoting it. Required, recorded.")
     actor: str | None = Field(default=None, description=_ACTOR)
 
@@ -2240,7 +2261,7 @@ class OptionsOwnerResult(OptionsResult, RecordsResult):
 
 @register(
     "options.promote",
-    "Promote an evaluated version, recording who and why. Terminal only.",
+    "Promote an evaluated version or roll back to a promoted one, with who and why. Terminal only.",
     result=OptionsOwnerResult,
     terminal_only=True,
     example='options promote 1 --reason "held-out block passed the rule"',
@@ -2250,11 +2271,39 @@ def promote(p: OptionsPromoteParams, ctx: Context) -> OptionsOwnerResult:
     name = p.name or (STRATEGY_NAME if p.kind == "strategy" else SCORE_NAME)
     actor = _actor(p.actor)
     event_id = uuid.uuid4().hex
+    action = "rollback" if p.rollback else "promote"
+    record = ctx.storage.models.get(p.kind, name, p.version)
+    store = _publication_store(ctx)
+    pinned: dict[str, Any] | None = None
+    written = None
+    if record is not None:
+        # artifact first (OP3): the pinned evidence exists before any pointer moves
+        written = store.write_model_evidence(
+            action=action,
+            kind=p.kind,
+            name=name,
+            version=p.version,
+            spec=record.spec,
+            evidence=record.evidence,
+            actor=actor,
+            reason=p.reason,
+            event_id=event_id,
+        )
+        pinned = {"artifact_id": written.artifact_id, "artifact_checksum": written.checksum}
     try:
-        event = ctx.storage.models.promote(
-            p.kind, name, p.version, actor=actor, reason=p.reason, event_id=event_id
+        activate = ctx.storage.models.rollback if p.rollback else ctx.storage.models.promote
+        event = activate(
+            p.kind,
+            name,
+            p.version,
+            actor=actor,
+            reason=p.reason,
+            event_id=event_id,
+            evidence=pinned,
         )
     except StorageError as exc:
+        if written is not None and written.created:
+            store.discard(written.artifact_id)
         raise UsageError(exc.message, hint="`options models` lists each version's state") from None
     return OptionsOwnerResult(
         rows=[
@@ -2266,10 +2315,14 @@ def promote(p: OptionsPromoteParams, ctx: Context) -> OptionsOwnerResult:
                 "version": event.version,
                 "actor": event.actor,
                 "reason": event.reason,
+                "artifact": (event.detail.get("evidence") or {}).get("artifact_id"),
             }
         ],
-        columns=["event_id", "action", "kind", "name", "version", "actor", "reason"],
-        notes=["one model-change event recorded; research only, nothing is traded"],
+        columns=["event_id", "action", "kind", "name", "version", "actor", "reason", "artifact"],
+        notes=[
+            "one model-change event recorded, with the evidence pinned in a local artifact; "
+            "research only, nothing is traded"
+        ],
     )
 
 
@@ -2672,4 +2725,238 @@ def position_close(p: OptionsPositionCloseParams, ctx: Context) -> OptionsPositi
         rows=[_position_row(closed, ctx.today())],
         columns=_COLUMNS_POSITION,
         notes=[NOT_A_BROKER],
+    )
+
+
+# --- options evaluate (terminal only) -------------------------------------------------
+
+
+def _publication_store(ctx: Context) -> PublicationStore:
+    secrets = [
+        str(value)
+        for setting in all_settings()
+        if setting.secret and isinstance(value := ctx.config.get(setting.key), str) and value
+    ]
+    return PublicationStore(ctx.options_artifacts_dir(), clock=ctx.clock, secrets=secrets)
+
+
+class OptionsEvaluateParams(Params):
+    version: int = positional(ge=1, description="Version to evaluate. It must be evaluated.")
+    kind: Literal["strategy", "score"] = Field(
+        default="strategy", description="Which kind of version. Default strategy."
+    )
+    name: str | None = Field(
+        default=None,
+        description=(
+            f"Version name. Default: {STRATEGY_NAME} for a strategy, {SCORE_NAME} for a score."
+        ),
+    )
+    min_heldout_n: int = Field(
+        default=100,
+        ge=1,
+        description=(
+            "Fewest resolved held-out events a strategy needs to pass. Default 100, the "
+            "candidate rule's count."
+        ),
+    )
+    min_heldout_mean: float = Field(
+        default=0.0,
+        description=(
+            "Lowest held-out mean return on debit a strategy needs to pass. Default 0.0: "
+            "the held-out block must not lose money on average."
+        ),
+    )
+    reason: str = Field(min_length=1, description="Why you chose this rule. Required, recorded.")
+    actor: str | None = Field(default=None, description=_ACTOR)
+
+
+@register(
+    "options.evaluate",
+    "Record whether a saved version passes a stated held-out rule, so it can be promoted. "
+    "Terminal only.",
+    result=OptionsOwnerResult,
+    terminal_only=True,
+    example='options evaluate 1 --min-heldout-n 20 --reason "paper-trading rule for v1"',
+)
+def evaluate(p: OptionsEvaluateParams, ctx: Context) -> OptionsOwnerResult:
+    """Apply a rule to the evidence a sweep or score run already saved, and store the verdict.
+
+    A strategy passes when its held-out block has at least ``min_heldout_n`` resolved events
+    and a mean return on debit of at least ``min_heldout_mean``. A score passes when its
+    held-out calibration table exists and every evidence condition is met. The rule and the
+    numbers are stored beside the verdict. This is the owner's chosen rule, not the candidate
+    promotion rule of the design, which needs seasons, issuers and a bootstrap bound as well.
+    """
+    terminal_only(ctx, "options evaluate")
+    name = p.name or (STRATEGY_NAME if p.kind == "strategy" else SCORE_NAME)
+    actor = _actor(p.actor)
+    record = ctx.storage.models.get(p.kind, name, p.version)
+    if record is None:
+        raise UsageError(
+            f"{p.kind} version {name} v{p.version} does not exist",
+            hint="`options sweep` and `options score` save versions; `options models` lists them",
+        )
+    if record.state != "evaluated":
+        raise UsageError(
+            f"{name} v{p.version} is {record.state}; only an evaluated version can be judged",
+            hint="run `options sweep` or `options score` over a window with a held-out block",
+        )
+    ev = record.evidence
+    if p.kind == "strategy":
+        n = int(ev.get("heldout_n") or 0)
+        mean = ev.get("heldout_mean")
+        passed = mean is not None and n >= p.min_heldout_n and float(mean) >= p.min_heldout_mean
+        rule = {
+            "min_heldout_n": p.min_heldout_n,
+            "min_heldout_mean": p.min_heldout_mean,
+            "observed_heldout_n": n,
+            "observed_heldout_mean": mean,
+        }
+    else:
+        passed = ev.get("calibrated") is True
+        rule = {"requires": "held-out calibration table and every evidence condition"}
+    verdict = {
+        "passed": bool(passed),
+        "evaluation_rule": rule,
+        "evaluated_by": actor,
+        "evaluated_reason": p.reason,
+    }
+    try:
+        ctx.storage.models.set_state(p.kind, name, p.version, "evaluated", verdict)
+    except StorageError as exc:
+        raise UsageError(exc.message, hint="`options models` lists each version's state") from None
+    return OptionsOwnerResult(
+        rows=[
+            {
+                "kind": p.kind,
+                "name": name,
+                "version": p.version,
+                "passed": "yes" if passed else "no",
+                "actor": actor,
+                "reason": p.reason,
+            }
+        ],
+        columns=["kind", "name", "version", "passed", "actor", "reason"],
+        notes=[
+            "the verdict and the rule behind it are stored on the version; `options promote` "
+            "still needs your own action and reason",
+            "this is the rule you stated here, not the design's candidate promotion rule",
+        ],
+    )
+
+
+# --- options publish (terminal only) --------------------------------------------------
+
+_COLUMNS_PUBLISH = [
+    "ticker", "quarter", "revision", "action", "contract", "score", "exit_by", "artifact",
+]  # fmt: skip
+
+
+class OptionsPublishParams(OptionsScanParams):
+    pass
+
+
+class OptionsPublishTable(OptionsTable):
+    column_kinds: ClassVar[dict[str, str]] = {
+        "ticker": "text",
+        "quarter": "text",
+        "revision": "int",
+        "action": "text",
+        "contract": "text",
+        "score": "value",
+        "exit_by": "text",
+        "artifact": "text",
+    }
+    published: int = 0
+
+
+@register(
+    "options.publish",
+    "Scan, then publish each candidate as a retained recommendation revision. Terminal only.",
+    result=OptionsPublishTable,
+    terminal_only=True,
+    example="options publish --as-of 2026-08-04",
+)
+def publish(p: OptionsPublishParams, ctx: Context) -> OptionsPublishTable:
+    """Write each eligible scan row's evidence to a local artifact, then move its pointer.
+
+    A row that is unchanged since its live revision is left alone; a material change adds a
+    revision; a row whose event is no longer eligible invalidates its live revision with the
+    reason; a revision past its expiry is expired first. Nothing is traded.
+    """
+    terminal_only(ctx, "options publish")
+    table, outcomes = _run_scan(p, ctx)
+    store = _publication_store(ctx)
+    repo = ctx.storage.recommendations
+    now = _end_of_day(p.as_of) if p.as_of else ctx.clock()
+    repo.expire_due(now)
+    strategy = ctx.storage.models.current("strategy", STRATEGY_NAME)
+    score_v = ctx.storage.models.current("score", SCORE_NAME)
+    rows: list[dict[str, Any]] = []
+    counts = {"published": 0, "revised": 0, "unchanged": 0, "invalidated": 0}
+    for outcome, row in zip(outcomes, table.rows, strict=True):
+        quarter = outcome.event_id[len(outcome.security_id) + 1 :]
+        if row["status"] == "ineligible" or row["score"] is None:
+            result = invalidate_recommendation(
+                ctx.storage,
+                store,
+                outcome.security_id,
+                quarter,
+                reason=row["reason"] or "no longer eligible",
+            )
+        else:
+            payload = {
+                k: v
+                for k, v in row.items()
+                if k not in ("status", "label", "reason") and v is not None
+            }
+            payload.update(
+                ticker=outcome.security_id,
+                score_version=SCORE_V1.version,
+                strategy_version=None if strategy is None else strategy.version,
+                promoted_score_version=None if score_v is None else score_v.version,
+                threshold=table.threshold,
+                threshold_calibrated=table.calibrated,
+                label="research",
+            )
+            result = publish_recommendation(
+                ctx.storage,
+                store,
+                security_id=outcome.security_id,
+                fiscal_quarter=quarter,
+                payload=payload,
+                expires_at=None if outcome.exit_day is None else _end_of_day(outcome.exit_day),
+                reason=f"scan as of {p.as_of or ctx.today()}",
+                now=now,
+            )
+        counts[result.action] += 1
+        rec = result.record
+        if rec is None:
+            continue
+        rows.append(
+            {
+                "ticker": outcome.security_id,
+                "quarter": quarter,
+                "revision": rec.revision,
+                "action": result.action,
+                "contract": rec.payload.get("contract"),
+                "score": rec.payload.get("score"),
+                "exit_by": rec.payload.get("exit_by"),
+                "artifact": rec.artifact_id,
+            }
+        )
+    return OptionsPublishTable(
+        rows=rows,
+        columns=_COLUMNS_PUBLISH,
+        parameters=table.parameters,
+        notes=[
+            f"{counts['published']} published, {counts['revised']} revised, "
+            f"{counts['unchanged']} unchanged, {counts['invalidated']} invalidated; each "
+            "revision's evidence is a local artifact written before its pointer moved",
+            "recommendations are research candidates; `options recommendations` shows their state",
+            *table.notes[:1],
+        ],
+        published=counts["published"] + counts["revised"],
+        label=table.label,
+        provenance=table.provenance,
     )
