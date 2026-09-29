@@ -24,6 +24,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 - Massive options and Benzinga earnings adapters behind those ports, with synthetic
   fixtures, a `setting-live:massive_entitlements` doctor check that reports each dataset
   the key can and cannot read, and `pytest -m network` probes (0018, #117).
+- Earnings event versions stored as immutable Parquet artifacts, an as-of join that
+  excludes unconfirmed or not-yet-known events with counted reasons, and immutable input
+  manifests that pin artifact checksums, the revision cutoff and calendar and
+  normalization versions (0018, #119).
 
 ## [2.0.0] - 2026-09-28
 
