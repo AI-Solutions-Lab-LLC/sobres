@@ -15,6 +15,9 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 - Options and earnings data ports (`OptionsDataSource`, `EarningsCalendarSource`) with
   capability declarations and a shared conformance suite (0018, #116).
+- Licensed CSV quote import with idempotent content hashes and line-level quality errors,
+  stored as immutable local Parquet artifacts with checksums; needs the new `parquet`
+  extra (`pip install 'sobres[parquet]'`), the base install is unchanged (0018, #118).
 - Settings `SOBRES_OPTIONS_PROVIDER`, `SOBRES_EARNINGS_PROVIDER`,
   `SOBRES_OPTIONS_STUDY_START` and `SOBRES_OPTIONS_REQUEST_BUDGET`, with an
   `options-config` doctor check.
