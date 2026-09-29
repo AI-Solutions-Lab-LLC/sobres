@@ -513,10 +513,12 @@ def _load(
         )
     universe = _universe_config(sector, history_start)
     names = sorted({v.security_id for v in versions})
-    members, missing = ctx.universe_source().members(names, end)
+    source = ctx.universe_source()
+    members, missing = source.members(names, end)
+    refused = getattr(source, "refused", {}) or {}
     resolved = resolve_universe(members, universe)
     excluded = dict(resolved.excluded)
-    excluded.update({t: "no_cap_or_sector" for t in missing})
+    excluded.update({t: "rate_limited" if t in refused else "no_cap_or_sector" for t in missing})
     included = {m.security_id: m for m in members if m.security_id in resolved.included}
     if not included:
         raise InsufficientDataError(
@@ -751,7 +753,13 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
             f"no earnings events within {p.window_days} days of {as_of}",
             hint="pass --tickers, or widen --window-days",
         )
-    members, missing = ctx.universe_source().members(names, as_of)
+    source = ctx.universe_source()
+    members, missing = source.members(names, as_of)
+    refused: dict[str, str] = dict(getattr(source, "refused", {}) or {})
+    if refused and not members and len(refused) == len(names):
+        last = getattr(source, "last_refusal", None)
+        if last is not None:
+            raise last
     cfg = _universe_config(p.diversifier_sector, DEFAULT_REGIME_START)
     cfg = UniverseConfig(
         p.cap_min, None if p.no_cap_ceiling else p.cap_max, cfg.sectors, cfg.study_start
@@ -778,7 +786,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
             "sector": None,
             "market_cap_b": None,
             "status": "unavailable",
-            "reason": "no_cap_or_sector",
+            "reason": "rate_limited" if t in refused else "no_cap_or_sector",
             "cap_as_of": None,
             "sector_as_of": None,
         }
@@ -786,9 +794,17 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         if t not in by_id
     )
     coverage = dict(resolved.coverage)
-    if missing:
-        coverage["no_cap_or_sector"] = len(missing)
+    if len(missing) - len(refused):
+        coverage["no_cap_or_sector"] = len(missing) - len(refused)
+    if refused:
+        coverage["rate_limited"] = len(refused)
     notes = [f"as of {as_of}; sectors admitted: {', '.join(cfg.sectors)}"]
+    if refused:
+        noun = "name" if len(refused) == 1 else "names"
+        notes.append(
+            f"{len(refused)} {noun} not resolved: rate limited by yfinance "
+            f"after {ctx.retry_policy().attempts} attempts; retry later or pass fewer tickers"
+        )
     if resolved.flags:
         notes.append(
             "market cap and sector are current values, not point-in-time: "

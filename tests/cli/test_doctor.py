@@ -339,3 +339,23 @@ def test_cache_check_reports_age(cli: Callable[..., Any]) -> None:
         and "oldest fetch" in checks["cache"]["message"]
     )
     assert checks["installer"]["detail"]["installer"] in {"pip", "pipx", "uv", "container"}
+
+
+def test_retry_policy_line_prints_the_schedule(cli: Callable[..., Any]) -> None:
+    """0022 PR12."""
+    result = cli("doctor", "--offline", "--format", "json")
+    checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
+    line = checks["retry-policy"]
+    assert line["status"] == "ok"
+    assert line["message"] == (
+        "5 attempts, waits 1s, 2s, 4s, 8s (cap 60s); yfinance paced at 500 ms"
+    )
+    bad = cli(
+        "doctor",
+        "--offline",
+        "--format",
+        "json",
+        env_extra={"SOBRES_PROVIDER_RETRY_ATTEMPTS": "0"},
+    )
+    failed = {c["name"]: c for c in json.loads(bad.stdout)["checks"]}["retry-policy"]
+    assert failed["status"] == "fail" and "1 to 10" in failed["message"]

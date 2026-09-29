@@ -358,6 +358,33 @@ OPTIONS_REQUEST_BUDGET = declare(
     )
 )
 
+PROVIDER_RETRY_ATTEMPTS = declare(
+    Setting(
+        key="provider_retry_attempts",
+        advanced=True,
+        env="SOBRES_PROVIDER_RETRY_ATTEMPTS",
+        description=(
+            "Tries per provider request before giving up on a rate limit or outage. Default 5."
+        ),
+        type="int",
+        default=5,
+    )
+)
+
+YFINANCE_MIN_INTERVAL_MS = declare(
+    Setting(
+        key="yfinance_min_interval_ms",
+        advanced=True,
+        env="SOBRES_YFINANCE_MIN_INTERVAL_MS",
+        description=(
+            "Minimum gap between Yahoo Finance calls, in milliseconds. Default 500. "
+            "Raise it if you see 429s."
+        ),
+        type="int",
+        default=500,
+    )
+)
+
 TRADING_LIVE_ENABLED = declare(
     Setting(
         key="trading_live_enabled",

@@ -12,14 +12,16 @@ major unit in this layer.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Protocol
+from functools import partial
+from typing import Any, Protocol, TypeVar
 
 import pandas as pd
 
-from sobres.core.errors import ProviderError
+from sobres.core.errors import ProviderError, RateLimitedError
 from sobres.data.base import (
     DEFAULT_IMPLAUSIBLE_MOVE,
     PriceField,
@@ -29,9 +31,18 @@ from sobres.data.base import (
 )
 from sobres.data.cache import ObservationCache
 from sobres.data.currency import normalize_currency_code
+from sobres.data.ratelimit import (
+    Pacer,
+    RetryExhausted,
+    RetryPolicy,
+    call_with_retry,
+    classify_yfinance,
+)
 from sobres.observability import get_logger, span
 
 PROVIDER_NAME = "yfinance"
+
+T = TypeVar("T")
 
 FIELD_COLUMNS: dict[str, str] = {
     "adj_close": "Adj Close",
@@ -156,12 +167,46 @@ class YFinanceProvider:
         *,
         implausible_move: float = DEFAULT_IMPLAUSIBLE_MOVE,
         refresh: bool = False,
+        policy: RetryPolicy | None = None,
+        pacer: Pacer | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._source: YahooSource = source if source is not None else LiveYahooSource()
         self._cache = cache
         self._implausible_move = implausible_move
         self._refresh = refresh
+        self._policy = policy or RetryPolicy()
+        self._pacer = pacer
+        self._sleep = sleep
+        self._refused: set[str] = set()
         self._log = get_logger("sobres.data.yfinance")
+
+    @property
+    def refused_symbols(self) -> frozenset[str]:
+        """Symbols Yahoo still refused after the last attempt, for the rest of this run."""
+        return frozenset(self._refused)
+
+    def _call(self, symbol: str, fn: Callable[[], T]) -> T:
+        """Run one vendor call under the shared retry policy and pacer (0022)."""
+        try:
+            return call_with_retry(
+                fn,
+                provider=self.name,
+                policy=self._policy,
+                classify=classify_yfinance,
+                pacer=self._pacer,
+                sleep=self._sleep,
+            )
+        except RetryExhausted as exc:
+            self._refused.add(symbol.upper())
+            self._log.warning("provider.refused", symbol=symbol, attempts=exc.attempts)
+            raise RateLimitedError(
+                f"rate limited ({exc.last.reason}) for {symbol} after {exc.attempts} attempts, "
+                f"waited {exc.waited_s:.0f}s",
+                provider=self.name,
+                hint="retry with --refresh later, pass fewer tickers, or raise "
+                "yfinance_min_interval_ms",
+            ) from exc
 
     def get_prices(
         self,
@@ -213,8 +258,10 @@ class YFinanceProvider:
 
     def get_fundamentals(self, ticker: str) -> Fundamentals | None:
         """Current fundamentals, or None when the vendor has none for the symbol."""
+        if ticker.upper() in self._refused:
+            return None
         with span("provider.get_fundamentals", {"provider": self.name, "symbol": ticker}):
-            info = self._source.fundamentals(ticker)
+            info = self._call(ticker, lambda: self._source.fundamentals(ticker))
         if not info:
             self._log.info("fundamentals.missing", symbol=ticker)
             return None
@@ -224,7 +271,13 @@ class YFinanceProvider:
         columns: dict[str, pd.Series] = {}
         series_meta: dict[str, dict[str, Any]] = {}
         for symbol in symbols:
-            raw = self._source.history(symbol, start, end)
+            if symbol in self._refused:
+                raise RateLimitedError(
+                    f"{symbol} was rate limited earlier in this run",
+                    provider=self.name,
+                    hint="retry with --refresh later, or pass fewer tickers",
+                )
+            raw = self._call(symbol, partial(self._source.history, symbol, start, end))
             if raw.frame is None or raw.frame.empty:
                 if not raw.currency:
                     raise ProviderError(

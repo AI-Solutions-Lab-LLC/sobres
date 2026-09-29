@@ -31,6 +31,7 @@ from sobres.data.options.registry import (
     build_earnings_source,
     build_options_source,
 )
+from sobres.data.ratelimit import RetryPolicy
 from sobres.settings import get_setting
 from tests.data.massive_transport import (
     KEY,
@@ -54,6 +55,9 @@ EARNINGS_ADAPTERS: dict[str, Any] = {
 }
 
 
+NO_JITTER = RetryPolicy(jitter="none")
+
+
 def _massive_options(
     server: MassiveFixtureServer | None = None, sleep: Any = lambda _s: None
 ) -> MassiveOptionsSource:
@@ -64,6 +68,7 @@ def _massive_options(
         client=server.client(),
         clock=lambda: NOW,
         sleep=sleep,
+        policy=NO_JITTER,
     )
 
 
@@ -194,13 +199,31 @@ class TestMassive:
             self.ids[:1], date(2026, 10, 20), budget
         )
         assert len(batch.observations) == 1 and batch.requests_spent == 2 == budget.spent
-        assert waits == [2.0]
-        always = MassiveFixtureServer(fail={"/v3/quotes": [429, 429, 429, 429]})
+        assert waits == [1.0]
+        always = MassiveFixtureServer(fail={"/v3/quotes": [429] * 5})
         with pytest.raises(ProviderError) as exc:
             _massive_options(always, waits.append).eod_quotes(
                 self.ids[:1], date(2026, 10, 20), RequestBudget()
             )
-        assert "429" in str(exc.value) and len(always.requests) == 3  # one try plus two retries
+        # 0022: five attempts in all, waits 1, 2, 4, 8 s, named in the message
+        assert "429" in str(exc.value) and "5 attempts" in str(exc.value)
+        assert len(always.requests) == 5 and waits[1:] == [1.0, 2.0, 4.0, 8.0]
+
+    def test_429_429_200_succeeds_with_two_waits_and_three_budget_units(self) -> None:
+        """0022 PR9."""
+        waits: list[float] = []
+        server = MassiveFixtureServer(fail={"/v3/quotes": [429, 429, 200]})
+        budget = RequestBudget(limit=3)
+        batch = _massive_options(server, waits.append).eod_quotes(
+            self.ids[:1], date(2026, 10, 20), budget
+        )
+        assert len(batch.observations) == 1 and budget.spent == 3
+        assert waits == [1.0, 2.0]
+        tight = RequestBudget(limit=2)
+        stopped = _massive_options(
+            MassiveFixtureServer(fail={"/v3/quotes": [429, 429, 200]}), waits.append
+        ).eod_quotes(self.ids[:1], date(2026, 10, 20), tight)
+        assert not stopped.complete and tight.spent == 2
 
     def test_a_retry_that_the_budget_cannot_afford_stops_at_a_checkpoint(self) -> None:
         server = MassiveFixtureServer(fail={"/v3/quotes": [429, 200]})
@@ -211,7 +234,7 @@ class TestMassive:
         assert batch.checkpoint is not None and batch.checkpoint.remaining == tuple(self.ids[:2])
 
     def test_5xx_and_transport_failures_are_provider_errors(self) -> None:
-        server = MassiveFixtureServer(fail={"/v3/reference": [503]})
+        server = MassiveFixtureServer(fail={"/v3/reference": [503] * 5})
         with pytest.raises(ProviderError) as exc:
             _massive_options(server).contracts("XYZ", date(2026, 10, 20))
         assert exc.value.exit_code == 4 and "503" in str(exc.value)

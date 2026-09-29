@@ -870,3 +870,78 @@ def test_rollback_returns_to_a_previously_promoted_version(
     ]  # fmt: skip
     assert cli("options", "promote", "2", "--rollback", "--reason", "x").exit_code == 0
     assert cli("options", "promote", "2", "--reason", "x").exit_code == 2  # retired, not evaluated
+
+
+# --- provider rate limiting (0022 C1) ----------------------------------------------------
+
+
+class YFRateLimitError(Exception):
+    """Carries the vendor class name; the shared classifier keys on it."""
+
+
+class _RefusingYahoo:
+    """A yfinance stand-in that throttles the named symbols on every call."""
+
+    def __init__(self, refuse: set[str]) -> None:
+        self.refuse = refuse
+        self.calls: dict[str, int] = {}
+
+    def history(self, ticker: str, start: date, end: date) -> Any:
+        raise AssertionError("universe only reads fundamentals")
+
+    def fundamentals(self, ticker: str) -> dict[str, Any]:
+        self.calls[ticker] = self.calls.get(ticker, 0) + 1
+        if ticker in self.refuse:
+            raise YFRateLimitError("Too Many Requests. Rate limited.")
+        return {"quoteType": "EQUITY", "sector": "Financial Services", "marketCap": 6e10}
+
+
+def _universe_ctx(make_context: Callable[..., Any], source: _RefusingYahoo) -> Any:
+    ctx = make_context(sources={"yfinance": source, "options_world": None})
+    ctx.sleep = lambda _s: None
+    return ctx
+
+
+def _run_universe(ctx: Any, *tickers: str) -> Any:
+    from sobres.cli.commands.options import OptionsUniverseParams, universe
+
+    return universe(
+        OptionsUniverseParams(
+            tickers=list(tickers), as_of=date(2026, 9, 1), diversifier_sector="financials"
+        ),
+        ctx,
+    )
+
+
+def test_universe_degrades_per_name_when_yfinance_refuses(
+    make_context: Callable[..., Any],
+) -> None:
+    """PR10."""
+    source = _RefusingYahoo({"BAC"})
+    result = _run_universe(_universe_ctx(make_context, source), "JPM", "BAC", "C")
+    by = {r["ticker"]: r for r in result.rows}
+    assert by["BAC"]["status"] == "unavailable" and by["BAC"]["reason"] == "rate_limited"
+    assert by["JPM"]["status"] == "included" and by["C"]["status"] == "included"
+    assert result.coverage["rate_limited"] == 1
+    assert any(
+        "1 name not resolved: rate limited by yfinance after 5 attempts" in n for n in result.notes
+    )
+    assert source.calls["BAC"] == 5 and source.calls["JPM"] == 1  # never asked again
+
+
+def test_universe_exits_4_when_every_name_is_refused(make_context: Callable[..., Any]) -> None:
+    """PR11."""
+    from sobres.core.errors import ProviderError
+
+    source = _RefusingYahoo({"JPM", "BAC"})
+    with pytest.raises(ProviderError) as exc:
+        _run_universe(_universe_ctx(make_context, source), "JPM", "BAC")
+    assert exc.value.exit_code == 4 and "fewer tickers" in str(exc.value)
+
+
+def test_universe_shares_one_pacer_across_its_loop(make_context: Callable[..., Any]) -> None:
+    """PR7: one pacer per provider per context, however many providers are built."""
+    ctx = _universe_ctx(make_context, _RefusingYahoo(set()))
+    assert ctx.price_provider()._pacer is ctx.price_provider()._pacer
+    _run_universe(ctx, "JPM", "BAC", "C")
+    assert list(ctx._pacers) == ["yfinance"]

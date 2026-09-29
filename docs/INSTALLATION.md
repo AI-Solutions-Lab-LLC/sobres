@@ -159,8 +159,11 @@ missing entitlement and stops.
 | `SOBRES_EARNINGS_PROVIDER` | `massive-benzinga` | Earnings calendar adapter |
 | `SOBRES_OPTIONS_STUDY_START` | unset (earliest entitled date) | First session of the backfill and backtest window |
 | `SOBRES_OPTIONS_REQUEST_BUDGET` | unset (unbounded) | Most provider requests one run may spend; the run stops at a checkpoint and reports what it covered |
+| `SOBRES_PROVIDER_RETRY_ATTEMPTS` | `5` | Tries per provider request before giving up on a rate limit (429) or outage (5xx). Waits are 1, 2, 4, 8 seconds with jitter, longer if the server sends `Retry-After` |
+| `SOBRES_YFINANCE_MIN_INTERVAL_MS` | `500` | Minimum gap between Yahoo Finance calls. Raise it if `options universe` reports names as `rate_limited` |
 
-`sobres doctor` checks each one and prints the fix for any that is wrong.
+`sobres doctor` checks each one and prints the fix for any that is wrong. Its `retry-policy` line
+shows the backoff schedule a throttled run will follow.
 
 ### The workflow
 

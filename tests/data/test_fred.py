@@ -170,9 +170,9 @@ def test_live_source_parses_and_reports() -> None:
 )
 def test_live_source_error_translation(status: int, body: Any, exc_type: type[Exception]) -> None:
     with pytest.raises(exc_type):
-        LiveFredSource("KEY", _client(_Transport(status, body))).observations(
-            "X", date(2020, 1, 1), date(2020, 1, 2)
-        )
+        LiveFredSource(
+            "KEY", _client(_Transport(status, body)), sleep=lambda _s: None
+        ).observations("X", date(2020, 1, 1), date(2020, 1, 2))
 
 
 def test_live_source_network_failure_is_provider_error() -> None:
@@ -186,3 +186,31 @@ def test_validate_api_key_never_raises() -> None:
     assert not validate_api_key("k", _client(_Transport(400, "bad"))).ok
     result = validate_api_key("k", _client(_Transport(200, {}, raise_exc=httpx.ConnectError("x"))))
     assert not result.ok and "ConnectError" in result.message
+
+
+def test_fred_retries_a_503_then_succeeds() -> None:
+    """0022 B3 / PR1: a 503 is retried; a 400 for a bad series is not (PR5)."""
+    statuses = iter([503, 200])
+    waits: list[float] = []
+
+    class Flaky(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            status = next(statuses)
+            return httpx.Response(status, json={"observations": []}, request=request)
+
+    rows = LiveFredSource("KEY", httpx.Client(transport=Flaky()), sleep=waits.append).observations(
+        "X", date(2020, 1, 1), date(2020, 1, 2)
+    )
+    assert rows == [] and len(waits) == 1
+    calls: list[int] = []
+
+    class Bad(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            return httpx.Response(400, text="Bad Request. The series does not exist.")
+
+    with pytest.raises(UnknownTickerError):
+        LiveFredSource("KEY", httpx.Client(transport=Bad()), sleep=waits.append).observations(
+            "X", date(2020, 1, 1), date(2020, 1, 2)
+        )
+    assert len(calls) == 1

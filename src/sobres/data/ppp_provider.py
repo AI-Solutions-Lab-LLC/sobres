@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import time
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
@@ -23,6 +24,7 @@ import pandas as pd
 from sobres.core.errors import InsufficientDataError, ProviderError
 from sobres.data.base import canonical_frame
 from sobres.data.cache import ObservationCache
+from sobres.data.ratelimit import RetryPolicy, Sleep, http_get
 from sobres.observability import get_logger, span
 
 WORLD_BANK = "worldbank"
@@ -70,14 +72,30 @@ class ReerProvider(Protocol):
 
 
 class _LiveHttp:
-    def __init__(self, url: str, name: str, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        url: str,
+        name: str,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
         self._url = url
         self._name = name
         self._client = client or httpx.Client(timeout=TIMEOUT_S, follow_redirects=True)
+        self._policy = policy
+        self._sleep = sleep
 
     def payload(self, country: str) -> str:
         try:
-            response = self._client.get(self._url.format(country=country))
+            response = http_get(
+                lambda: self._client.get(self._url.format(country=country)),
+                provider=self._name,
+                what=country,
+                policy=self._policy,
+                sleep=self._sleep,
+            )
         except httpx.HTTPError as exc:
             raise ProviderError(
                 f"request failed: {type(exc).__name__}",
@@ -99,18 +117,36 @@ class _LiveHttp:
 
 
 class LiveWorldBankSource(_LiveHttp):
-    def __init__(self, client: httpx.Client | None = None) -> None:
-        super().__init__(WB_URL, WORLD_BANK, client)
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
+        super().__init__(WB_URL, WORLD_BANK, client, policy=policy, sleep=sleep)
 
 
 class LiveOecdSource(_LiveHttp):
-    def __init__(self, client: httpx.Client | None = None) -> None:
-        super().__init__(OECD_URL, OECD, client)
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
+        super().__init__(OECD_URL, OECD, client, policy=policy, sleep=sleep)
 
 
 class LiveBisSource(_LiveHttp):
-    def __init__(self, client: httpx.Client | None = None) -> None:
-        super().__init__(BIS_URL, BIS, client)
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
+        super().__init__(BIS_URL, BIS, client, policy=policy, sleep=sleep)
 
 
 # --------------------------------------------------------------------------- #

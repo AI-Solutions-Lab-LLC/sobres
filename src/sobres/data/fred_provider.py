@@ -7,6 +7,7 @@ missing value) so recorded fixtures exercise the real parser.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
@@ -17,6 +18,7 @@ import pandas as pd
 from sobres.core.errors import ConfigurationError, ProviderError, UnknownTickerError
 from sobres.data.base import canonical_frame
 from sobres.data.cache import ObservationCache
+from sobres.data.ratelimit import RetryPolicy, Sleep, http_get
 from sobres.observability import get_logger, span
 from sobres.settings import FRED_API_KEY, LiveResult
 
@@ -40,9 +42,18 @@ class FredSource(Protocol):
 
 
 class LiveFredSource:
-    def __init__(self, api_key: str, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
         self._key = api_key
         self._client = client or httpx.Client(timeout=TIMEOUT_S)
+        self._policy = policy
+        self._sleep = sleep
 
     def observations(self, series_id: str, start: date, end: date) -> list[dict[str, Any]]:
         params = {
@@ -53,7 +64,13 @@ class LiveFredSource:
             "observation_end": end.isoformat(),
         }
         try:
-            response = self._client.get(f"{BASE_URL}/series/observations", params=params)
+            response = http_get(
+                lambda: self._client.get(f"{BASE_URL}/series/observations", params=params),
+                provider=PROVIDER_NAME,
+                what=series_id,
+                policy=self._policy,
+                sleep=self._sleep,
+            )
         except httpx.HTTPError as exc:
             raise ProviderError(
                 f"request failed: {type(exc).__name__}",

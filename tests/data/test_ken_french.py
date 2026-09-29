@@ -153,3 +153,19 @@ def test_live_source() -> None:
         LiveKenFrenchSource(
             httpx.Client(transport=_Transport(200, exc=httpx.ConnectError("x")))
         ).csv_text("F")
+
+
+def test_ken_french_retries_a_429_then_gives_up_with_exit_4() -> None:
+    """0022 B3: 429 is retried on the shared policy; five in a row is a provider error."""
+    calls: list[int] = []
+    waits: list[float] = []
+
+    class Throttle(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            return httpx.Response(429, request=request)
+
+    source = LiveKenFrenchSource(httpx.Client(transport=Throttle()), sleep=waits.append)
+    with pytest.raises(ProviderError, match="5 attempts") as exc:
+        source.csv_text("F")
+    assert exc.value.exit_code == 4 and len(calls) == 5 and len(waits) == 4

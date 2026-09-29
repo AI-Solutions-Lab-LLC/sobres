@@ -55,13 +55,11 @@ from sobres.data.options.base import (
     RequestBudget,
     content_hash,
 )
+from sobres.data.ratelimit import RetryExhausted, RetryPolicy, call_with_retry, classify_http
 
 NEW_YORK = ZoneInfo("America/New_York")
 MARKET_CLOSE = dtime(16, 0)
 TIMEOUT_S = 15.0
-MAX_RETRIES = 2
-"""Extra attempts after a 429; each attempt is a request against the budget."""
-MAX_RETRY_WAIT_S = 30.0
 MAX_PAGES = 20
 PAGE_LIMIT = 1000
 OPTIONS_PROVIDER = "massive"
@@ -106,6 +104,7 @@ class _MassiveClient:
         provider: str,
         client: httpx.Client | None = None,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
         if not api_key:
             raise ConfigurationError(
@@ -116,6 +115,7 @@ class _MassiveClient:
         self._provider = provider
         self._http = client or httpx.Client(timeout=TIMEOUT_S)
         self._sleep = sleep
+        self._policy = policy or RetryPolicy()
 
     def get(
         self,
@@ -127,13 +127,15 @@ class _MassiveClient:
         budget: RequestBudget,
     ) -> dict[str, Any]:
         """One JSON read. Every attempt, retries included, is spent from ``budget``."""
-        attempt = 0
-        while True:
+
+        def spend(_attempt: int) -> None:
             if not budget.can_spend(1):
                 raise _BudgetExhaustedError
             budget.spend(1)
+
+        def fetch() -> httpx.Response:
             try:
-                response = self._http.get(
+                return self._http.get(
                     url if url.startswith("http") else f"{BASE_URL}{url}",
                     params=params,
                     headers={"Authorization": f"Bearer {self._key}"},
@@ -144,12 +146,24 @@ class _MassiveClient:
                     provider=self._provider,
                     hint="check the network and retry",
                 ) from exc
-            status = response.status_code
-            if status == 429 and attempt < MAX_RETRIES:
-                attempt += 1
-                self._sleep(_retry_wait(response, attempt))
-                continue
-            return self._decode(response, dataset, entitlement_hint)
+
+        try:
+            response = call_with_retry(
+                fetch,
+                provider=self._provider,
+                policy=self._policy,
+                classify=classify_http,
+                sleep=self._sleep,
+                on_attempt=spend,
+            )
+        except RetryExhausted as exc:
+            raise ProviderError(
+                f"{dataset} throttled (HTTP {exc.last.reason}) on {exc.attempts} attempts, "
+                f"waited {exc.waited_s:.0f}s",
+                provider=self._provider,
+                hint="lower options_request_budget, pass fewer tickers, or retry later",
+            ) from exc
+        return self._decode(response, dataset, entitlement_hint)
 
     def _decode(
         self, response: httpx.Response, dataset: str, entitlement_hint: str
@@ -162,12 +176,6 @@ class _MassiveClient:
             )
         if status == 403:
             raise EntitlementError(self._provider, dataset, hint=entitlement_hint)
-        if status == 429:
-            raise ProviderError(
-                f"rate limited after {MAX_RETRIES} retries (HTTP 429)",
-                provider=self._provider,
-                hint="lower options_request_budget or retry later",
-            )
         if status >= 400:
             raise ProviderError(
                 f"{dataset} request failed (HTTP {status})",
@@ -215,15 +223,6 @@ class _MassiveClient:
         )
 
 
-def _retry_wait(response: httpx.Response, attempt: int) -> float:
-    header = response.headers.get("Retry-After", "")
-    try:
-        wait = float(header)
-    except ValueError:
-        wait = float(2**attempt)
-    return min(max(wait, 0.0), MAX_RETRY_WAIT_S)
-
-
 def _close_ns(session: date) -> int:
     close = datetime.combine(session, MARKET_CLOSE, tzinfo=NEW_YORK)
     return int(close.timestamp()) * 1_000_000_000
@@ -246,8 +245,11 @@ class MassiveOptionsSource:
         client: httpx.Client | None = None,
         clock: Clock = _now,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
-        self._api = _MassiveClient(api_key, provider=self.name, client=client, sleep=sleep)
+        self._api = _MassiveClient(
+            api_key, provider=self.name, client=client, sleep=sleep, policy=policy
+        )
         self._underlying_close = underlying_close
         self._clock = clock
         self._caps = OptionsCapabilities(name=self.name, eod_quotes="aggregated")
@@ -456,8 +458,11 @@ class MassiveBenzingaEarnings:
         client: httpx.Client | None = None,
         clock: Clock = _now,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
-        self._api = _MassiveClient(api_key, provider=self.name, client=client, sleep=sleep)
+        self._api = _MassiveClient(
+            api_key, provider=self.name, client=client, sleep=sleep, policy=policy
+        )
         self._clock = clock
         self._caps = EarningsCapabilities(name=self.name, revisions=True, point_in_time=True)
 

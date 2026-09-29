@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import time
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
@@ -23,6 +24,7 @@ from sobres.core.errors import ProviderError
 from sobres.data.base import canonical_frame
 from sobres.data.cache import ObservationCache
 from sobres.data.currency import CurrencyPair, FxRates
+from sobres.data.ratelimit import RetryPolicy, Sleep, http_get
 from sobres.observability import get_logger, span
 
 PROVIDER_NAME = "ecb"
@@ -36,8 +38,16 @@ class EcbSource(Protocol):
 
 
 class LiveEcbSource:
-    def __init__(self, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
         self._client = client or httpx.Client(timeout=TIMEOUT_S)
+        self._policy = policy
+        self._sleep = sleep
 
     def csv(self, currency: str, start: date, end: date) -> str:
         url = f"{BASE_URL}/D.{currency}.{BASE_CURRENCY}.SP00.A"
@@ -47,7 +57,13 @@ class LiveEcbSource:
             "endPeriod": end.isoformat(),
         }
         try:
-            response = self._client.get(url, params=params)
+            response = http_get(
+                lambda: self._client.get(url, params=params),
+                provider=PROVIDER_NAME,
+                what=currency,
+                policy=self._policy,
+                sleep=self._sleep,
+            )
         except httpx.HTTPError as exc:
             raise ProviderError(
                 f"request failed: {type(exc).__name__}",

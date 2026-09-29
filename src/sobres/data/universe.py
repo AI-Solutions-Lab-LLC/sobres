@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
 
+from sobres.core.errors import RateLimitedError
 from sobres.core.options.models import UniverseMember
 
 # yfinance names sectors the Morningstar way; the study's sector names are GICS.
@@ -50,14 +51,24 @@ class FundamentalsUniverseSource:
 
     def __init__(self, prices: Any) -> None:
         self._prices = prices
+        self.last_refusal: RateLimitedError | None = None
+        self.refused: dict[str, str] = {}
+        """Tickers the price provider rate-limited, with the last error, after ``members``."""
 
     def members(
         self, tickers: Sequence[str], as_of: date
     ) -> tuple[list[UniverseMember], list[str]]:
         found: list[UniverseMember] = []
         missing: list[str] = []
+        self.refused = {}
         for ticker in tickers:
-            info = self._prices.get_fundamentals(ticker)
+            try:
+                info = self._prices.get_fundamentals(ticker)
+            except RateLimitedError as exc:
+                self.last_refusal = exc
+                self.refused[ticker] = str(exc)
+                missing.append(ticker)
+                continue
             if info is None or info.market_cap is None or not info.sector:
                 missing.append(ticker)
                 continue

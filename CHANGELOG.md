@@ -11,6 +11,22 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- One retry and pacing policy for every data provider ([0022](openspec/changes/0022-provider-rate-limit-and-pacing/), #160).
+  A 429 or 5xx from Massive, FRED, ECB, Ken French or World Bank, and the yfinance rate-limit error,
+  is retried up to five times with waits of 1, 2, 4 and 8 seconds (full jitter, `Retry-After` honored).
+  yfinance calls are paced 500 ms apart. Every wait logs a `provider.retry` warning.
+- `options universe` no longer stops when Yahoo refuses one name: the row shows `rate_limited`, the
+  header counts the refused names, and the command exits 4 only when nothing resolved.
+- Settings `provider_retry_attempts` (default 5) and `yfinance_min_interval_ms` (default 500), and a
+  `retry-policy` line in `sobres doctor` that prints the schedule.
+
+### Changed
+
+- Massive now retries HTTP 500, 502, 503 and 504 as well as 429, and up to five attempts in all
+  (was three attempts on 429 only). Each attempt still spends the request budget.
+
 ## [2.1.0] - 2026-09-29
 
 The pre-earnings options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)):
