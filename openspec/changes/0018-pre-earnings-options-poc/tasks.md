@@ -99,15 +99,15 @@ any real backtest do not.
 
 ### B2 Strategy, contract selection and gates
 
-- [ ] Contract selection by expiry rule (`after_14d`, `first_after`) and nearest
+- [x] Contract selection by expiry rule (`after_14d`, `first_after`) and nearest
       0.50 delta with the ATM fallback flag.
       → `tests/core/test_options_strategy.py` (EO12)
-- [ ] Gates: universe band and sector, absolute spread with the threshold set,
+- [x] Gates: universe band and sector, absolute spread with the threshold set,
       ramp-history availability, macro veto; reason codes and counts.
       → `tests/core/test_options_strategy.py` (EO1, EO4, EO13, EO14, OD4, OD5)
-- [ ] Stops, targets and `iv_no_expansion`, close-evaluated with overshoot.
+- [x] Stops, targets and `iv_no_expansion`, close-evaluated with overshoot.
       → `tests/core/test_options_strategy.py::test_stops` (OB10)
-- [ ] Lookahead proof: perturb every observation at or after the entry session
+- [x] Lookahead proof: perturb every observation at or after the entry session
       and assert identical decisions.
       → `tests/core/test_options_strategy.py::test_no_lookahead`
 
