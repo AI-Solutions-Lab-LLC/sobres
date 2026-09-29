@@ -177,6 +177,7 @@ REGIME_FIELDS = ("training", "regime_start", "diversifier_sector")
         ("options.sweep", (*SLEEVE_FIELDS, *REGIME_FIELDS)),
         ("options.scan", (*SLEEVE_FIELDS, *REGIME_FIELDS, "threshold")),
         ("options.score", REGIME_FIELDS),
+        ("options.recommendations", ("threshold",)),
         ("options.universe", ("diversifier_sector",)),
     ],
 )

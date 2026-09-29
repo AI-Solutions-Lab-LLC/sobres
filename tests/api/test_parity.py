@@ -204,3 +204,64 @@ def test_op1_candidate_evidence_across_surfaces(
     assert DISCLAIMER not in csv.stdout and DISCLAIMER not in via_cli.stdout
     table = cli(*args, "--format", "table", env_extra=ENV)
     assert "research only" in table.stdout and DISCLAIMER in table.stdout
+
+
+def test_owner_actions_are_refused_over_http_and_carry_no_ui_form(
+    make_client: Callable[..., TestClient], make_context: Callable[..., Any]
+) -> None:
+    """Scenario: OP2 Terminal-only owner actions."""
+    from sobres.registry import get_command
+
+    client = make_client()
+    for name, body in (
+        ("options.promote", {"version": 1, "reason": "r"}),
+        ("options.threshold.set", {"value": 0.7, "reason": "r"}),
+    ):
+        cmd = get_command(name)
+        assert cmd.terminal_only and command_schema(cmd)["terminal_only"] is True
+        response = client.post(cmd.route, json=body)
+        assert response.status_code == 400 and "terminal command" in response.text
+    assert make_context().storage.models.events() == []  # refused before any side effect
+    assert not get_command("options.recommendations").terminal_only
+    assert not get_command("options.position.record").terminal_only
+
+
+OPTIONS_VIEWS = {  # what the Options page renders -> the registry command behind it
+    "candidates": "options.scan",
+    "models": "options.models",
+    "recommendations": "options.recommendations",
+    "positions": "options.position.list",
+}
+UI_FORMS = ("options.position.record", "options.position.close")
+
+
+def test_options_views_map_to_commands(
+    manifest: dict[str, str], api: TestClient, cli: Callable[..., Any]
+) -> None:
+    """Scenario: OP7 No analysis exists on only one surface.
+
+    Every view of the Options page reads a registry command through its API route; every
+    non-terminal options command has a route and a UI view; the two owner-only commands have
+    no form. The numbers a view shows are the rows the CLI prints.
+    """
+    from sobres.registry import get_command
+    from tests.invariants.test_every_command import ENV, _strip_volatile
+
+    source = (MANIFEST.parents[1] / "src" / "views" / "OptionsView.tsx").read_text(encoding="utf-8")
+    assert manifest["options"] == "/options"
+    for view, name in OPTIONS_VIEWS.items():
+        assert get_command(name).route in source, f"{view} does not call {name}"
+        assert name in manifest
+    options = [c for c in all_commands() if c.name.startswith("options.")]
+    for cmd in options:
+        assert cmd.route in api.get("/api/openapi.json").json()["paths"], cmd.name
+        assert cmd.name in manifest, cmd.name  # a route and a view for every non-terminal one
+        assert cmd.terminal_only == (cmd.name in ("options.promote", "options.threshold.set"))
+    for name in UI_FORMS:
+        assert not get_command(name).terminal_only and name in manifest
+    for name in ("options.recommendations", "options.position.list", "options.models"):
+        args = SAMPLE_ARGS[name]
+        via_cli = cli(*args, "--format", "json", env_extra=ENV)
+        via_api = api.post(get_command(name).route, json=_params_from_args(name, args))
+        assert via_cli.exit_code == 0 and via_api.status_code == 200, via_api.text
+        assert _strip_volatile(json.dumps(via_api.json())) == _strip_volatile(via_cli.stdout)

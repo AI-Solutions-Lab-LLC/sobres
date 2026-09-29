@@ -61,6 +61,12 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   held-out calibration table exists, `fixed-cap` sizing. Every result prints those values and
   a research label; `sweep` and `score` save strategy and score versions, `calendar` stores an
   event artifact, and `scan` rows are indicative, never fills (0018, #126).
+- `sobres options recommendations|models|promote|threshold set|position record|list|close`
+  (0018, #127): owner actions and the views over them. `promote` and `threshold set` are
+  terminal-only (refused over HTTP, no form in the local UI) and record actor and reason.
+  Nothing is labelled actionable until a threshold is recorded against a calibrated score
+  version. Paper positions are marked by hand and stay open, and keep using capacity, past
+  their exit deadline. The local UI gains an Options page over the same commands.
 
 ## [2.0.0] - 2026-09-28
 

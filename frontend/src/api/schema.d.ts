@@ -924,6 +924,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Strategy and score versions with their state, and the owner events that changed them.
+         * @description Strategy and score versions with their state, and the owner events that changed them.
+         */
+        post: operations["options_models_api_v1_options_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/position/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record your own paper closure of a position. Nothing else ever closes one.
+         * @description Record your own paper closure of a position. Nothing else ever closes one.
+         */
+        post: operations["options_position_close_api_v1_options_position_close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/position/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Paper positions you marked, with open, overdue and closed states and committed capital.
+         * @description Paper positions you marked, with open, overdue and closed states and committed capital.
+         */
+        post: operations["options_position_list_api_v1_options_position_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/position/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a paper position you entered by hand. Never created automatically, never a broker order.
+         * @description Mark a paper position you entered by hand. Never created automatically, never a broker order.
+         */
+        post: operations["options_position_record_api_v1_options_position_record_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote an evaluated version, recording who and why. Terminal only.
+         * @description Promote an evaluated version, recording who and why. Terminal only.
+         */
+        post: operations["options_promote_api_v1_options_promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options/ramp": {
         parameters: {
             query?: never;
@@ -938,6 +1038,26 @@ export interface paths {
          * @description IV ramp per prior event under one entry, exit and expiry rule.
          */
         post: operations["options_ramp_api_v1_options_ramp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current recommendations and, with --history, every retained revision. Research only.
+         * @description Current recommendations and, with --history, every retained revision. Research only.
+         */
+        post: operations["options_recommendations_api_v1_options_recommendations_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -998,6 +1118,26 @@ export interface paths {
          * @description Every cell of the pre-registered grid, with a multiplicity-adjusted best cell.
          */
         post: operations["options_sweep_api_v1_options_sweep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/threshold/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the score threshold for a score version, with who and why. Terminal only.
+         * @description Record the score threshold for a score version, with who and why. Terminal only.
+         */
+        post: operations["options_threshold_set_api_v1_options_threshold_set_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3522,6 +3662,153 @@ export interface components {
              */
             ticker: string;
         };
+        /** OptionsModelsParams */
+        OptionsModelsParams: {
+            /**
+             * Kind
+             * @description Which versions to list. Default all: strategy and score.
+             * @default all
+             * @enum {string}
+             */
+            kind: "all" | "strategy" | "score";
+        };
+        /** OptionsPositionCloseParams */
+        OptionsPositionCloseParams: {
+            /**
+             * Actor
+             * @description Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.
+             */
+            actor?: string | null;
+            /**
+             * Commission
+             * @description Total commission; default keeps the recorded one.
+             */
+            commission?: number | null;
+            /**
+             * Exit
+             * Format: date
+             * @description Session you closed on paper.
+             */
+            exit: string;
+            /**
+             * Exit Price
+             * @description Price per share received at exit (the bid).
+             */
+            exit_price: number;
+            /**
+             * Id
+             * @description Position id, from `options position list`.
+             */
+            id: string;
+            /**
+             * Note
+             * @description Free text. Default empty.
+             * @default
+             */
+            note: string;
+        };
+        /** OptionsPositionListParams */
+        OptionsPositionListParams: {
+            /**
+             * As Of
+             * @description Judge overdue against this day. Default: today.
+             */
+            as_of?: string | null;
+            /**
+             * State
+             * @description Which positions. Default all.
+             * @default all
+             * @enum {string}
+             */
+            state: "all" | "open" | "closed";
+        };
+        /** OptionsPositionRecordParams */
+        OptionsPositionRecordParams: {
+            /**
+             * Actor
+             * @description Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.
+             */
+            actor?: string | null;
+            /**
+             * Commission
+             * @description Total commission over both legs, in dollars. Default 0.
+             * @default 0
+             */
+            commission: number;
+            /**
+             * Contract
+             * @description Contract you marked, e.g. ALFA260918C00105000.
+             */
+            contract: string;
+            /**
+             * Contracts
+             * @description Whole contracts held.
+             */
+            contracts: number;
+            /**
+             * Entry
+             * Format: date
+             * @description Session you entered on paper.
+             */
+            entry: string;
+            /**
+             * Entry Price
+             * @description Price per share paid at entry (the ask).
+             */
+            entry_price: number;
+            /**
+             * Exit By
+             * Format: date
+             * @description Exit deadline: the last session before the release.
+             */
+            exit_by: string;
+            /**
+             * Note
+             * @description Free text. Default empty.
+             * @default
+             */
+            note: string;
+            /**
+             * Quarter
+             * @description Fiscal quarter of the earnings event, e.g. 2026Q2.
+             */
+            quarter: string;
+            /**
+             * Ticker
+             * @description Underlying ticker of the position.
+             */
+            ticker: string;
+        };
+        /** OptionsPromoteParams */
+        OptionsPromoteParams: {
+            /**
+             * Actor
+             * @description Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.
+             */
+            actor?: string | null;
+            /**
+             * Kind
+             * @description Which kind of version. Default strategy: the trade rules, not the score.
+             * @default strategy
+             * @enum {string}
+             */
+            kind: "strategy" | "score";
+            /**
+             * Name
+             * @description Version name. Default: pre-earnings-long-call for a strategy, earnings-score for a score.
+             */
+            name?: string | null;
+            /**
+             * Reason
+             * @description Why you are promoting it. Required, recorded.
+             */
+            reason: string;
+            /**
+             * Version
+             * @description Version to promote. It must be evaluated.
+             */
+            version: number;
+        };
         /** OptionsRampParams */
         OptionsRampParams: {
             /**
@@ -3560,6 +3847,35 @@ export interface components {
              * @description Underlying ticker, e.g. ALFA.
              */
             ticker: string;
+        };
+        /** OptionsRecommendationsParams */
+        OptionsRecommendationsParams: {
+            /**
+             * As Of
+             * @description Judge expiry at the end of this day. Default: now.
+             */
+            as_of?: string | null;
+            /**
+             * History
+             * @description Show every retained revision, not just the current one. Default off.
+             * @default false
+             */
+            history: boolean;
+            /**
+             * Quarter
+             * @description Only this fiscal quarter, e.g. 2026Q2.
+             */
+            quarter?: string | null;
+            /**
+             * Threshold
+             * @description Score threshold to label against. Default 0.60 unless `options threshold set` recorded one; 0.60 is uncalibrated until the held-out calibration table exists, because it was chosen before any data.
+             */
+            threshold?: number | null;
+            /**
+             * Ticker
+             * @description Only this underlying. Default: all.
+             */
+            ticker?: string | null;
         };
         /** OptionsScanParams */
         OptionsScanParams: {
@@ -3838,6 +4154,30 @@ export interface components {
              * @enum {string}
              */
             training: "current-regime" | "pre-regime";
+        };
+        /** OptionsThresholdSetParams */
+        OptionsThresholdSetParams: {
+            /**
+             * Actor
+             * @description Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.
+             */
+            actor?: string | null;
+            /**
+             * Reason
+             * @description Why this value. Required, recorded.
+             */
+            reason: string;
+            /**
+             * Score Version
+             * @description Score version it applies to. Default: the current one, v1.
+             * @default 1
+             */
+            score_version: number;
+            /**
+             * Value
+             * @description Score threshold in [0, 1]. Rows at or above it are candidates.
+             */
+            value: number;
         };
         /** OptionsUniverseParams */
         OptionsUniverseParams: {
@@ -6126,6 +6466,171 @@ export interface operations {
             };
         };
     };
+    options_models_api_v1_options_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsModelsParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_position_close_api_v1_options_position_close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPositionCloseParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_position_list_api_v1_options_position_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPositionListParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_position_record_api_v1_options_position_record_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPositionRecordParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_promote_api_v1_options_promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPromoteParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     options_ramp_api_v1_options_ramp_post: {
         parameters: {
             query?: never;
@@ -6136,6 +6641,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OptionsRampParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_recommendations_api_v1_options_recommendations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsRecommendationsParams"];
             };
         };
         responses: {
@@ -6240,6 +6778,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_threshold_set_api_v1_options_threshold_set_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsThresholdSetParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

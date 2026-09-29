@@ -50,7 +50,14 @@ export function CommandView() {
       <Card>
         <CardTitle>{schema.name}</CardTitle>
         <p className="mb-3 text-sm text-fg-muted">{schema.help}</p>
-        <CommandForm key={name} schema={schema} onSubmit={run} busy={busy} initial={prefill} />
+        {schema.terminal_only ? (
+          <p className="text-sm" role="note">
+            This command changes what the tool recommends, so it runs only from a terminal, never from this page. Run{" "}
+            <code>sobres {schema.name.replace(/\./g, " ").replace(/_/g, "-")} --help</code> in a shell.
+          </p>
+        ) : (
+          <CommandForm key={name} schema={schema} onSubmit={run} busy={busy} initial={prefill} />
+        )}
       </Card>
       <Card>
         <CardTitle>result</CardTitle>

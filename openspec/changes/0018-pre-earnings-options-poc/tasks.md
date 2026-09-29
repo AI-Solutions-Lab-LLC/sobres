@@ -179,10 +179,10 @@ any real backtest do not.
 - [x] `options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`
       handlers: fetch → core → persist; byte-identical stdout across log levels.
       → `tests/cli/test_options.py` (EO10, OP1)
-- [ ] `options recommendations|models|promote|threshold|position`;
+- [x] `options recommendations|models|promote|threshold|position`;
       `promote`/`threshold` terminal-only.
       → `tests/cli/test_options.py::test_owner_actions` (EO10, OP2, OP3)
-- [ ] Optional local UI views (`sobres serve`): candidates with score
+- [x] Optional local UI views (`sobres serve`): candidates with score
       components and evidence, models, recommendations history, paper positions;
       stale, revised, overdue and empty states; the research label everywhere.
       → `tests/ui/test_frontend_source.py`, browser assertions (OP1, OP4, EO8)
@@ -203,7 +203,7 @@ any real backtest do not.
         → `tests/cli/test_options_parameters.py::test_sizing`
       - help text for every parameter above (EO21)
         → `tests/cli/test_options_parameters.py::test_help_states_defaults`
-- [ ] CLI/local-UI parity for every options command the local UI renders.
+- [x] CLI/local-UI parity for every options command the local UI renders.
       → `tests/api/test_parity.py::test_options_views_map_to_commands` (OP7)
 - [ ] Home page roadmap entry now; capabilities section and `docs/INSTALLATION.md`
       updated when the commands ship. → `tests/ui/test_site_source.py` (OP8)

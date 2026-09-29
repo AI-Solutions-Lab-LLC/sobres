@@ -52,6 +52,13 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
         "options.backtest",
         "options.sweep",
         "options.score",
+        "options.models",
+        "options.promote",
+        "options.recommendations",
+        "options.threshold.set",
+        "options.position.record",
+        "options.position.list",
+        "options.position.close",
     }
     for name in names:
         assert get_command(name).example, name
@@ -574,3 +581,185 @@ def test_request_budget_and_artifact_root_follow_the_configuration(
     capped = make_context(environ={"SOBRES_OPTIONS_REQUEST_BUDGET": "25"})
     assert capped.request_budget().limit == 25
     assert unbounded.options_artifacts_dir() == tmp_path / "data" / "artifacts" / "options"
+
+
+# --- owner actions, recommendations and paper positions (0018 C2b) -----------------------------
+
+
+def _seed_recommendation(ctx: Any, score: float, *, expires: str | None = None) -> None:
+    from datetime import UTC, datetime
+
+    from sobres.data.storage.base import RecommendationRevisionRecord
+
+    ctx.storage.recommendations.publish(
+        RecommendationRevisionRecord(
+            "ALFA", "2026Q2", 1, "published",
+            {"ticker": "ALFA", "score": score, "contract": "ALFA260918C00105000",
+             "exit_by": "2026-09-15"},
+            "art-1", "sum-1", "first publication",
+            expires_at=datetime.fromisoformat(expires).replace(tzinfo=UTC) if expires else None,
+        )
+    )  # fmt: skip
+
+
+def _mark_calibrated(ctx: Any) -> None:
+    from sobres.data.storage.base import ModelVersionRecord
+
+    ctx.storage.models.save(
+        ModelVersionRecord("score", "earnings-score", 1, {"version": 1, "weights": {}})
+    )
+    ctx.storage.models.set_state(
+        "score", "earnings-score", 1, "evaluated", {"calibrated": True, "calibration": [{"n": 1}]}
+    )
+
+
+def test_owner_actions(cli: Cli, make_context: Callable[..., Any]) -> None:
+    """Scenarios: EO10 No calibration table means no actionable candidate; OP2 Terminal-only
+    owner actions.
+
+    Promote and threshold set run from a terminal, record actor and reason, and each write
+    exactly one model-change event; the HTTP surface refuses them before any side effect.
+    """
+    ctx = make_context()
+    _mark_calibrated(ctx)
+    ctx.storage.models.save(_strategy_record(1))
+    ctx.storage.models.set_state(
+        "strategy", "pre-earnings-long-call", 1, "evaluated", {"passed": True}
+    )
+
+    # an unrecorded threshold keeps a high score from being actionable, calibrated or not
+    _seed_recommendation(ctx, 0.90, expires="2030-01-01")
+    doc = _json(cli, "options", "recommendations", "--as-of", "2026-09-10")
+    (row,) = _rows(doc)
+    assert row["state"] == "above_threshold" and row["label"].startswith("research")
+    assert doc["actionable"] == 0
+
+    out = _json(
+        cli, "options", "threshold", "set", "0.65", "--reason", "top decile", "--actor", "jj"
+    )
+    assert _rows(out)[0]["actor"] == "jj" and _rows(out)[0]["reason"] == "top decile"
+    assert out["parameters"] == {"threshold": 0.65, "threshold_state": "calibrated"}
+    events = ctx.storage.models.events()
+    assert [(e.action, e.actor, e.reason) for e in events] == [("threshold", "jj", "top decile")]
+    doc = _json(cli, "options", "recommendations", "--as-of", "2026-09-10")
+    assert _rows(doc)[0]["state"] == "actionable" and doc["actionable"] == 1
+
+    promoted = _json(cli, "options", "promote", "1", "--reason", "passed held-out", "--actor", "jj")
+    assert _rows(promoted)[0]["action"] == "promote" and _rows(promoted)[0]["actor"] == "jj"
+    assert len(ctx.storage.models.events()) == 2  # one event per owner action, no more
+    listing = _json(cli, "options", "models")
+    assert listing["promoted"] == {"strategy:pre-earnings-long-call": 1}
+    assert [r["action"] for r in _rows(listing) if r["section"] == "event"] == [
+        "threshold", "promote",
+    ]  # fmt: skip
+
+    # a version that is not evaluated cannot be promoted, and nothing is written
+    refused = cli("options", "promote", "9", "--reason", "x")
+    assert refused.exit_code == 2 and "does not exist" in refused.stderr
+    assert len(ctx.storage.models.events()) == 2
+    assert cli("options", "promote", "1").exit_code == 2  # a reason is required
+
+
+def _strategy_record(version: int) -> Any:
+    from sobres.data.storage.base import ModelVersionRecord
+
+    return ModelVersionRecord("strategy", "pre-earnings-long-call", version, {"v": version})
+
+
+def test_recommendations_history_shows_revisions_and_hides_stale_rows_from_actionable(
+    cli: Cli, make_context: Callable[..., Any]
+) -> None:
+    """Scenario: OP4 Revision, expiry and stale inputs."""
+    ctx = make_context()
+    _mark_calibrated(ctx)
+    ctx.storage.thresholds.set(1, 0.5, actor="jj", reason="r", event_id="e1")
+    repo = ctx.storage.recommendations
+    repo.publish(_revision("ALFA", 1, "published", expires="2026-09-05"))
+    repo.publish(_revision("ALFA", 2, "revised", expires="2026-09-20"))
+    repo.transition("ALFA", "2026Q2", "invalidated", reason="required quote went stale")
+    doc = _json(
+        cli, "options", "recommendations", "--history", "--ticker", "alfa", "--as-of", "2026-09-10"
+    )
+    assert [r["revision"] for r in _rows(doc)] == [1, 2, 3]
+    assert [r["state"] for r in _rows(doc)] == ["superseded", "superseded", "invalidated"]
+    assert [r["status"] for r in _rows(doc)] == ["published", "revised", "invalidated"]
+    assert _rows(doc)[2]["reason"] == "required quote went stale"
+    assert doc["actionable"] == 0
+    current = _json(cli, "options", "recommendations", "--as-of", "2026-09-10")
+    assert [r["revision"] for r in _rows(current)] == [3]
+    # a published row read after its expiry is expired whatever its stored status says
+    repo.publish(_revision("BRVO", 1, "published", expires="2026-09-05"))
+    late = _json(cli, "options", "recommendations", "--as-of", "2026-09-10", "--ticker", "BRVO")
+    assert _rows(late)[0]["state"] == "expired" and late["actionable"] == 0
+    early = _json(cli, "options", "recommendations", "--as-of", "2026-09-01", "--ticker", "BRVO")
+    assert _rows(early)[0]["state"] == "actionable" and early["actionable"] == 1
+    empty = _json(cli, "options", "recommendations", "--ticker", "ZZZZ")
+    assert _rows(empty) == [] and any("no recommendations are stored" in n for n in empty["notes"])
+
+
+def _revision(ticker: str, revision: int, status: str, *, expires: str) -> Any:
+    from datetime import UTC, datetime
+
+    from sobres.data.storage.base import RecommendationRevisionRecord
+
+    return RecommendationRevisionRecord(
+        ticker, "2026Q2", revision, status,
+        {"ticker": ticker, "score": 0.8}, f"art-{revision}", f"sum-{ticker}-{revision}",
+        expires_at=datetime.fromisoformat(expires).replace(tzinfo=UTC),
+    )  # fmt: skip
+
+
+RECORD = (
+    "options", "position", "record", "ALFA", "--quarter", "2026Q2", "--contract",
+    "ALFA260918C00105000", "--contracts", "2", "--entry", "2026-09-01", "--entry-price", "3.10",
+    "--exit-by", "2026-09-15", "--commission", "1.30",
+)  # fmt: skip
+
+
+def test_positions_are_marked_by_hand_and_overdue_ones_keep_using_capacity(cli: Cli) -> None:
+    """Scenario: EO8 Exit deadline without confirmation."""
+    empty = _json(cli, "options", "position", "list")
+    assert _rows(empty) == [] and any("no paper positions marked" in n for n in empty["notes"])
+
+    recorded = _json(cli, *RECORD, "--actor", "jj")
+    (row,) = _rows(recorded)
+    assert row["committed"] == 2 * 3.10 * 100 + 1.30 and row["status"] in ("open", "overdue")
+    assert row["actor"] == "jj" and any("no order was sent" in n for n in recorded["notes"])
+
+    before = _json(cli, "options", "position", "list", "--as-of", "2026-09-10")
+    assert _rows(before)[0]["status"] == "open" and before["overdue"] == 0
+    after = _json(cli, "options", "position", "list", "--as-of", "2026-09-16")
+    assert _rows(after)[0]["status"] == "overdue" and after["overdue"] == 1
+    assert after["committed_debit"] == 621.30  # still counted: nothing closed it
+    assert any("does not say the account is flat" in n for n in after["notes"])
+    assert any("not a broker account" in n for n in after["notes"])
+
+    closed = _json(
+        cli, "options", "position", "close", row["id"], "--exit", "2026-09-14",
+        "--exit-price", "4.20", "--actor", "jj",
+    )  # fmt: skip
+    assert _rows(closed)[0]["status"] == "closed"
+    assert _rows(closed)[0]["net"] == round(2 * (4.20 - 3.10) * 100 - 1.30, 2)  # 218.70
+    final = _json(cli, "options", "position", "list", "--as-of", "2026-09-16")
+    assert final["overdue"] == 0 and final["committed_debit"] == 0
+    assert _json(cli, "options", "position", "list", "--state", "open")["rows"] == []
+    again = cli("options", "position", "close", row["id"], "--exit", "2026-09-14",
+                "--exit-price", "4.20")  # fmt: skip
+    assert again.exit_code == 2 and "already closed" in again.stderr
+
+
+def test_position_inputs_are_validated(cli: Cli) -> None:
+    bad = cli(*RECORD[:-4], "--exit-by", "2026-08-01")
+    assert bad.exit_code == 2 and "cannot precede" in bad.stderr
+    missing = cli(
+        "options", "position", "close", "nope", "--exit", "2026-09-14", "--exit-price", "1"
+    )
+    assert missing.exit_code == 2 and "does not exist" in missing.stderr
+
+
+def test_positions_are_never_created_by_a_scan_or_a_backtest(
+    cli: Cli, make_context: Callable[..., Any]
+) -> None:
+    _json(cli, "options", "scan", "--as-of", "2026-07-24")
+    _json(cli, "options", "backtest", "--end", END)
+    assert make_context().storage.paper_positions.list() == []

@@ -3083,6 +3083,255 @@
         "title": "OptionsIvParams",
         "type": "object"
       },
+      "OptionsModelsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "all",
+            "description": "Which versions to list. Default all: strategy and score.",
+            "enum": [
+              "all",
+              "strategy",
+              "score"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "OptionsModelsParams",
+        "type": "object"
+      },
+      "OptionsPositionCloseParams": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.",
+            "title": "Actor"
+          },
+          "commission": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total commission; default keeps the recorded one.",
+            "title": "Commission"
+          },
+          "exit": {
+            "description": "Session you closed on paper.",
+            "format": "date",
+            "title": "Exit",
+            "type": "string"
+          },
+          "exit_price": {
+            "description": "Price per share received at exit (the bid).",
+            "minimum": 0.0,
+            "title": "Exit Price",
+            "type": "number"
+          },
+          "id": {
+            "description": "Position id, from `options position list`.",
+            "positional": true,
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "description": "Free text. Default empty.",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "exit",
+          "exit_price"
+        ],
+        "title": "OptionsPositionCloseParams",
+        "type": "object"
+      },
+      "OptionsPositionListParams": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Judge overdue against this day. Default: today.",
+            "title": "As Of"
+          },
+          "state": {
+            "default": "all",
+            "description": "Which positions. Default all.",
+            "enum": [
+              "all",
+              "open",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "title": "OptionsPositionListParams",
+        "type": "object"
+      },
+      "OptionsPositionRecordParams": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.",
+            "title": "Actor"
+          },
+          "commission": {
+            "default": 0.0,
+            "description": "Total commission over both legs, in dollars. Default 0.",
+            "minimum": 0.0,
+            "title": "Commission",
+            "type": "number"
+          },
+          "contract": {
+            "description": "Contract you marked, e.g. ALFA260918C00105000.",
+            "title": "Contract",
+            "type": "string"
+          },
+          "contracts": {
+            "description": "Whole contracts held.",
+            "minimum": 1.0,
+            "title": "Contracts",
+            "type": "integer"
+          },
+          "entry": {
+            "description": "Session you entered on paper.",
+            "format": "date",
+            "title": "Entry",
+            "type": "string"
+          },
+          "entry_price": {
+            "description": "Price per share paid at entry (the ask).",
+            "exclusiveMinimum": 0.0,
+            "title": "Entry Price",
+            "type": "number"
+          },
+          "exit_by": {
+            "description": "Exit deadline: the last session before the release.",
+            "format": "date",
+            "title": "Exit By",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "description": "Free text. Default empty.",
+            "title": "Note",
+            "type": "string"
+          },
+          "quarter": {
+            "description": "Fiscal quarter of the earnings event, e.g. 2026Q2.",
+            "title": "Quarter",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "Underlying ticker of the position.",
+            "positional": true,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "quarter",
+          "contract",
+          "contracts",
+          "entry",
+          "entry_price",
+          "exit_by"
+        ],
+        "title": "OptionsPositionRecordParams",
+        "type": "object"
+      },
+      "OptionsPromoteParams": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.",
+            "title": "Actor"
+          },
+          "kind": {
+            "default": "strategy",
+            "description": "Which kind of version. Default strategy: the trade rules, not the score.",
+            "enum": [
+              "strategy",
+              "score"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version name. Default: pre-earnings-long-call for a strategy, earnings-score for a score.",
+            "title": "Name"
+          },
+          "reason": {
+            "description": "Why you are promoting it. Required, recorded.",
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version to promote. It must be evaluated.",
+            "minimum": 1.0,
+            "positional": true,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "OptionsPromoteParams",
+        "type": "object"
+      },
       "OptionsRampParams": {
         "additionalProperties": false,
         "properties": {
@@ -3139,6 +3388,70 @@
           "ticker"
         ],
         "title": "OptionsRampParams",
+        "type": "object"
+      },
+      "OptionsRecommendationsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Judge expiry at the end of this day. Default: now.",
+            "title": "As Of"
+          },
+          "history": {
+            "default": false,
+            "description": "Show every retained revision, not just the current one. Default off.",
+            "title": "History",
+            "type": "boolean"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this fiscal quarter, e.g. 2026Q2.",
+            "title": "Quarter"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Score threshold to label against. Default 0.60 unless `options threshold set` recorded one; 0.60 is uncalibrated until the held-out calibration table exists, because it was chosen before any data.",
+            "title": "Threshold"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this underlying. Default: all.",
+            "title": "Ticker"
+          }
+        },
+        "title": "OptionsRecommendationsParams",
         "type": "object"
       },
       "OptionsScanParams": {
@@ -3565,6 +3878,50 @@
           }
         },
         "title": "OptionsSweepParams",
+        "type": "object"
+      },
+      "OptionsThresholdSetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is acting, recorded with the event. Default: the operating-system user name, so the audit trail names a person even when you do not type one.",
+            "title": "Actor"
+          },
+          "reason": {
+            "description": "Why this value. Required, recorded.",
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "score_version": {
+            "default": 1,
+            "description": "Score version it applies to. Default: the current one, v1.",
+            "minimum": 1.0,
+            "title": "Score Version",
+            "type": "integer"
+          },
+          "value": {
+            "description": "Score threshold in [0, 1]. Rows at or above it are candidates.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "positional": true,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "reason"
+        ],
+        "title": "OptionsThresholdSetParams",
         "type": "object"
       },
       "OptionsUniverseParams": {
@@ -6785,6 +7142,206 @@
         ]
       }
     },
+    "/api/v1/options/models": {
+      "post": {
+        "description": "Strategy and score versions with their state, and the owner events that changed them.",
+        "operationId": "options_models_api_v1_options_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsModelsParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Strategy and score versions with their state, and the owner events that changed them.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
+    "/api/v1/options/position/close": {
+      "post": {
+        "description": "Record your own paper closure of a position. Nothing else ever closes one.",
+        "operationId": "options_position_close_api_v1_options_position_close_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPositionCloseParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record your own paper closure of a position. Nothing else ever closes one.",
+        "tags": [
+          "options.position"
+        ]
+      }
+    },
+    "/api/v1/options/position/list": {
+      "post": {
+        "description": "Paper positions you marked, with open, overdue and closed states and committed capital.",
+        "operationId": "options_position_list_api_v1_options_position_list_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPositionListParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper positions you marked, with open, overdue and closed states and committed capital.",
+        "tags": [
+          "options.position"
+        ]
+      }
+    },
+    "/api/v1/options/position/record": {
+      "post": {
+        "description": "Mark a paper position you entered by hand. Never created automatically, never a broker order.",
+        "operationId": "options_position_record_api_v1_options_position_record_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPositionRecordParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark a paper position you entered by hand. Never created automatically, never a broker order.",
+        "tags": [
+          "options.position"
+        ]
+      }
+    },
+    "/api/v1/options/promote": {
+      "post": {
+        "description": "Promote an evaluated version, recording who and why. Terminal only.",
+        "operationId": "options_promote_api_v1_options_promote_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPromoteParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Promote an evaluated version, recording who and why. Terminal only.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
     "/api/v1/options/ramp": {
       "post": {
         "description": "IV ramp per prior event under one entry, exit and expiry rule.",
@@ -6820,6 +7377,46 @@
           }
         },
         "summary": "IV ramp per prior event under one entry, exit and expiry rule.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
+    "/api/v1/options/recommendations": {
+      "post": {
+        "description": "Current recommendations and, with --history, every retained revision. Research only.",
+        "operationId": "options_recommendations_api_v1_options_recommendations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsRecommendationsParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Current recommendations and, with --history, every retained revision. Research only.",
         "tags": [
           "options"
         ]
@@ -6942,6 +7539,46 @@
         "summary": "Every cell of the pre-registered grid, with a multiplicity-adjusted best cell.",
         "tags": [
           "options"
+        ]
+      }
+    },
+    "/api/v1/options/threshold/set": {
+      "post": {
+        "description": "Record the score threshold for a score version, with who and why. Terminal only.",
+        "operationId": "options_threshold_set_api_v1_options_threshold_set_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsThresholdSetParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record the score threshold for a score version, with who and why. Terminal only.",
+        "tags": [
+          "options.threshold"
         ]
       }
     },

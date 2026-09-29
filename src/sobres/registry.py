@@ -111,6 +111,8 @@ class Command:
     """Deprecated former parameter names → current names."""
     example: str | None = None
     """A runnable invocation after `sobres `, shown first in a usage error's hint."""
+    terminal_only: bool = False
+    """Refused over HTTP; the UI renders no form for it, only the command line to run."""
 
     @property
     def group(self) -> str | None:
@@ -147,6 +149,8 @@ GROUP_HELP: dict[str, str] = {
         "Pre-earnings long-call research: universe, calendar, IV, backtest, sweep, score. "
         "Research only, paper sleeve."
     ),
+    "position": "Paper positions you mark by hand. Never a broker order or account.",
+    "threshold": "The score threshold. Terminal only; records who set it and why.",
     "optimize": "Markowitz weights, the efficient frontier, a walk-forward backtest, a risk panel.",
     "portfolio": "Save, list, show and delete named portfolios.",
     "watchlist": "Named symbol lists.",
@@ -174,6 +178,7 @@ def register(
     aliases: Sequence[str] = (),
     param_aliases: dict[str, str] | None = None,
     example: str | None = None,
+    terminal_only: bool = False,
 ) -> Callable[[Handler], Handler]:
     """Declare a command. The handler's first annotation is its parameter model."""
 
@@ -200,6 +205,7 @@ def register(
             aliases=tuple(aliases),
             param_aliases=dict(param_aliases or {}),
             example=example,
+            terminal_only=terminal_only,
         )
         return handler
 
@@ -276,6 +282,7 @@ def command_schema(cmd: Command) -> dict[str, Any]:
         "report": cmd.report,
         "emits_data": cmd.emits_data,
         "long_running": cmd.long_running,
+        "terminal_only": cmd.terminal_only,
         "route": cmd.route,
         "aliases": list(cmd.aliases),
         "params": field_schema(cmd.params),

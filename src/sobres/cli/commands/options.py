@@ -12,9 +12,11 @@ recommendation to trade.
 
 from __future__ import annotations
 
+import getpass
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Literal
 from zoneinfo import ZoneInfo
 
@@ -22,7 +24,8 @@ import pandas as pd
 from pydantic import Field, field_validator, model_validator
 
 from sobres.cli.context import Context
-from sobres.core.errors import InsufficientDataError, SobresError, UsageError
+from sobres.cli.terminal import terminal_only
+from sobres.core.errors import InsufficientDataError, SobresError, StorageError, UsageError
 from sobres.core.options.backtest import (
     PortfolioResult,
     run_portfolio,
@@ -96,7 +99,7 @@ from sobres.core.options.universe import (
 )
 from sobres.data.options.events import EventStore
 from sobres.data.options.research import Collected, collect_event_inputs
-from sobres.data.storage.base import ModelVersionRecord
+from sobres.data.storage.base import ModelVersionRecord, PaperPositionRecord
 from sobres.data.universe import GICS_SECTORS
 from sobres.registry import Params, TickerList, positional, register
 from sobres.results import Provenance, RecordsResult, Result
@@ -2087,4 +2090,586 @@ def score(p: OptionsScoreParams, ctx: Context) -> OptionsScoreTable:
         calibrated=calibrated,
         score_version=saved_version,
         provenance=_provenance(loaded, start, end),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# owner actions and the views over what they record (0018 C2b)
+# --------------------------------------------------------------------------- #
+
+NOT_A_BROKER = (
+    "paper positions are entries you marked by hand; they are not a broker account, "
+    "and no order was sent"
+)
+_ACTOR = (
+    "Who is acting, recorded with the event. Default: the operating-system user name, so "
+    "the audit trail names a person even when you do not type one."
+)
+
+
+def _actor(value: str | None) -> str:
+    if value and value.strip():
+        return value.strip()
+    try:
+        return getpass.getuser()
+    except (KeyError, OSError):
+        return "unknown"
+
+
+def _end_of_day(day: date) -> datetime:
+    return datetime.combine(day, time(23, 59, 59), tzinfo=UTC)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+# --- options models ------------------------------------------------------------------
+
+
+class OptionsModelsParams(Params):
+    kind: Literal["all", "strategy", "score"] = Field(
+        default="all", description="Which versions to list. Default all: strategy and score."
+    )
+
+
+class OptionsModelsTable(OptionsTable):
+    column_kinds: ClassVar[dict[str, str]] = {
+        "section": "text",
+        "kind": "text",
+        "name": "text",
+        "version": "int",
+        "state": "text",
+        "promoted": "text",
+        "action": "text",
+        "actor": "text",
+        "reason": "text",
+        "at": "text",
+    }
+    promoted: dict[str, int] = Field(default_factory=dict)
+
+
+@register(
+    "options.models",
+    "Strategy and score versions with their state, and the owner events that changed them.",
+    result=OptionsModelsTable,
+    example="options models --kind score",
+)
+def models(p: OptionsModelsParams, ctx: Context) -> OptionsModelsTable:
+    repo = ctx.storage.models
+    kind = None if p.kind == "all" else p.kind
+    versions = repo.list(kind)
+    rows: list[dict[str, Any]] = [
+        {
+            "section": "version",
+            "kind": v.kind,
+            "name": v.name,
+            "version": v.version,
+            "state": v.state,
+            "promoted": "yes" if v.state == "promoted" else "no",
+            "at": _iso(v.updated_at),
+        }
+        for v in versions
+    ]
+    rows.extend(
+        {
+            "section": "event",
+            "kind": e.kind,
+            "name": e.name,
+            "version": e.version,
+            "action": e.action,
+            "actor": e.actor,
+            "reason": e.reason,
+            "at": _iso(e.created_at),
+        }
+        for e in repo.events(kind)
+    )
+    threshold, tstate, _ = _threshold_state(ctx)
+    notes = [
+        "a retraining run saves a version but never promotes it; only `options promote` from "
+        "a terminal does, and it records who and why",
+    ]
+    if not versions:
+        notes.append(
+            "no strategy or score version saved yet; run `options backtest` or `options score`"
+        )
+    return OptionsModelsTable(
+        rows=rows,
+        columns=["section", *_COLUMNS_MODELS],
+        parameters={"threshold": threshold, "threshold_state": tstate},
+        notes=notes,
+        promoted={f"{v.kind}:{v.name}": v.version for v in versions if v.state == "promoted"},
+    )
+
+
+_COLUMNS_MODELS = [
+    "kind",
+    "name",
+    "version",
+    "state",
+    "promoted",
+    "action",
+    "actor",
+    "reason",
+    "at",
+]
+
+
+# --- options promote (terminal only) --------------------------------------------------
+
+
+class OptionsPromoteParams(Params):
+    version: int = positional(ge=1, description="Version to promote. It must be evaluated.")
+    kind: Literal["strategy", "score"] = Field(
+        default="strategy",
+        description="Which kind of version. Default strategy: the trade rules, not the score.",
+    )
+    name: str | None = Field(
+        default=None,
+        description=(
+            f"Version name. Default: {STRATEGY_NAME} for a strategy, {SCORE_NAME} for a score."
+        ),
+    )
+    reason: str = Field(min_length=1, description="Why you are promoting it. Required, recorded.")
+    actor: str | None = Field(default=None, description=_ACTOR)
+
+
+class OptionsOwnerResult(OptionsResult, RecordsResult):
+    column_kinds: ClassVar[dict[str, str]] = {}
+
+
+@register(
+    "options.promote",
+    "Promote an evaluated version, recording who and why. Terminal only.",
+    result=OptionsOwnerResult,
+    terminal_only=True,
+    example='options promote 1 --reason "held-out block passed the rule"',
+)
+def promote(p: OptionsPromoteParams, ctx: Context) -> OptionsOwnerResult:
+    terminal_only(ctx, "options promote")
+    name = p.name or (STRATEGY_NAME if p.kind == "strategy" else SCORE_NAME)
+    actor = _actor(p.actor)
+    event_id = uuid.uuid4().hex
+    try:
+        event = ctx.storage.models.promote(
+            p.kind, name, p.version, actor=actor, reason=p.reason, event_id=event_id
+        )
+    except StorageError as exc:
+        raise UsageError(exc.message, hint="`options models` lists each version's state") from None
+    return OptionsOwnerResult(
+        rows=[
+            {
+                "event_id": event.id,
+                "action": event.action,
+                "kind": event.kind,
+                "name": event.name,
+                "version": event.version,
+                "actor": event.actor,
+                "reason": event.reason,
+            }
+        ],
+        columns=["event_id", "action", "kind", "name", "version", "actor", "reason"],
+        notes=["one model-change event recorded; research only, nothing is traded"],
+    )
+
+
+# --- options threshold set (terminal only) --------------------------------------------
+
+
+class OptionsThresholdSetParams(Params):
+    value: float = positional(
+        ge=0, le=1, description="Score threshold in [0, 1]. Rows at or above it are candidates."
+    )
+    score_version: int = Field(
+        default=SCORE_V1.version,
+        ge=1,
+        description="Score version it applies to. Default: the current one, v1.",
+    )
+    reason: str = Field(min_length=1, description="Why this value. Required, recorded.")
+    actor: str | None = Field(default=None, description=_ACTOR)
+
+
+@register(
+    "options.threshold.set",
+    "Record the score threshold for a score version, with who and why. Terminal only.",
+    result=OptionsOwnerResult,
+    terminal_only=True,
+    example='options threshold set 0.65 --reason "top decile of the held-out table"',
+)
+def threshold_set(p: OptionsThresholdSetParams, ctx: Context) -> OptionsOwnerResult:
+    terminal_only(ctx, "options threshold set")
+    actor = _actor(p.actor)
+    try:
+        record = ctx.storage.thresholds.set(
+            p.score_version, p.value, actor=actor, reason=p.reason, event_id=uuid.uuid4().hex
+        )
+    except StorageError as exc:
+        raise UsageError(exc.message, hint="`options score` saves the score version") from None
+    _, tstate, _ = _threshold_state(ctx)
+    return OptionsOwnerResult(
+        rows=[
+            {
+                "score_version": record.score_version,
+                "threshold": record.threshold,
+                "actor": record.actor,
+                "reason": record.reason,
+            }
+        ],
+        columns=["score_version", "threshold", "actor", "reason"],
+        parameters={"threshold": record.threshold, "threshold_state": tstate},
+        notes=[
+            f"threshold recorded; it is {tstate}: rows above it stay research-only until a "
+            "held-out calibration table exists"
+        ],
+    )
+
+
+# --- options recommendations ----------------------------------------------------------
+
+_COLUMNS_RECOMMENDATIONS = [
+    "ticker", "quarter", "revision", "status", "state", "label", "score", "above_threshold",
+    "contract", "exit_by", "expires_at", "reason", "at",
+]  # fmt: skip
+
+
+class OptionsRecommendationsParams(Params):
+    ticker: str | None = Field(default=None, description="Only this underlying. Default: all.")
+    quarter: str | None = Field(default=None, description="Only this fiscal quarter, e.g. 2026Q2.")
+    history: bool = Field(
+        default=False,
+        description="Show every retained revision, not just the current one. Default off.",
+    )
+    threshold: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description=(
+            "Score threshold to label against. Default 0.60 unless `options threshold set` "
+            "recorded one; 0.60 is uncalibrated until the held-out calibration table exists, "
+            "because it was chosen before any data."
+        ),
+    )
+    as_of: date | None = Field(
+        default=None, description="Judge expiry at the end of this day. Default: now."
+    )
+
+    @field_validator("ticker")
+    @classmethod
+    def _upper(cls, value: str | None) -> str | None:
+        return None if value is None else value.strip().upper()
+
+
+class OptionsRecommendationsTable(OptionsTable):
+    column_kinds: ClassVar[dict[str, str]] = {
+        "ticker": "text",
+        "quarter": "text",
+        "revision": "int",
+        "status": "text",
+        "state": "text",
+        "label": "text",
+        "score": "value",
+        "above_threshold": "text",
+        "contract": "text",
+        "exit_by": "text",
+        "expires_at": "text",
+        "reason": "text",
+        "at": "text",
+    }
+    calibrated: bool = False
+    actionable: int = 0
+
+
+@register(
+    "options.recommendations",
+    "Current recommendations and, with --history, every retained revision. Research only.",
+    result=OptionsRecommendationsTable,
+    example="options recommendations --history --ticker ALFA",
+)
+def recommendations(p: OptionsRecommendationsParams, ctx: Context) -> OptionsRecommendationsTable:
+    repo = ctx.storage.recommendations
+    now = _end_of_day(p.as_of) if p.as_of else ctx.clock()
+    threshold, tstate, calibrated = _threshold_state(ctx, p.threshold)
+    recorded = ctx.storage.thresholds.get(SCORE_V1.version) is not None
+    current = repo.list_current()
+    keys = [
+        (r.security_id, r.fiscal_quarter)
+        for r in current
+        if (p.ticker is None or _rec_ticker(r) == p.ticker)
+        and (p.quarter is None or r.fiscal_quarter == p.quarter)
+    ]
+    shown = [x for k in keys for x in (repo.history(*k) if p.history else [repo.current(*k)]) if x]
+    latest = {k: repo.current(*k) for k in keys}
+    rows: list[dict[str, Any]] = []
+    actionable = 0
+    for rev in shown:
+        payload = rev.payload
+        score = payload.get("score")
+        above = None if score is None else bool(score >= threshold)
+        is_current = latest[(rev.security_id, rev.fiscal_quarter)] == rev
+        expired = rev.expires_at is not None and rev.expires_at <= now
+        state, label = _recommendation_state(
+            rev.status, expired, is_current, above, calibrated and recorded, rev.actionable_at(now)
+        )
+        actionable += state == "actionable"
+        rows.append(
+            {
+                "ticker": _rec_ticker(rev),
+                "quarter": rev.fiscal_quarter,
+                "revision": rev.revision,
+                "status": rev.status,
+                "state": state,
+                "label": label,
+                "score": _num(score),
+                "above_threshold": None if above is None else ("yes" if above else "no"),
+                "contract": payload.get("contract"),
+                "exit_by": payload.get("exit_by"),
+                "expires_at": _iso(rev.expires_at),
+                "reason": rev.reason or None,
+                "at": _iso(rev.created_at),
+            }
+        )
+    notes = [
+        "nothing is labelled actionable until a threshold is recorded and the score version "
+        "has a held-out calibration table; until then rows are research candidates only",
+        "an expired, invalidated or stale revision is never shown as actionable; the change "
+        "stays in the history",
+    ]
+    if not rows:
+        notes.append(
+            "no recommendations are stored"
+            + (" for that filter" if p.ticker or p.quarter else "")
+            + "; `options scan` lists research candidates without publishing anything"
+        )
+    return OptionsRecommendationsTable(
+        rows=rows,
+        columns=_COLUMNS_RECOMMENDATIONS,
+        parameters={"threshold": threshold, "threshold_state": tstate},
+        notes=notes,
+        calibrated=calibrated,
+        actionable=actionable,
+    )
+
+
+def _rec_ticker(rev: Any) -> str:
+    return str(rev.payload.get("ticker") or rev.security_id)
+
+
+def _recommendation_state(
+    status: str,
+    expired: bool,
+    is_current: bool,
+    above: bool | None,
+    calibrated_and_recorded: bool,
+    actionable_now: bool,
+) -> tuple[str, str]:
+    """The display state and label of one revision (EO10, OP4).
+
+    Only a current, unexpired published or revised row that is above a recorded threshold
+    of a calibrated score version is ``actionable``. Everything else says why not.
+    """
+    if not is_current:
+        return "superseded", "research"
+    if status == "invalidated":
+        return "invalidated", "research"
+    if status == "expired" or (expired and status in ("published", "revised")):
+        return "expired", "research"
+    if status == "candidate":
+        return "candidate", "research"
+    if actionable_now and above and calibrated_and_recorded:
+        return "actionable", "research (calibrated threshold)"
+    if above:
+        return "above_threshold", "research (uncalibrated)"
+    return status, "research"
+
+
+# --- options position record | list | close ------------------------------------------
+
+_COLUMNS_POSITION = [
+    "id", "ticker", "quarter", "contract", "contracts", "entry", "entry_price", "exit_by",
+    "status", "committed", "exit", "exit_price", "net", "actor", "note",
+]  # fmt: skip
+
+
+def _position_row(pos: PaperPositionRecord, as_of: date) -> dict[str, Any]:
+    net = None
+    if pos.exit_price is not None:
+        net = round(pos.contracts * (pos.exit_price - pos.entry_price) * 100 - pos.commission, 2)
+    return {
+        "id": pos.id,
+        "ticker": pos.security_id,
+        "quarter": pos.fiscal_quarter,
+        "contract": pos.contract_id,
+        "contracts": pos.contracts,
+        "entry": pos.entry_session.isoformat(),
+        "entry_price": pos.entry_price,
+        "exit_by": pos.exit_deadline.isoformat(),
+        "status": pos.status(as_of),
+        "committed": round(pos.committed, 2),
+        "exit": pos.exit_session.isoformat() if pos.exit_session else None,
+        "exit_price": pos.exit_price,
+        "net": net,
+        "actor": pos.actor,
+        "note": pos.note or None,
+    }
+
+
+class OptionsPositionTable(OptionsTable):
+    column_kinds: ClassVar[dict[str, str]] = {
+        "id": "text",
+        "ticker": "text",
+        "quarter": "text",
+        "contract": "text",
+        "contracts": "int",
+        "entry": "text",
+        "entry_price": "price",
+        "exit_by": "text",
+        "status": "text",
+        "committed": "value",
+        "exit": "text",
+        "exit_price": "price",
+        "net": "value",
+        "actor": "text",
+        "note": "text",
+    }
+    overdue: int = 0
+    committed_debit: float = 0.0
+
+
+class OptionsPositionRecordParams(Params):
+    ticker: str = positional(description="Underlying ticker of the position.")
+    quarter: str = Field(description="Fiscal quarter of the earnings event, e.g. 2026Q2.")
+    contract: str = Field(description="Contract you marked, e.g. ALFA260918C00105000.")
+    contracts: int = Field(ge=1, description="Whole contracts held.")
+    entry: date = Field(description="Session you entered on paper.")
+    entry_price: float = Field(gt=0, description="Price per share paid at entry (the ask).")
+    exit_by: date = Field(description="Exit deadline: the last session before the release.")
+    commission: float = Field(
+        default=0.0, ge=0, description="Total commission over both legs, in dollars. Default 0."
+    )
+    note: str = Field(default="", description="Free text. Default empty.")
+    actor: str | None = Field(default=None, description=_ACTOR)
+
+    @field_validator("ticker")
+    @classmethod
+    def _upper(cls, value: str) -> str:
+        return value.strip().upper()
+
+    @model_validator(mode="after")
+    def _deadline_after_entry(self) -> OptionsPositionRecordParams:
+        if self.exit_by < self.entry:
+            raise ValueError("--exit-by cannot precede --entry")
+        return self
+
+
+@register(
+    "options.position.record",
+    "Mark a paper position you entered by hand. Never created automatically, never a broker order.",
+    result=OptionsPositionTable,
+    example="options position record ALFA --quarter 2026Q2 --contract ALFA260918C00105000 "
+    "--contracts 2 --entry 2026-09-01 --entry-price 3.10 --exit-by 2026-09-15",
+)
+def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPositionTable:
+    pos = PaperPositionRecord(
+        id=uuid.uuid4().hex[:12],
+        security_id=p.ticker,
+        fiscal_quarter=p.quarter,
+        contract_id=p.contract,
+        contracts=p.contracts,
+        entry_session=p.entry,
+        entry_price=p.entry_price,
+        exit_deadline=p.exit_by,
+        commission=p.commission,
+        actor=_actor(p.actor),
+        note=p.note,
+    )
+    try:
+        saved = ctx.storage.paper_positions.record(pos)
+    except ValueError as exc:
+        raise UsageError(str(exc)) from None
+    return OptionsPositionTable(
+        rows=[_position_row(saved, ctx.today())],
+        columns=_COLUMNS_POSITION,
+        notes=[NOT_A_BROKER, "it keeps using sleeve capacity until you close it"],
+    )
+
+
+class OptionsPositionListParams(Params):
+    state: Literal["all", "open", "closed"] = Field(
+        default="all", description="Which positions. Default all."
+    )
+    as_of: date | None = Field(
+        default=None, description="Judge overdue against this day. Default: today."
+    )
+
+
+@register(
+    "options.position.list",
+    "Paper positions you marked, with open, overdue and closed states and committed capital.",
+    result=OptionsPositionTable,
+    example="options position list --state open",
+)
+def position_list(p: OptionsPositionListParams, ctx: Context) -> OptionsPositionTable:
+    as_of = p.as_of or ctx.today()
+    repo = ctx.storage.paper_positions
+    positions = repo.list(None if p.state == "all" else p.state)
+    rows = [_position_row(x, as_of) for x in positions]
+    overdue = sum(1 for r in rows if r["status"] == "overdue")
+    committed = repo.committed_debit()
+    notes = [NOT_A_BROKER]
+    if overdue:
+        notes.append(
+            f"{overdue} position(s) past the exit deadline and not marked closed: they stay "
+            "open and keep using capacity until you record the close; this does not say the "
+            "account is flat"
+        )
+    if not rows:
+        notes.append("no paper positions marked; `options position record` adds one")
+    notes.append(
+        f"capital held by unclosed positions: ${committed:,.2f}; realized net of closed ones: "
+        f"${repo.realized_pnl():,.2f}"
+    )
+    return OptionsPositionTable(
+        rows=rows,
+        columns=_COLUMNS_POSITION,
+        notes=notes,
+        overdue=overdue,
+        committed_debit=round(committed, 2),
+    )
+
+
+class OptionsPositionCloseParams(Params):
+    id: str = positional(description="Position id, from `options position list`.")
+    exit: date = Field(description="Session you closed on paper.")
+    exit_price: float = Field(ge=0, description="Price per share received at exit (the bid).")
+    commission: float | None = Field(
+        default=None, ge=0, description="Total commission; default keeps the recorded one."
+    )
+    note: str = Field(default="", description="Free text. Default empty.")
+    actor: str | None = Field(default=None, description=_ACTOR)
+
+
+@register(
+    "options.position.close",
+    "Record your own paper closure of a position. Nothing else ever closes one.",
+    result=OptionsPositionTable,
+    example="options position close 0123456789ab --exit 2026-09-14 --exit-price 4.20",
+)
+def position_close(p: OptionsPositionCloseParams, ctx: Context) -> OptionsPositionTable:
+    try:
+        closed = ctx.storage.paper_positions.close(
+            p.id,
+            exit_session=p.exit,
+            exit_price=p.exit_price,
+            actor=_actor(p.actor),
+            note=p.note,
+            commission=p.commission,
+        )
+    except ValueError as exc:
+        raise UsageError(str(exc)) from None
+    except StorageError as exc:
+        raise UsageError(exc.message, hint="`options position list` shows each id") from None
+    return OptionsPositionTable(
+        rows=[_position_row(closed, ctx.today())],
+        columns=_COLUMNS_POSITION,
+        notes=[NOT_A_BROKER],
     )
