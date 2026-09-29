@@ -169,8 +169,14 @@ class EarningsCalendarSource(Protocol):
     @property
     def capabilities(self) -> EarningsCapabilities: ...
 
-    def events(self, start: date, end: date) -> list[EarningsEventVersion]:
-        """Every retained version of events with a release date in ``[start, end]``."""
+    def events(
+        self, start: date, end: date, *, tickers: Sequence[str] | None = None
+    ) -> list[EarningsEventVersion]:
+        """Every retained version of events with a release date in ``[start, end]``.
+
+        Restricted to ``tickers`` when given. A source that cannot filter server-side
+        filters its own result; the contract is the same either way (0023).
+        """
         ...
 
 

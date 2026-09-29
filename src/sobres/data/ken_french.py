@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 import zipfile
 from collections.abc import Sequence
 from datetime import date
@@ -24,6 +25,7 @@ import pandas as pd
 from sobres.core.errors import ProviderError
 from sobres.data.base import FACTOR_COLUMNS, FactorFrequency, FactorModel, canonical_frame
 from sobres.data.cache import ObservationCache
+from sobres.data.ratelimit import RetryPolicy, Sleep, http_get
 from sobres.observability import get_logger, span
 
 PROVIDER_NAME = "ken_french"
@@ -52,13 +54,27 @@ class KenFrenchSource(Protocol):
 
 
 class LiveKenFrenchSource:
-    def __init__(self, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        policy: RetryPolicy | None = None,
+        sleep: Sleep = time.sleep,
+    ) -> None:
         self._client = client or httpx.Client(timeout=TIMEOUT_S, follow_redirects=True)
+        self._policy = policy
+        self._sleep = sleep
 
     def csv_text(self, file_stem: str) -> str:
         url = f"{BASE_URL}/{file_stem}_CSV.zip"
         try:
-            response = self._client.get(url)
+            response = http_get(
+                lambda: self._client.get(url),
+                provider=PROVIDER_NAME,
+                what=file_stem,
+                policy=self._policy,
+                sleep=self._sleep,
+            )
         except httpx.HTTPError as exc:
             raise ProviderError(
                 f"request failed: {type(exc).__name__}",

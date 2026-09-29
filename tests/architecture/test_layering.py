@@ -210,3 +210,35 @@ def test_no_command_module_imports_an_extra_at_module_scope() -> None:
         "optional dependencies must be imported inside the function that uses them, "
         "not at module scope: " + "; ".join(offenders)
     )
+
+
+def test_no_real_sleep_outside_the_retry_helper() -> None:
+    """0022 PR13: ``time.sleep`` is only ever a default for an injectable ``sleep``.
+
+    A direct ``time.sleep(...)`` call, or ``from time import sleep``, would make a test
+    wait for real and bypass the shared retry policy.
+    """
+    # Not provider calls: the SQLite adapter backs off on a locked file, and `serve` polls its
+    # own local server. Neither talks to a data vendor.
+    not_providers = ("data/storage/adapters/sqlite.py", "cli/commands/serve.py")
+    offenders: list[str] = []
+    for path in sorted(SRC.rglob("*.py")):
+        if path.as_posix().endswith(not_providers):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            direct_call = (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "sleep"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "time"
+            )
+            bare_import = (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "time"
+                and any(alias.name == "sleep" for alias in node.names)
+            )
+            if direct_call or bare_import:
+                offenders.append(f"{path.relative_to(REPO).as_posix()}:{node.lineno}")
+    assert offenders == []

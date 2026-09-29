@@ -113,3 +113,19 @@ class EarningsConformance:
                 e.version for e in events if e.fiscal_quarter == events[0].fiscal_quarter
             )
             assert versions == list(range(1, len(versions) + 1)) and len(versions) > 1
+
+
+class EarningsTickerFilterConformance:
+    """0023 EC1: ``tickers`` narrows the result and never drops a version."""
+
+    def test_events_filtered_by_tickers_keep_every_version(
+        self, earnings_source: EarningsCalendarSource
+    ) -> None:
+        start, end = date(2026, 10, 1), date(2026, 11, 30)
+        everything = earnings_source.events(start, end)
+        assert everything
+        target = everything[0].security_id
+        filtered = earnings_source.events(start, end, tickers=[target])
+        assert filtered == [e for e in everything if e.security_id == target]
+        assert earnings_source.events(start, end, tickers=["NOSUCH"]) == []
+        assert earnings_source.events(start, end, tickers=[]) == []

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sobres.core.errors import InsufficientDataError
@@ -16,6 +17,7 @@ from sobres.data.cache import ObservationCache
 from sobres.data.fixtures import FixtureDocumentSource
 from sobres.data.ppp_provider import (
     BisReerProvider,
+    LiveWorldBankSource,
     OecdPppProvider,
     WorldBankPppProvider,
     parse_bis,
@@ -79,3 +81,16 @@ def test_ppp_goes_through_the_cache_like_any_other_observation(storage: Storage)
     assert (
         second.attrs["vintage"]["GBR"]["benchmark_year"] == 2023
     )  # the vintage survived the cache
+
+
+def test_world_bank_retries_a_429() -> None:
+    """0022 B3."""
+    statuses = iter([429, 200])
+    waits: list[float] = []
+
+    class Flaky(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(next(statuses), text="[]", request=request)
+
+    source = LiveWorldBankSource(httpx.Client(transport=Flaky()), sleep=waits.append)
+    assert source.payload("USA") == "[]" and len(waits) == 1

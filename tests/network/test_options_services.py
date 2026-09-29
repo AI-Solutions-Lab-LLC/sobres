@@ -70,3 +70,31 @@ def test_earnings_windows_historical_and_upcoming() -> None:
     assert all(e.available_at.tzinfo is not None for e in history + upcoming)
     if not upcoming:
         pytest.fail("upcoming window empty: inconclusive, verify a documented known event")
+
+
+BANKS = [
+    "JPM", "BAC", "C", "WFC", "GS", "MS", "USB", "PNC", "TFC", "COF", "SCHW", "BK",
+    "STT", "FITB", "HBAN", "RF", "KEY", "CFG", "MTB", "NTRS", "ALLY", "SYF", "AXP",
+]  # fmt: skip
+
+
+def test_scan_twenty_three_banks_completes_live() -> None:
+    """0023 C3: the bank scan that failed with 'more than 20 pages' now finishes."""
+    source = MassiveBenzingaEarnings(_key())
+    today = date.today()
+    forward = source.events(today, today + timedelta(days=28), tickers=BANKS)
+    history = source.events(date(2025, 1, 20), today, tickers=BANKS)
+    assert {v.security_id for v in forward + history} <= set(BANKS)
+    assert history, "no history rows for 23 banks since 2025-01-20"
+
+
+def test_ticker_filter_returns_the_same_versions_as_unfiltered() -> None:
+    """0023 C3: does ``ticker.any_of`` keep every vintage the unfiltered query returns?"""
+    source = MassiveBenzingaEarnings(_key())
+    names = ["JPM", "BAC", "C"]
+    day = _last_weekday(date.today())
+    start, end = day - timedelta(days=90), day
+    unfiltered = [v for v in source.events(start, end) if v.security_id in names]
+    filtered = source.events(start, end, tickers=names)
+    key = lambda v: (v.security_id, v.fiscal_quarter, v.available_at)  # noqa: E731
+    assert sorted(map(key, filtered)) == sorted(map(key, unfiltered))

@@ -45,6 +45,7 @@ from sobres.core.options.features import constant_maturity_iv, iv_percentile, iv
 from sobres.core.options.models import UniverseMember
 from sobres.core.options.pipeline import (
     DEFAULT_HISTORY_START_PRE_REGIME,
+    DEFAULT_SCAN_HORIZON_DAYS,
     ENTRY_MAX,
     MIN_RESOLVED,
     EventInputs,
@@ -131,7 +132,6 @@ SECTOR_ETFS: dict[str, str] = {
     "Real Estate": "XLRE",
 }
 DEFAULT_SEED = 20260928
-SCAN_HORIZON_DAYS = 45
 
 # fmt: off
 _COLUMNS_UNIVERSE = ["ticker", "sector", "market_cap_b", "status", "reason", "cap_as_of", "sector_as_of"]  # noqa: E501
@@ -490,6 +490,8 @@ class Loaded:
     notes: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
     provider: str = ""
+    history_names: int = 0
+    """Names the scan's history fetch covered (0 when the load was a single fetch)."""
 
 
 def _load(
@@ -500,29 +502,47 @@ def _load(
     tickers: Sequence[str] | None,
     sector: str,
     history_start: date,
+    forward: tuple[date, date] | None = None,
+    as_of: date | None = None,
 ) -> Loaded:
-    """Fetch events, resolve the universe, then collect the sessions each event needs."""
+    """Fetch events, resolve the universe, then collect the sessions each event needs.
+
+    With ``forward`` (the scan) the calendar is read in two steps: the forward window first,
+    then, once the universe is resolved, ``[history_start, as_of]`` for the admitted names
+    only. Without it (backtest, sweep) one fetch covers ``[start, end]``.
+    """
     earnings = ctx.earnings_source()
-    versions = [
-        v for v in earnings.events(start, end) if tickers is None or v.security_id in tickers
-    ]
-    if not versions:
+    wanted = None if tickers is None else sorted(set(tickers))
+    window = forward or (start, end)
+    fetched = earnings.events(window[0], window[1], tickers=wanted)
+    if not fetched:
         raise InsufficientDataError(
-            f"no earnings events between {start} and {end}",
-            hint="widen --start/--end, or check the earnings provider with `sobres doctor`",
+            f"no earnings events between {window[0]} and {window[1]}",
+            hint="widen the window (--horizon-days, --from/--to, --start/--end), "
+            "or check the earnings provider with `sobres doctor`",
         )
     universe = _universe_config(sector, history_start)
-    names = sorted({v.security_id for v in versions})
-    members, missing = ctx.universe_source().members(names, end)
+    names = sorted({v.security_id for v in fetched})
+    source = ctx.universe_source()
+    members, missing = source.members(names, as_of if forward is not None and as_of else end)
+    refused = getattr(source, "refused", {}) or {}
     resolved = resolve_universe(members, universe)
     excluded = dict(resolved.excluded)
-    excluded.update({t: "no_cap_or_sector" for t in missing})
+    excluded.update({t: "rate_limited" if t in refused else "no_cap_or_sector" for t in missing})
     included = {m.security_id: m for m in members if m.security_id in resolved.included}
     if not included:
         raise InsufficientDataError(
             "the universe admits none of the names with events in this window",
             hint="check --tickers, --diversifier-sector and `options universe`",
         )
+    versions = fetched
+    history_names = 0
+    if forward is not None:
+        assert as_of is not None
+        admitted = sorted(included)
+        history_names = len(admitted)
+        versions = [v for v in fetched if v.security_id in included]
+        versions += earnings.events(history_start, as_of, tickers=admitted)
     calendar = _calendar(start, end)
     options = ctx.options_source()
     collected = collect_event_inputs(
@@ -556,6 +576,7 @@ def _load(
         notes,
         sorted(resolved.flags),
         str(getattr(options, "name", "")),
+        history_names,
     )
 
 
@@ -693,10 +714,10 @@ class OptionsUniverseParams(SectorParams):
         description="Names to resolve. Default: every name with earnings inside --window-days.",
     )
     window_days: int = Field(
-        default=90,
+        default=DEFAULT_SCAN_HORIZON_DAYS,
         ge=1,
         description="Days ahead of --as-of to look for earnings when --tickers is not given. "
-        "Default 90: about one earnings season.",
+        f"Default {DEFAULT_SCAN_HORIZON_DAYS}: the same window `scan` reads.",
     )
 
     @model_validator(mode="after")
@@ -751,7 +772,13 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
             f"no earnings events within {p.window_days} days of {as_of}",
             hint="pass --tickers, or widen --window-days",
         )
-    members, missing = ctx.universe_source().members(names, as_of)
+    source = ctx.universe_source()
+    members, missing = source.members(names, as_of)
+    refused: dict[str, str] = dict(getattr(source, "refused", {}) or {})
+    if refused and not members and len(refused) == len(names):
+        last = getattr(source, "last_refusal", None)
+        if last is not None:
+            raise last
     cfg = _universe_config(p.diversifier_sector, DEFAULT_REGIME_START)
     cfg = UniverseConfig(
         p.cap_min, None if p.no_cap_ceiling else p.cap_max, cfg.sectors, cfg.study_start
@@ -778,7 +805,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
             "sector": None,
             "market_cap_b": None,
             "status": "unavailable",
-            "reason": "no_cap_or_sector",
+            "reason": "rate_limited" if t in refused else "no_cap_or_sector",
             "cap_as_of": None,
             "sector_as_of": None,
         }
@@ -786,9 +813,17 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         if t not in by_id
     )
     coverage = dict(resolved.coverage)
-    if missing:
-        coverage["no_cap_or_sector"] = len(missing)
+    if len(missing) - len(refused):
+        coverage["no_cap_or_sector"] = len(missing) - len(refused)
+    if refused:
+        coverage["rate_limited"] = len(refused)
     notes = [f"as of {as_of}; sectors admitted: {', '.join(cfg.sectors)}"]
+    if refused:
+        noun = "name" if len(refused) == 1 else "names"
+        notes.append(
+            f"{len(refused)} {noun} not resolved: rate limited by yfinance "
+            f"after {ctx.retry_policy().attempts} attempts; retry later or pass fewer tickers"
+        )
     if resolved.flags:
         notes.append(
             "market cap and sector are current values, not point-in-time: "
@@ -854,11 +889,9 @@ class OptionsCalendarTable(OptionsTable):
 )
 def calendar(p: OptionsCalendarParams, ctx: Context) -> OptionsCalendarTable:
     source = ctx.earnings_source()
-    versions = [
-        v
-        for v in source.events(p.from_date, p.to_date)
-        if p.tickers is None or v.security_id in p.tickers
-    ]
+    versions = source.events(
+        p.from_date, p.to_date, tickers=None if p.tickers is None else sorted(set(p.tickers))
+    )
     store = EventStore(ctx.options_artifacts_dir(), clock=ctx.clock)
     ingest = store.store_versions(
         versions,
@@ -1316,6 +1349,51 @@ class OptionsScanParams(SleeveParams, SectorParams, RegimeParams):
         description="Restrict to these tickers. Default: every name the universe admits.",
     )
     save_run: bool = Field(default=False, description="Record this run in the run history.")
+    horizon_days: int | None = Field(
+        default=None,
+        json_schema_extra={"minimum": 8, "maximum": 60},
+        description=(
+            f"Calendar days past --as-of to look for releases, 8 to 60. Default "
+            f"{DEFAULT_SCAN_HORIZON_DAYS}: T-15 is about 21 calendar days, plus slack for "
+            "weekends and holidays. Excludes --from/--to."
+        ),
+    )
+    from_date: date | None = Field(
+        default=None,
+        alias="from",
+        description="First release date to consider. Requires --to; excludes --horizon-days.",
+    )
+    to_date: date | None = Field(
+        default=None, alias="to", description="Last release date to consider. Requires --from."
+    )
+
+    @field_validator("horizon_days")
+    @classmethod
+    def _horizon_in_range(cls, value: int | None) -> int | None:
+        if value is not None and not 8 <= value <= 60:
+            raise ValueError("--horizon-days must be 8 to 60 calendar days")
+        return value
+
+    @model_validator(mode="after")
+    def _scan_window(self) -> OptionsScanParams:
+        if (self.from_date is None) != (self.to_date is None):
+            raise ValueError("--from and --to go together")
+        if self.from_date is not None and self.horizon_days is not None:
+            raise ValueError("--from/--to excludes --horizon-days")
+        if (
+            self.from_date is not None
+            and self.to_date is not None
+            and self.to_date < self.from_date
+        ):
+            raise ValueError("--to must not be before --from")
+        return self
+
+    def window(self, as_of: date) -> tuple[date, date, str]:
+        """The forward window ``(first, last, how)``; ``how`` is ``horizon`` or ``explicit``."""
+        if self.from_date is not None and self.to_date is not None:
+            return self.from_date, self.to_date, "explicit"
+        days = self.horizon_days or DEFAULT_SCAN_HORIZON_DAYS
+        return as_of + timedelta(days=1), as_of + timedelta(days=days), "horizon"
 
     @model_validator(mode="after")
     def _forms(self) -> OptionsScanParams:
@@ -1350,6 +1428,26 @@ class OptionsScanTable(OptionsTable):
     threshold: float = DEFAULT_THRESHOLD
     calibrated: bool = False
 
+    def header_lines(self) -> list[str]:
+        p = self.parameters
+        lines = super().header_lines()
+        if "scan_from" not in p:
+            return lines
+        first = date.fromisoformat(p["scan_from"])
+        last = date.fromisoformat(p["scan_to"])
+        how = (
+            f"--horizon-days {(last - first).days + 1}"
+            if p["scan_window_how"] == "horizon"
+            else "--from/--to"
+        )
+        names = int(p["history_names"])
+        noun = "name" if names == 1 else "names"
+        return [
+            f"scan window: {p['scan_from']} to {p['scan_to']} ({how})",
+            f"history: from {p['history_from']} for {names} admitted {noun}",
+            *lines,
+        ]
+
 
 @register(
     "options.scan",
@@ -1368,13 +1466,25 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         raise UsageError(f"--regime-start {p.regime_start} is after --as-of {as_of}")
     history = _history_start(p.training, p.regime_start)
     threshold, state, calibrated = _threshold_state(ctx, p.threshold)
+    first, last, how = p.window(as_of)
+    if how == "explicit" and (
+        last > as_of + timedelta(days=60) or last < as_of + timedelta(days=8)
+    ):
+        ctx.log.warning(
+            "scan.window.wide",
+            detail="rows outside T-15..T-5 will be filtered out by the entry rule",
+            scan_from=first.isoformat(),
+            scan_to=last.isoformat(),
+        )
     loaded = _load(
         ctx,
         start=history,
-        end=as_of + timedelta(days=SCAN_HORIZON_DAYS),
+        end=last,
         tickers=p.tickers,
         sector=p.diversifier_sector,
         history_start=history,
+        forward=(first, last),
+        as_of=as_of,
     )
     exit_k = parse_offset(p.exit, "exit")
     entry_k = None if p.entry is None else parse_offset(p.entry, "entry")
@@ -1465,6 +1575,11 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         **_regime_parameters(p, p),
         "threshold": threshold,
         "threshold_state": state,
+        "scan_from": first.isoformat(),
+        "scan_to": last.isoformat(),
+        "scan_window_how": how,
+        "history_from": history.isoformat(),
+        "history_names": loaded.history_names,
     }
     notes = [
         f"decisions use data through {as_of}; quotes are the last close, not a fill",

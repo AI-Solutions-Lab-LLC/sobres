@@ -75,3 +75,29 @@ def test_unknown_ticker_names_symbol_and_provider() -> None:
 
 def test_provider_error_without_provider_has_no_prefix() -> None:
     assert str(ProviderError("boom")) == "boom"
+
+
+def test_rate_limit_exhaustion_hint_names_the_wait_and_the_fix() -> None:
+    """0022 C2: the final message says what was spent and what to do next."""
+    from datetime import date
+
+    from sobres.data.yfinance_provider import RawHistory, YFinanceProvider
+
+    class Refusing:
+        def history(self, ticker: str, start: date, end: date) -> RawHistory:
+            raise RuntimeError("429 Too Many Requests")
+
+        def fundamentals(self, ticker: str) -> None:
+            raise RuntimeError("429 Too Many Requests")
+
+    from sobres.data.ratelimit import RetryPolicy
+
+    provider = YFinanceProvider(
+        source=Refusing(), policy=RetryPolicy(jitter="none"), sleep=lambda _s: None
+    )
+    with pytest.raises(ProviderError) as exc:
+        provider.get_fundamentals("BAC")
+    text = str(exc.value)
+    assert "5 attempts" in text and "waited 15s" in text
+    assert "--refresh later" in text and "fewer tickers" in text
+    assert exc.value.exit_code == 4

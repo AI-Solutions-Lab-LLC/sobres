@@ -870,3 +870,201 @@ def test_rollback_returns_to_a_previously_promoted_version(
     ]  # fmt: skip
     assert cli("options", "promote", "2", "--rollback", "--reason", "x").exit_code == 0
     assert cli("options", "promote", "2", "--reason", "x").exit_code == 2  # retired, not evaluated
+
+
+# --- provider rate limiting (0022 C1) ----------------------------------------------------
+
+
+class YFRateLimitError(Exception):
+    """Carries the vendor class name; the shared classifier keys on it."""
+
+
+class _RefusingYahoo:
+    """A yfinance stand-in that throttles the named symbols on every call."""
+
+    def __init__(self, refuse: set[str]) -> None:
+        self.refuse = refuse
+        self.calls: dict[str, int] = {}
+
+    def history(self, ticker: str, start: date, end: date) -> Any:
+        raise AssertionError("universe only reads fundamentals")
+
+    def fundamentals(self, ticker: str) -> dict[str, Any]:
+        self.calls[ticker] = self.calls.get(ticker, 0) + 1
+        if ticker in self.refuse:
+            raise YFRateLimitError("Too Many Requests. Rate limited.")
+        return {"quoteType": "EQUITY", "sector": "Financial Services", "marketCap": 6e10}
+
+
+def _universe_ctx(make_context: Callable[..., Any], source: _RefusingYahoo) -> Any:
+    ctx = make_context(sources={"yfinance": source, "options_world": None})
+    ctx.sleep = lambda _s: None
+    return ctx
+
+
+def _run_universe(ctx: Any, *tickers: str) -> Any:
+    from sobres.cli.commands.options import OptionsUniverseParams, universe
+
+    return universe(
+        OptionsUniverseParams(
+            tickers=list(tickers), as_of=date(2026, 9, 1), diversifier_sector="financials"
+        ),
+        ctx,
+    )
+
+
+def test_universe_degrades_per_name_when_yfinance_refuses(
+    make_context: Callable[..., Any],
+) -> None:
+    """PR10."""
+    source = _RefusingYahoo({"BAC"})
+    result = _run_universe(_universe_ctx(make_context, source), "JPM", "BAC", "C")
+    by = {r["ticker"]: r for r in result.rows}
+    assert by["BAC"]["status"] == "unavailable" and by["BAC"]["reason"] == "rate_limited"
+    assert by["JPM"]["status"] == "included" and by["C"]["status"] == "included"
+    assert result.coverage["rate_limited"] == 1
+    assert any(
+        "1 name not resolved: rate limited by yfinance after 5 attempts" in n for n in result.notes
+    )
+    assert source.calls["BAC"] == 5 and source.calls["JPM"] == 1  # never asked again
+
+
+def test_universe_exits_4_when_every_name_is_refused(make_context: Callable[..., Any]) -> None:
+    """PR11."""
+    from sobres.core.errors import ProviderError
+
+    source = _RefusingYahoo({"JPM", "BAC"})
+    with pytest.raises(ProviderError) as exc:
+        _run_universe(_universe_ctx(make_context, source), "JPM", "BAC")
+    assert exc.value.exit_code == 4 and "fewer tickers" in str(exc.value)
+
+
+def test_universe_shares_one_pacer_across_its_loop(make_context: Callable[..., Any]) -> None:
+    """PR7: one pacer per provider per context, however many providers are built."""
+    ctx = _universe_ctx(make_context, _RefusingYahoo(set()))
+    assert ctx.price_provider()._pacer is ctx.price_provider()._pacer
+    _run_universe(ctx, "JPM", "BAC", "C")
+    assert list(ctx._pacers) == ["yfinance"]
+
+
+# --- earnings calendar windows (0023) ----------------------------------------------------
+
+
+class _Recording:
+    """Wraps an earnings source and records every ``events`` call."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.calls: list[tuple[date, date, list[str] | None]] = []
+        self.name = inner.name
+        self.capabilities = inner.capabilities
+
+    def events(self, start: date, end: date, *, tickers: Any = None) -> Any:
+        self.calls.append((start, end, None if tickers is None else list(tickers)))
+        return self._inner.events(start, end, tickers=tickers)
+
+
+def _recorded(make_context: Callable[..., Any]) -> tuple[Any, _Recording]:
+    from sobres.data.options.fixture import FixtureEarnings
+
+    ctx = make_context()
+    recording = _Recording(FixtureEarnings(ctx._options_world()))
+    ctx.sources["earnings"] = recording
+    return ctx, recording
+
+
+def _scan(ctx: Any, **kwargs: Any) -> Any:
+    from sobres.cli.commands.options import OptionsScanParams, scan
+
+    return scan(OptionsScanParams(**kwargs), ctx)
+
+
+def test_scan_fetches_forward_then_history_for_admitted_names_only(
+    make_context: Callable[..., Any],
+) -> None:
+    """EC6: two fetches; the history call names only the names the universe admitted."""
+    ctx, recording = _recorded(make_context)
+    table = _scan(ctx, as_of=date(2026, 7, 24), tickers=["ALFA", "BRVO", "DLTA"])
+    assert len(recording.calls) == 2
+    (f_start, f_end, f_names), (h_start, h_end, h_names) = recording.calls
+    assert (f_start, f_end) == (date(2026, 7, 25), date(2026, 8, 21))
+    assert f_names == ["ALFA", "BRVO", "DLTA"]
+    assert (h_start, h_end) == (date(2025, 1, 20), date(2026, 7, 24))
+    assert h_names == ["ALFA", "BRVO"]  # DLTA is a sector the default universe excludes
+    assert table.parameters["history_names"] == 2
+
+
+def test_backtest_still_makes_one_events_call(make_context: Callable[..., Any]) -> None:
+    """EC7."""
+    from sobres.cli.commands.options import OptionsBacktestParams, backtest
+
+    ctx, recording = _recorded(make_context)
+    backtest(OptionsBacktestParams(end=date(2026, 9, 1)), ctx)
+    assert len(recording.calls) == 1
+
+
+def test_wide_explicit_window_warns_once(
+    make_context: Callable[..., Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """EC10."""
+    import logging
+
+    ctx, _ = _recorded(make_context)
+    with caplog.at_level(logging.WARNING):
+        _scan(
+            ctx,
+            as_of=date(2026, 7, 24),
+            **{"from": date(2026, 7, 25), "to": date(2026, 10, 31)},
+        )
+    wide = [
+        r
+        for r in caplog.records
+        if isinstance(r.msg, dict) and r.msg.get("event") == "scan.window.wide"
+    ]
+    assert len(wide) == 1 and "T-15..T-5" in wide[0].msg["detail"]
+
+
+def test_scan_header_and_run_record_carry_the_effective_windows(
+    make_context: Callable[..., Any],
+) -> None:
+    """EC11."""
+    ctx, _ = _recorded(make_context)
+    table = _scan(ctx, as_of=date(2026, 7, 24), tickers=["ALFA"], save_run=True)
+    lines = table.header_lines()
+    assert "scan window: 2026-07-25 to 2026-08-21 (--horizon-days 28)" in lines
+    assert "history: from 2025-01-20 for 1 admitted name" in lines
+    p = table.parameters
+    assert (p["scan_from"], p["scan_to"], p["scan_window_how"]) == (
+        "2026-07-25",
+        "2026-08-21",
+        "horizon",
+    )
+    assert (p["history_from"], p["history_names"]) == ("2025-01-20", 1)
+
+
+def test_full_market_scan_never_shows_the_bare_page_error(
+    make_context: Callable[..., Any],
+) -> None:
+    """EC12: a transport with more than 20 pages fails with the specific guard message."""
+    import httpx
+
+    from sobres.core.errors import ProviderError
+    from sobres.data.massive import BASE_URL
+    from sobres.data.options.massive import MassiveBenzingaEarnings
+
+    rows: list[dict[str, str]] = [{} for _ in range(10_000)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        more = {"results": rows, "next_url": f"{BASE_URL}/benzinga/v1/earnings?cursor=more"}
+        return httpx.Response(200, json=more, request=request)
+
+    ctx = make_context()
+    ctx.sources["earnings"] = MassiveBenzingaEarnings(
+        "SENTINEL-key", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    with pytest.raises(ProviderError) as exc:
+        _scan(ctx, as_of=date(2026, 9, 29))
+    text = str(exc.value)
+    assert exc.value.exit_code == 4
+    assert "200,000 rows" in text and "all tickers" in text and "--horizon-days" in text
+    assert "has more than 20 pages" not in text

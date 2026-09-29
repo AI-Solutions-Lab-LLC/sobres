@@ -83,6 +83,14 @@ from sobres.core.options.universe import UniverseConfig
 
 ENTRY_MIN = 5
 ENTRY_MAX = 15
+DEFAULT_SCAN_HORIZON_DAYS = 28
+"""Calendar days past ``as_of`` the scan looks for releases (0023).
+
+The furthest release that can still enter next session has offset T-15: 21 calendar days
+out on an ordinary calendar, up to 27 around holidays (checked for every ``as_of`` in 2025
+and 2026). 28 covers the worst case with a day of slack. Anything released later cannot
+enter yet, so fetching it only adds rows to score and then hide.
+"""
 MIN_RESOLVED = 100
 """Resolved events the candidate rule asks for before a result reads as more than research."""
 DEFAULT_ENTRY = "T-10"

@@ -14,3 +14,4 @@ error handling offline. Shape drift against the live service is checked by
 | `quotes_<ticker>.json` (ticker without the `O:` prefix, which Windows forbids in filenames) | `/v3/quotes/{options_ticker}`, last quote at or before the close |
 | `snapshot_<ticker>.json` | `/v3/snapshot/options/{underlying}/{options_ticker}` |
 | `earnings.json` | `/benzinga/v1/earnings`, one event with a projected then a confirmed row |
+| `benzinga_earnings_pages.json` | the same endpoint as three pages joined by `next_url` (`cursor=2`, `cursor=3`): JPM and BAC with two versions each, plus WFC with one (0023) |

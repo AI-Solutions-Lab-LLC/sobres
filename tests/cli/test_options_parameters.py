@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -224,3 +225,48 @@ def test_entry_and_exit_windows_are_refused_before_any_fetch(cli: Cli) -> None:
     assert "must look like T-10" in _refused(cli, "ramp", "ALFA", "--entry", "ten")
     assert "loss like -50%" in _refused(cli, "backtest", "--stop", "-150%")
     assert "gain like +100%" in _refused(cli, "backtest", "--target", "100%")
+
+
+# --- scan window (0023 EC8, EC9, B4) ----------------------------------------------------
+
+
+def test_horizon_days_range_is_a_usage_error(cli: Cli) -> None:
+    """EC8: 8 to 60."""
+    for value in ("7", "61"):
+        message = _refused(cli, "scan", "--horizon-days", value)
+        assert "--horizon-days must be 8 to 60" in message, message
+
+
+def test_from_to_excludes_horizon_days(cli: Cli) -> None:
+    message = _refused(
+        cli, "scan", "--from", "2026-10-01", "--to", "2026-10-20", "--horizon-days", "25"
+    )
+    assert "--from/--to excludes --horizon-days" in message
+
+
+def test_from_requires_to(cli: Cli) -> None:
+    assert "--from and --to go together" in _refused(cli, "scan", "--from", "2026-10-01")
+    assert "--from and --to go together" in _refused(cli, "scan", "--to", "2026-10-01")
+    assert "--to must not be before --from" in _refused(
+        cli, "scan", "--from", "2026-10-20", "--to", "2026-10-01"
+    )
+
+
+def test_universe_window_default_matches_scan_horizon() -> None:
+    from sobres.cli.commands.options import OptionsScanParams, OptionsUniverseParams
+    from sobres.core.options.pipeline import DEFAULT_SCAN_HORIZON_DAYS
+
+    assert OptionsUniverseParams().window_days == DEFAULT_SCAN_HORIZON_DAYS
+    first, last, how = OptionsScanParams().window(date(2026, 9, 29))
+    assert (first, last, how) == (
+        date(2026, 9, 30),
+        date(2026, 9, 29) + timedelta(days=DEFAULT_SCAN_HORIZON_DAYS),
+        "horizon",
+    )
+    assert {"horizon_days", "from_date", "to_date"} <= set(OptionsScanParams.model_fields)
+
+
+def test_the_cli_module_has_no_horizon_constant_of_its_own() -> None:
+    from sobres.cli.commands import options
+
+    assert not hasattr(options, "SCAN_HORIZON_DAYS")

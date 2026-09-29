@@ -20,7 +20,10 @@ def load(name: str) -> dict[str, object]:
 class MassiveFixtureServer:
     """Routes a request to a fixture; ``fail`` overrides a path prefix with a status."""
 
-    def __init__(self, fail: dict[str, list[int]] | None = None) -> None:
+    def __init__(
+        self, fail: dict[str, list[int]] | None = None, *, earnings_pages: bool = False
+    ) -> None:
+        self.earnings_pages = earnings_pages
         self.requests: list[httpx.Request] = []
         self.fail = {k: list(v) for k, v in (fail or {}).items()}
 
@@ -46,8 +49,23 @@ class MassiveFixtureServer:
         if path.startswith("/v3/snapshot/options/"):
             return self._json(f"snapshot_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
         if path == "/benzinga/v1/earnings":
-            return self._json("earnings.json", request)
+            return self._earnings(request)
         return httpx.Response(404, json={}, request=request)
+
+    def _earnings(self, request: httpx.Request) -> httpx.Response:
+        """Like the real endpoint: ``ticker.any_of`` filters rows, ``cursor`` picks the page."""
+        if self.earnings_pages:
+            pages = load("benzinga_earnings_pages.json")["pages"]
+            body = dict(pages[request.url.params.get("cursor", "1")])  # type: ignore[index]
+        else:
+            body = dict(load("earnings.json"))
+        wanted = request.url.params.get("ticker.any_of")
+        if wanted:
+            keep = set(wanted.split(","))
+            body["results"] = [r for r in body["results"] if r["ticker"] in keep]  # type: ignore[attr-defined]
+            if body.get("next_url"):  # the real next_url carries the original query
+                body["next_url"] = f"{body['next_url']}&ticker.any_of={wanted}"
+        return httpx.Response(200, json=body, request=request)
 
     @staticmethod
     def _json(name: str, request: httpx.Request) -> httpx.Response:

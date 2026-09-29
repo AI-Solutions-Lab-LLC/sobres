@@ -8,15 +8,17 @@ Recorded payloads; Call sites are vendor-agnostic; Adjusted close is total retur
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any
 
 import pandas as pd
 import pytest
 
-from sobres.core.errors import ProviderError, UnknownTickerError
+from sobres.core.errors import ProviderError, RateLimitedError, UnknownTickerError
 from sobres.data.cache import ObservationCache
 from sobres.data.fixtures import FixtureYahooSource
+from sobres.data.ratelimit import Pacer, RetryPolicy, classify_yfinance
 from sobres.data.storage.base import Storage
 from sobres.data.yfinance_provider import LiveYahooSource, RawHistory, YFinanceProvider
 from tests.data.contracts import contract_test_price_provider
@@ -234,3 +236,103 @@ def test_live_source_reads_currency_from_metadata(monkeypatch: pytest.MonkeyPatc
     raw = LiveYahooSource().history("VOD.L", date(2020, 1, 1), date(2020, 1, 2))
     assert raw.currency == "GBp" and calls["auto_adjust"] is False
     assert calls["end"] == "2020-01-03"  # inclusive request → exclusive vendor end
+
+
+class YFRateLimitError(Exception):
+    """Same name as the vendor's class; the classifier keys on the name."""
+
+
+class _Throttling:
+    """A source that raises for the first ``fail`` calls of each symbol, then answers."""
+
+    def __init__(self, fail: int, *, error: Exception | None = None) -> None:
+        self.fail = fail
+        self.error = error
+        self.calls: dict[str, int] = {}
+
+    def _tick(self, symbol: str) -> None:
+        self.calls[symbol] = self.calls.get(symbol, 0) + 1
+        if self.calls[symbol] <= self.fail:
+            raise self.error or YFRateLimitError("Too Many Requests. Rate limited.")
+
+    def history(self, ticker: str, start: date, end: date) -> RawHistory:
+        self._tick(ticker)
+        return _raw("USD")
+
+    def fundamentals(self, ticker: str) -> dict[str, Any] | None:
+        self._tick(ticker)
+        return {"quoteType": "EQUITY", "sector": "Technology", "marketCap": 5e10}
+
+
+def _provider(source: Any, waits: list[float] | None = None, **kw: Any) -> YFinanceProvider:
+    return YFinanceProvider(
+        source=source,
+        policy=RetryPolicy(jitter="none"),
+        sleep=(waits if waits is not None else []).append,
+        **kw,
+    )
+
+
+def test_rate_limited_twice_then_succeeds_with_two_logged_waits(
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PR8: two throttles then data; two ``provider.retry`` records, stdout untouched."""
+    waits: list[float] = []
+    source = _Throttling(2)
+    with caplog.at_level(logging.WARNING):
+        info = _provider(source, waits).get_fundamentals("AAPL")
+    assert info is not None and info.sector == "Technology"
+    assert waits == [1.0, 2.0] and source.calls["AAPL"] == 3
+    records = [r.msg for r in caplog.records if isinstance(r.msg, dict)]
+    retries = [r for r in records if r.get("event") == "provider.retry"]
+    assert [(r["attempt"], r["attempts"]) for r in retries] == [(1, 5), (2, 5)]
+    assert capsys.readouterr().out == ""
+
+
+def test_a_symbol_refused_after_the_last_attempt_is_not_asked_again() -> None:
+    """PR10 (provider half): five attempts, then the symbol is unavailable for the run."""
+    waits: list[float] = []
+    source = _Throttling(99)
+    provider = _provider(source, waits)
+    with pytest.raises(RateLimitedError, match="5 attempts") as exc:
+        provider.get_fundamentals("BAC")
+    assert exc.value.exit_code == 4 and "waited 15s" in str(exc.value)
+    assert source.calls["BAC"] == 5
+    assert provider.get_fundamentals("BAC") is None
+    assert source.calls["BAC"] == 5  # not asked again
+    assert provider.refused_symbols == {"BAC"}
+
+
+def test_a_bad_symbol_still_fails_fast() -> None:
+    """PR5: an unknown symbol is not a throttle and is not retried."""
+    source = _Throttling(99, error=KeyError("no such symbol"))
+    with pytest.raises(KeyError):
+        _provider(source).get_fundamentals("NOPE")
+    assert source.calls["NOPE"] == 1
+
+
+def test_a_wrapped_vendor_throttle_is_recognised_through_its_cause() -> None:
+    """The live source wraps vendor errors in ProviderError; the cause still names the throttle."""
+    try:
+        try:
+            raise YFRateLimitError("x")
+        except YFRateLimitError as inner:
+            raise ProviderError("wrapped", provider="yfinance") from inner
+    except ProviderError as wrapped:
+        assert classify_yfinance(wrapped) is not None
+
+
+def test_the_pacer_spaces_a_loop_of_lookups() -> None:
+    """PR6/PR7: every lookup in a loop goes through the one pacer."""
+    now = [0.0]
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        now[0] += seconds
+
+    pacer = Pacer(0.5, clock=lambda: now[0], sleep=sleep, provider="yfinance")
+    provider = _provider(_Throttling(0), pacer=pacer)
+    for symbol in ("A", "B", "C"):
+        provider.get_fundamentals(symbol)
+    assert waits == [0.5, 0.5]

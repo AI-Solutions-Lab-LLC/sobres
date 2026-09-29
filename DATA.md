@@ -11,16 +11,18 @@ database, and every result records which provider it came from.
 
 ## In use
 
-| Provider | Supplies | Used by | Key | Cost | Doctor line |
-|---|---|---|---|---|---|
-| [yfinance](https://github.com/ranaroussi/yfinance) (Yahoo Finance) | Daily prices, dividends, splits, fundamentals | `data prices`, `optimize`, `analyze stock`, `econ` | none | free, unofficial | `provider:yfinance` |
-| [FRED](https://fred.stlouisfed.org/) (Federal Reserve Bank of St. Louis) | Macro series (rates, CPI, employment); the dated 3-month T-bill risk-free rate | `data macro`, Sharpe ratios, `plan` inflation | `SOBRES_FRED_API_KEY` from https://fredaccount.stlouisfed.org/apikeys | free | `provider:fred`, `setting-live:fred_api_key` |
-| [Ken French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) | Fama-French 3- and 5-factor returns, momentum | `analyze factors`, `data factors` | none | free | `provider:ken_french` |
-| [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily euro reference exchange rates | `data fx`, `fx`, conversion in every multi-currency run | none | free | `provider:ecb` |
-| [World Bank ICP](https://data.worldbank.org/indicator/PA.NUS.PPP) | PPP conversion factors (PA.NUS.PPP) | `ppp` (default provider) | none | free | `provider:worldbank` |
-| [OECD](https://data.oecd.org/conversion/purchasing-power-parities-ppp.htm) | PPP and comparative price levels | `ppp` with `ppp_provider = oecd` | none | free | `provider:oecd` |
-| [BIS](https://data.bis.org/topics/EER) | Real effective exchange rates | `ppp reer` | none | free | `provider:bis` |
-| [Alpaca Trading API](https://docs.alpaca.markets/) | Orders, positions, fills, account; paper by default | `trade` | `SOBRES_ALPACA_KEY_ID` and `SOBRES_ALPACA_SECRET_KEY` from https://app.alpaca.markets/paper/dashboard/overview | free paper account | `provider:alpaca`, `setting-live:alpaca_credentials` |
+| Provider | Supplies | Used by | Key | Cost | Doctor line | Retries |
+|---|---|---|---|---|---|---|
+| [yfinance](https://github.com/ranaroussi/yfinance) (Yahoo Finance) | Daily prices, dividends, splits, fundamentals | `data prices`, `optimize`, `analyze stock`, `econ` | none | free, unofficial | `provider:yfinance` | 429 and its rate-limit error retried; calls paced 500 ms apart |
+| [FRED](https://fred.stlouisfed.org/) (Federal Reserve Bank of St. Louis) | Macro series (rates, CPI, employment); the dated 3-month T-bill risk-free rate | `data macro`, Sharpe ratios, `plan` inflation | `SOBRES_FRED_API_KEY` from https://fredaccount.stlouisfed.org/apikeys | free | `provider:fred`, `setting-live:fred_api_key` | 429 and 5xx retried |
+| [Ken French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) | Fama-French 3- and 5-factor returns, momentum | `analyze factors`, `data factors` | none | free | `provider:ken_french` | 429 and 5xx retried |
+| [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily euro reference exchange rates | `data fx`, `fx`, conversion in every multi-currency run | none | free | `provider:ecb` | 429 and 5xx retried |
+| [World Bank ICP](https://data.worldbank.org/indicator/PA.NUS.PPP) | PPP conversion factors (PA.NUS.PPP) | `ppp` (default provider) | none | free | `provider:worldbank` | 429 and 5xx retried |
+| [OECD](https://data.oecd.org/conversion/purchasing-power-parities-ppp.htm) | PPP and comparative price levels | `ppp` with `ppp_provider = oecd` | none | free | `provider:oecd` | 429 and 5xx retried |
+| [BIS](https://data.bis.org/topics/EER) | Real effective exchange rates | `ppp reer` | none | free | `provider:bis` | 429 and 5xx retried |
+| [Alpaca Trading API](https://docs.alpaca.markets/) | Orders, positions, fills, account; paper by default | `trade` | `SOBRES_ALPACA_KEY_ID` and `SOBRES_ALPACA_SECRET_KEY` from https://app.alpaca.markets/paper/dashboard/overview | free paper account | `provider:alpaca`, `setting-live:alpaca_credentials` | not retried (orders are never repeated) |
+
+Retries use one policy for every provider (0022): five tries, waits of 1, 2, 4 and 8 seconds with jitter, `Retry-After` honored. `sobres doctor` prints the schedule.
 
 ## Key stored, adapter in progress
 

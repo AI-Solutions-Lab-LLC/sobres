@@ -76,3 +76,14 @@ def test_alpaca_paper_live_matches_fixture_shape() -> None:
     quote = broker.quotes(["AAPL"])["AAPL"]
     assert quote.price > 0 and quote.as_of.tzinfo is not None
     assert isinstance(broker.positions(), list) and isinstance(broker.fills(), list)
+
+
+def test_universe_three_banks_completes_under_pacing() -> None:
+    """0022 C3: three live fundamentals lookups finish without a manual retry."""
+    from sobres.data.ratelimit import Pacer, RetryPolicy
+    from sobres.data.universe import FundamentalsUniverseSource
+    from sobres.data.yfinance_provider import YFinanceProvider
+
+    provider = YFinanceProvider(policy=RetryPolicy(), pacer=Pacer(0.5, provider="yfinance"))
+    found, missing = FundamentalsUniverseSource(provider).members(["JPM", "BAC", "C"], date.today())
+    assert {m.security_id for m in found} == {"JPM", "BAC", "C"} and missing == []

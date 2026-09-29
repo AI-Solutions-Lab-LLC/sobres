@@ -374,6 +374,36 @@ def _options_config(ctx: Any) -> CheckResult:
 declare_check(Check("options-config", "settings", _options_config))
 
 
+def _retry_policy(ctx: Any) -> CheckResult:
+    """Provider retry settings in range, and the backoff schedule they produce (0022)."""
+    from sobres.data.ratelimit import RetryPolicy
+
+    attempts = int(ctx.config.get("provider_retry_attempts"))
+    interval = int(ctx.config.get("yfinance_min_interval_ms"))
+    if not 1 <= attempts <= 10:
+        return CheckResult(
+            "fail",
+            f"provider_retry_attempts must be 1 to 10; got {attempts}",
+            "run: sobres config set provider_retry_attempts 5",
+        )
+    if not 0 <= interval <= 10000:
+        return CheckResult(
+            "fail",
+            f"yfinance_min_interval_ms must be 0 to 10000; got {interval}",
+            "run: sobres config set yfinance_min_interval_ms 500",
+        )
+    policy = RetryPolicy(attempts=attempts)
+    waits = ", ".join(f"{w:g}s" for w in policy.schedule()) or "none"
+    return CheckResult(
+        "ok",
+        f"{attempts} attempts, waits {waits} (cap {policy.cap_s:g}s); "
+        f"yfinance paced at {interval} ms",
+    )
+
+
+declare_check(Check("retry-policy", "settings", _retry_policy))
+
+
 def _setting_live_check(setting: Setting) -> Callable[[Any], CheckResult]:
     def run(ctx: Any) -> CheckResult:
         value = ctx.config.get(setting.key)

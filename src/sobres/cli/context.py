@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -35,7 +36,9 @@ from sobres.settings import (
     MASSIVE_API_KEY,
     OPTIONS_PROVIDER,
     OPTIONS_REQUEST_BUDGET,
+    PROVIDER_RETRY_ATTEMPTS,
     SLOW_QUERY_MS,
+    YFINANCE_MIN_INTERVAL_MS,
 )
 
 
@@ -63,8 +66,11 @@ class Context:
     cancel_requested: Callable[[], bool] | None = None
     surface: str = "cli"
     """Which adapter built this context: ``cli``, ``api`` or ``job``."""
+    sleep: Callable[[float], None] = time.sleep
+    """Where provider retries and pacing wait; tests replace it so nothing sleeps for real."""
     _storage: Storage | None = field(default=None, repr=False)
     _cache: ObservationCache | None = field(default=None, repr=False)
+    _pacers: dict[str, Any] = field(default_factory=dict, repr=False)
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -118,14 +124,36 @@ class Context:
             return self.sources[provider]
         return None
 
+    def retry_policy(self) -> Any:
+        """The shared retry policy from ``provider_retry_attempts`` (0022)."""
+        from sobres.data.ratelimit import RetryPolicy
+
+        return RetryPolicy(attempts=max(1, int(self.config.get(PROVIDER_RETRY_ATTEMPTS.key))))
+
+    def pacer(self, provider: str, min_interval_ms: int) -> Any:
+        """One pacer per provider per context, so a command's loop shares it."""
+        from sobres.data.ratelimit import Pacer
+
+        if provider not in self._pacers:
+            self._pacers[provider] = Pacer(
+                max(0, min_interval_ms) / 1000.0, sleep=self.sleep, provider=provider
+            )
+        return self._pacers[provider]
+
     def price_provider(self) -> PriceProvider:
         from sobres.data.yfinance_provider import YFinanceProvider
 
+        source = self._source("yfinance")
+        # A recorded or injected source is not Yahoo; pace only the live one.
+        interval = 0 if source is not None else int(self.config.get(YFINANCE_MIN_INTERVAL_MS.key))
         return YFinanceProvider(
-            source=self._source("yfinance"),
+            source=source,
             cache=self.cache,
             implausible_move=float(self.config.get(IMPLAUSIBLE_MOVE.key)),
             refresh=self.refresh,
+            policy=self.retry_policy(),
+            pacer=self.pacer("yfinance", interval),
+            sleep=self.sleep,
         )
 
     def macro_provider(self) -> MacroProvider:
@@ -275,6 +303,8 @@ class Context:
             str(self.config.get(OPTIONS_PROVIDER.key)),
             self._massive_key(),
             underlying_close=close_on,
+            policy=self.retry_policy(),
+            sleep=self.sleep,
         )
 
     def earnings_source(self) -> Any:
@@ -288,7 +318,10 @@ class Context:
         from sobres.data.options.registry import build_earnings_source
 
         return build_earnings_source(
-            str(self.config.get(EARNINGS_PROVIDER.key)), self._massive_key()
+            str(self.config.get(EARNINGS_PROVIDER.key)),
+            self._massive_key(),
+            policy=self.retry_policy(),
+            sleep=self.sleep,
         )
 
     def universe_source(self) -> Any:

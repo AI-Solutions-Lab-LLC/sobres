@@ -11,6 +11,37 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- One retry and pacing policy for every data provider ([0022](openspec/changes/0022-provider-rate-limit-and-pacing/), #160).
+  A 429 or 5xx from Massive, FRED, ECB, Ken French or World Bank, and the yfinance rate-limit error,
+  is retried up to five times with waits of 1, 2, 4 and 8 seconds (full jitter, `Retry-After` honored).
+  yfinance calls are paced 500 ms apart. Every wait logs a `provider.retry` warning.
+- `options universe` no longer stops when Yahoo refuses one name: the row shows `rate_limited`, the
+  header counts the refused names, and the command exits 4 only when nothing resolved.
+- Settings `provider_retry_attempts` (default 5) and `yfinance_min_interval_ms` (default 500), and a
+  `retry-policy` line in `sobres doctor` that prints the schedule.
+
+- `options scan` asks the earnings calendar narrow questions ([0023](openspec/changes/0023-earnings-calendar-filters-and-scan-window/), #161).
+  The calendar port takes a `tickers` filter and the Massive adapter sends it as `ticker.any_of`
+  (50 names a request, 10,000 rows a page, sorted by date). `scan` reads the forward window first,
+  resolves the universe, then fetches history for the admitted names only. This fixes
+  `earnings calendar has more than 20 pages` on a full-market scan.
+- `scan --horizon-days` (8 to 60) and `--from`/`--to` set the forward window. The header prints both
+  windows and the saved run records `scan_from`, `scan_to`, `scan_window_how`, `history_from` and
+  `history_names`.
+- When the page guard still trips, the error names the rows and pages fetched, the window, whether a
+  ticker filter was sent, and the flags that narrow it.
+
+### Changed
+
+- The default scan horizon is 28 days, down from 45, and `options universe --window-days` is 28,
+  down from 90. Nothing released later than 27 days out can enter on the next session (a T-15 entry
+  is 21 days out in an ordinary stretch and up to 27 around holidays), so those rows were fetched and
+  then hidden. `--horizon-days 45` restores the old width.
+- Massive now retries HTTP 500, 502, 503 and 504 as well as 429, and up to five attempts in all
+  (was three attempts on 429 only). Each attempt still spends the request budget.
+
 ## [2.1.0] - 2026-09-29
 
 The pre-earnings options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)):

@@ -102,10 +102,26 @@ def test_live_source_errors() -> None:
             "XXX", date(2020, 1, 1), date(2020, 1, 2)
         )
     with pytest.raises(ProviderError, match="HTTP 503"):
-        LiveEcbSource(httpx.Client(transport=_Transport(503))).csv(
+        LiveEcbSource(httpx.Client(transport=_Transport(503)), sleep=lambda _s: None).csv(
             "USD", date(2020, 1, 1), date(2020, 1, 2)
         )
     with pytest.raises(ProviderError, match="ConnectError"):
         LiveEcbSource(httpx.Client(transport=_Transport(200, exc=httpx.ConnectError("x")))).csv(
             "USD", date(2020, 1, 1), date(2020, 1, 2)
         )
+
+
+def test_ecb_retries_a_503_then_succeeds() -> None:
+    """0022 B3."""
+    statuses = iter([503, 503, 200])
+    waits: list[float] = []
+
+    class Flaky(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                next(statuses), text="KEY,TIME_PERIOD,OBS_VALUE\n", request=request
+            )
+
+    source = LiveEcbSource(httpx.Client(transport=Flaky()), sleep=waits.append)
+    assert source.csv("USD", date(2020, 1, 1), date(2020, 1, 2)).startswith("KEY")
+    assert len(waits) == 2

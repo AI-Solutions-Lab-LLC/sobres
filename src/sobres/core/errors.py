@@ -58,6 +58,10 @@ class ProviderError(SobresError):
         self.provider = provider
 
 
+class RateLimitedError(ProviderError):
+    """The provider throttled every attempt (429/5xx); the caller may degrade per name."""
+
+
 class UnknownTickerError(ProviderError):
     """A requested symbol returned no data from the provider."""
 

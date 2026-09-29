@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from datetime import time as dtime
+from functools import partial
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -55,15 +56,18 @@ from sobres.data.options.base import (
     RequestBudget,
     content_hash,
 )
+from sobres.data.ratelimit import RetryExhausted, RetryPolicy, call_with_retry, classify_http
 
 NEW_YORK = ZoneInfo("America/New_York")
 MARKET_CLOSE = dtime(16, 0)
 TIMEOUT_S = 15.0
-MAX_RETRIES = 2
-"""Extra attempts after a 429; each attempt is a request against the budget."""
-MAX_RETRY_WAIT_S = 30.0
 MAX_PAGES = 20
 PAGE_LIMIT = 1000
+"""Rows per page for contracts, the reference endpoint's documented maximum."""
+EARNINGS_PAGE_LIMIT = 10_000
+"""Rows per page for the earnings calendar (endpoint maximum 50,000; 10k keeps a page small)."""
+TICKER_CHUNK = 50
+"""Most tickers in one ``ticker.any_of`` request (about 300 characters of query string)."""
 OPTIONS_PROVIDER = "massive"
 EARNINGS_PROVIDER = "massive-benzinga"
 OPTIONS_ENTITLEMENT = "massive-options-advanced"
@@ -106,6 +110,7 @@ class _MassiveClient:
         provider: str,
         client: httpx.Client | None = None,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
         if not api_key:
             raise ConfigurationError(
@@ -116,6 +121,7 @@ class _MassiveClient:
         self._provider = provider
         self._http = client or httpx.Client(timeout=TIMEOUT_S)
         self._sleep = sleep
+        self._policy = policy or RetryPolicy()
 
     def get(
         self,
@@ -127,13 +133,15 @@ class _MassiveClient:
         budget: RequestBudget,
     ) -> dict[str, Any]:
         """One JSON read. Every attempt, retries included, is spent from ``budget``."""
-        attempt = 0
-        while True:
+
+        def spend(_attempt: int) -> None:
             if not budget.can_spend(1):
                 raise _BudgetExhaustedError
             budget.spend(1)
+
+        def fetch() -> httpx.Response:
             try:
-                response = self._http.get(
+                return self._http.get(
                     url if url.startswith("http") else f"{BASE_URL}{url}",
                     params=params,
                     headers={"Authorization": f"Bearer {self._key}"},
@@ -144,12 +152,24 @@ class _MassiveClient:
                     provider=self._provider,
                     hint="check the network and retry",
                 ) from exc
-            status = response.status_code
-            if status == 429 and attempt < MAX_RETRIES:
-                attempt += 1
-                self._sleep(_retry_wait(response, attempt))
-                continue
-            return self._decode(response, dataset, entitlement_hint)
+
+        try:
+            response = call_with_retry(
+                fetch,
+                provider=self._provider,
+                policy=self._policy,
+                classify=classify_http,
+                sleep=self._sleep,
+                on_attempt=spend,
+            )
+        except RetryExhausted as exc:
+            raise ProviderError(
+                f"{dataset} throttled (HTTP {exc.last.reason}) on {exc.attempts} attempts, "
+                f"waited {exc.waited_s:.0f}s",
+                provider=self._provider,
+                hint="lower options_request_budget, pass fewer tickers, or retry later",
+            ) from exc
+        return self._decode(response, dataset, entitlement_hint)
 
     def _decode(
         self, response: httpx.Response, dataset: str, entitlement_hint: str
@@ -162,12 +182,6 @@ class _MassiveClient:
             )
         if status == 403:
             raise EntitlementError(self._provider, dataset, hint=entitlement_hint)
-        if status == 429:
-            raise ProviderError(
-                f"rate limited after {MAX_RETRIES} retries (HTTP 429)",
-                provider=self._provider,
-                hint="lower options_request_budget or retry later",
-            )
         if status >= 400:
             raise ProviderError(
                 f"{dataset} request failed (HTTP {status})",
@@ -194,12 +208,19 @@ class _MassiveClient:
         dataset: str,
         entitlement_hint: str,
         budget: RequestBudget,
+        max_pages: int = MAX_PAGES,
+        describe: Callable[[], str] | None = None,
+        narrow_hint: str = "narrow the window or the underlying",
     ) -> list[dict[str, Any]]:
-        """Every ``results`` row across ``next_url`` pages, bounded by ``MAX_PAGES``."""
+        """Every ``results`` row across ``next_url`` pages, bounded by ``max_pages``.
+
+        The guard's message names the rows and pages fetched and, through ``describe``, the
+        window and filter that were asked for, so the caller knows what to narrow.
+        """
         rows: list[dict[str, Any]] = []
         url: str = path
         query: Mapping[str, Any] | None = params
-        for _ in range(MAX_PAGES):
+        for _ in range(max_pages):
             body = self.get(
                 url, query, dataset=dataset, entitlement_hint=entitlement_hint, budget=budget
             )
@@ -208,20 +229,12 @@ class _MassiveClient:
             if not next_url:
                 return rows
             url, query = str(next_url), None
+        asked = f"\n  {describe()}" if describe is not None else ""
         raise ProviderError(
-            f"{dataset} has more than {MAX_PAGES} pages",
+            f"{dataset} stopped after {len(rows):,} rows over {max_pages} pages{asked}",
             provider=self._provider,
-            hint="narrow the window or the underlying",
+            hint=narrow_hint,
         )
-
-
-def _retry_wait(response: httpx.Response, attempt: int) -> float:
-    header = response.headers.get("Retry-After", "")
-    try:
-        wait = float(header)
-    except ValueError:
-        wait = float(2**attempt)
-    return min(max(wait, 0.0), MAX_RETRY_WAIT_S)
 
 
 def _close_ns(session: date) -> int:
@@ -246,8 +259,11 @@ class MassiveOptionsSource:
         client: httpx.Client | None = None,
         clock: Clock = _now,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
-        self._api = _MassiveClient(api_key, provider=self.name, client=client, sleep=sleep)
+        self._api = _MassiveClient(
+            api_key, provider=self.name, client=client, sleep=sleep, policy=policy
+        )
         self._underlying_close = underlying_close
         self._clock = clock
         self._caps = OptionsCapabilities(name=self.name, eod_quotes="aggregated")
@@ -456,8 +472,11 @@ class MassiveBenzingaEarnings:
         client: httpx.Client | None = None,
         clock: Clock = _now,
         sleep: Sleep = time.sleep,
+        policy: RetryPolicy | None = None,
     ) -> None:
-        self._api = _MassiveClient(api_key, provider=self.name, client=client, sleep=sleep)
+        self._api = _MassiveClient(
+            api_key, provider=self.name, client=client, sleep=sleep, policy=policy
+        )
         self._clock = clock
         self._caps = EarningsCapabilities(name=self.name, revisions=True, point_in_time=True)
 
@@ -465,18 +484,36 @@ class MassiveBenzingaEarnings:
     def capabilities(self) -> EarningsCapabilities:
         return self._caps
 
-    def events(self, start: date, end: date) -> list[EarningsEventVersion]:
-        rows = self._api.pages(
-            "/benzinga/v1/earnings",
-            {
-                "date.gte": start.isoformat(),
-                "date.lte": end.isoformat(),
-                "limit": PAGE_LIMIT,
-            },
-            dataset="earnings calendar",
-            entitlement_hint=self._hint,
-            budget=RequestBudget(),
+    def events(
+        self, start: date, end: date, *, tickers: Sequence[str] | None = None
+    ) -> list[EarningsEventVersion]:
+        base = {
+            "date.gte": start.isoformat(),
+            "date.lte": end.isoformat(),
+            "limit": EARNINGS_PAGE_LIMIT,
+            "sort": "date.asc",  # stable page boundaries; the default shifts while rows update
+        }
+        # Chunk by ticker, never by date, so every version of an event lands in one chunk.
+        chunks: list[list[str] | None] = (
+            [None] if tickers is None else _chunks(sorted(set(tickers)), TICKER_CHUNK)
         )
+        rows: list[dict[str, Any]] = []
+        for chunk in chunks:
+            params = base if chunk is None else {**base, "ticker.any_of": ",".join(chunk)}
+            rows.extend(
+                self._api.pages(
+                    "/benzinga/v1/earnings",
+                    params,
+                    dataset="earnings calendar",
+                    entitlement_hint=self._hint,
+                    budget=RequestBudget(),
+                    describe=partial(_window_text, start, end, chunk),
+                    narrow_hint=(
+                        "narrow with --horizon-days, --from/--to or --tickers; "
+                        "or raise SOBRES_OPTIONS_REQUEST_BUDGET"
+                    ),
+                )
+            )
         observed = self._clock()
         parsed = [_earnings_row(r, observed) for r in rows]
         parsed.sort(key=lambda p: (p[0], p[1].available_at))
@@ -486,6 +523,15 @@ class MassiveBenzingaEarnings:
             counters[key] = counters.get(key, 0) + 1
             out.append(replace(event, version=counters[key]))
         return out
+
+
+def _chunks(names: list[str], size: int) -> list[list[str] | None]:
+    return [names[i : i + size] for i in range(0, len(names), size)]
+
+
+def _window_text(start: date, end: date, chunk: list[str] | None) -> str:
+    who = "all tickers" if chunk is None else f"{len(chunk)} tickers"
+    return f"window {start.isoformat()}..{end.isoformat()}, {who}"
 
 
 def _earnings_row(

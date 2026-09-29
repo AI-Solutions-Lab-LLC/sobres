@@ -3472,6 +3472,33 @@
             "title": "Expiry",
             "type": "string"
           },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First release date to consider. Requires --to; excludes --horizon-days.",
+            "title": "From"
+          },
+          "horizon_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days past --as-of to look for releases, 8 to 60. Default 28: T-15 is about 21 calendar days, plus slack for weekends and holidays. Excludes --from/--to.",
+            "maximum": 60.0,
+            "minimum": 8.0,
+            "title": "Horizon Days"
+          },
           "kelly_fraction": {
             "default": 0.25,
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
@@ -3574,6 +3601,19 @@
             ],
             "description": "Restrict to these tickers. Default: every name the universe admits.",
             "title": "Tickers"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last release date to consider. Requires --from.",
+            "title": "To"
           },
           "training": {
             "default": "current-regime",
@@ -3774,6 +3814,33 @@
             "title": "Expiry",
             "type": "string"
           },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First release date to consider. Requires --to; excludes --horizon-days.",
+            "title": "From"
+          },
+          "horizon_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days past --as-of to look for releases, 8 to 60. Default 28: T-15 is about 21 calendar days, plus slack for weekends and holidays. Excludes --from/--to.",
+            "maximum": 60.0,
+            "minimum": 8.0,
+            "title": "Horizon Days"
+          },
           "kelly_fraction": {
             "default": 0.25,
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
@@ -3876,6 +3943,19 @@
             ],
             "description": "Restrict to these tickers. Default: every name the universe admits.",
             "title": "Tickers"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last release date to consider. Requires --from.",
+            "title": "To"
           },
           "training": {
             "default": "current-regime",
@@ -4241,8 +4321,8 @@
             "title": "Tickers"
           },
           "window_days": {
-            "default": 90,
-            "description": "Days ahead of --as-of to look for earnings when --tickers is not given. Default 90: about one earnings season.",
+            "default": 28,
+            "description": "Days ahead of --as-of to look for earnings when --tickers is not given. Default 28: the same window `scan` reads.",
             "minimum": 1.0,
             "title": "Window Days",
             "type": "integer"

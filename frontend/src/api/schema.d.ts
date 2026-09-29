@@ -3941,6 +3941,16 @@ export interface components {
              */
             expiry: "after_14d" | "first_after";
             /**
+             * From
+             * @description First release date to consider. Requires --to; excludes --horizon-days.
+             */
+            from?: string | null;
+            /**
+             * Horizon Days
+             * @description Calendar days past --as-of to look for releases, 8 to 60. Default 28: T-15 is about 21 calendar days, plus slack for weekends and holidays. Excludes --from/--to.
+             */
+            horizon_days?: number | null;
+            /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
              * @default 0.25
@@ -4006,6 +4016,11 @@ export interface components {
              * @description Restrict to these tickers. Default: every name the universe admits.
              */
             tickers?: string[] | null;
+            /**
+             * To
+             * @description Last release date to consider. Requires --from.
+             */
+            to?: string | null;
             /**
              * Training
              * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
@@ -4126,6 +4141,16 @@ export interface components {
              */
             expiry: "after_14d" | "first_after";
             /**
+             * From
+             * @description First release date to consider. Requires --to; excludes --horizon-days.
+             */
+            from?: string | null;
+            /**
+             * Horizon Days
+             * @description Calendar days past --as-of to look for releases, 8 to 60. Default 28: T-15 is about 21 calendar days, plus slack for weekends and holidays. Excludes --from/--to.
+             */
+            horizon_days?: number | null;
+            /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
              * @default 0.25
@@ -4191,6 +4216,11 @@ export interface components {
              * @description Restrict to these tickers. Default: every name the universe admits.
              */
             tickers?: string[] | null;
+            /**
+             * To
+             * @description Last release date to consider. Requires --from.
+             */
+            to?: string | null;
             /**
              * Training
              * @description Which history fits and selects. Default current-regime: nothing before --regime-start is used for any purpose, because pre-regime data may describe a different volatility environment. pre-regime is opt-in, needs history back to March 2022, fits and selects on events before the regime start, and scores the regime window once as the held-out block.
@@ -4422,8 +4452,8 @@ export interface components {
             tickers?: string[] | null;
             /**
              * Window Days
-             * @description Days ahead of --as-of to look for earnings when --tickers is not given. Default 90: about one earnings season.
-             * @default 90
+             * @description Days ahead of --as-of to look for earnings when --tickers is not given. Default 28: the same window `scan` reads.
+             * @default 28
              */
             window_days: number;
         };
