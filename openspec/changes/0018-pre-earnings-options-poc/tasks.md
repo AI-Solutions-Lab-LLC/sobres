@@ -164,7 +164,7 @@ any real backtest do not.
 
 ### C1 Operational repositories
 
-- [ ] SQLite migrations and repositories for strategy and score versions,
+- [x] SQLite migrations and repositories for strategy and score versions,
       thresholds, recommendations, paper positions; job repositories with leases;
       WAL-safe export; `cache clear` never touches them.
       → `tests/data/test_options_storage.py` and `tests/data/storage_conformance.py` (EO7, EO8, OP3–OP5)

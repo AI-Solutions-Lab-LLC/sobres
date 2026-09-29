@@ -18,7 +18,11 @@ import sqlalchemy as sa
 from sobres.data.storage.adapters import schema
 from sobres.data.storage.adapters.sqlite import SqliteStorage
 from sobres.data.storage.base import OpenOptions, Storage, open_storage, registered_backends
-from tests.data.storage_conformance import ApplicationStateConformance, StorageConformance
+from tests.data.storage_conformance import (
+    ApplicationStateConformance,
+    OptionsOperationalConformance,
+    StorageConformance,
+)
 
 # One entry per adapter: (scheme, factory taking a tmp dir). Adding a backend
 # means adding to this list and nothing else in the suite.
@@ -86,4 +90,8 @@ class TestConformance(StorageConformance):
 
 
 class TestApplicationState(ApplicationStateConformance):
+    pass
+
+
+class TestOptionsOperational(OptionsOperationalConformance):
     pass

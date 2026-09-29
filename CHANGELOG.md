@@ -48,6 +48,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 - Diversifier-sector report ranking sector ETFs by rolling beta and correlation to a technology
   proxy on `core.risk.beta` (a sector is called a hedge only if its measured beta is negative),
   and a straddle variant on the same events for the vega-only comparison (0018, #124).
+- Operational storage for the options research (schema version 4): strategy and score
+  versions, owner promotion and rollback with one model-change event each, per-score-version
+  thresholds, recommendation revisions behind an atomic current pointer, paper positions the
+  user closes themselves, and job leases. `cache clear` never touches them (0018, #125).
 
 ## [2.0.0] - 2026-09-28
 
