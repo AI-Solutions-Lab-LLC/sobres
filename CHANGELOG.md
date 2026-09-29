@@ -11,6 +11,15 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-09-29
+
+The pre-earnings options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)):
+`sobres options ...` runs end to end from the CLI and the local UI on your machine. It is
+research, not investment advice, and it has not been run on real vendor history yet; that
+needs the Massive subscriptions (see `docs/INSTALLATION.md`). Options data import needs the
+new `parquet` extra: `pip install 'sobres[parquet]'` (or `sobres[all]`). Upgrading from 2.0.0
+needs no action; the local database migrates to schema version 4 on first use.
+
 ### Added
 
 - Documentation for the options research (0018 docs, #92): the home page lists it under "What
