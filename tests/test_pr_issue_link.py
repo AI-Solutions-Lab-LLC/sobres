@@ -59,6 +59,51 @@ def test_the_github_count_wins_over_the_body() -> None:
     assert gate.issue_link_error("no keyword; linked in the sidebar", "someone", "1") is None
     # A keyword pointing at an issue that does not exist links nothing: GitHub reports 0.
     assert gate.issue_link_error("Closes #99999", "someone", "0") is not None
+    assert gate.issue_link_error("Closes #99999", "someone", "0", "0") is not None
+
+
+def test_a_stacked_pr_passes_on_the_keyword_count_alone() -> None:
+    # GitHub records no closingIssuesReferences while the base is not main (issue #148), so
+    # the workflow's own count of existing issues named by closing keywords must carry it.
+    gate = _gate()
+    assert gate.issue_link_error("Closes #121", "someone", "0", "1") is None
+    assert gate.issue_link_error("Closes #121", "someone", "", "1") is None
+    # The keyword count is authoritative when it ran: none of the named issues exist.
+    assert gate.issue_link_error("Closes #121", "someone", "", "0") is not None
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Closes #12", ["AI-Solutions-Lab-LLC/sobres#12"]),
+        ("fixes org/repo#4", ["org/repo#4"]),
+        ("Resolves: https://github.com/a/b/issues/9", ["a/b#9"]),
+        (
+            "Closes #12\n\nCloses #12\nFixes #3",
+            ["AI-Solutions-Lab-LLC/sobres#12", "AI-Solutions-Lab-LLC/sobres#3"],
+        ),
+        ("Refs #12, part of #3", []),
+    ],
+)
+def test_closing_references_name_each_issue_once(body: str, expected: list[str]) -> None:
+    assert _gate().closing_references(body, "AI-Solutions-Lab-LLC/sobres") == expected
+
+
+def test_the_references_mode_prints_one_per_line() -> None:
+    env = {
+        "PR_BODY": "Closes #7 and fixes other/repo#2",
+        "GITHUB_REPOSITORY": "AI-Solutions-Lab-LLC/sobres",
+        "PATH": "",
+    }
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), "--references"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert out.returncode == 0
+    assert out.stdout.splitlines() == ["AI-Solutions-Lab-LLC/sobres#7", "other/repo#2"]
 
 
 def test_bots_are_exempt() -> None:
