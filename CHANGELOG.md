@@ -52,6 +52,15 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
   versions, owner promotion and rollback with one model-change event each, per-score-version
   thresholds, recommendation revisions behind an atomic current pointer, paper positions the
   user closes themselves, and job leases. `cache clear` never touches them (0018, #125).
+- `sobres options universe|calendar|iv|ramp|hedge-sector|scan|backtest|sweep|score`: the
+  pre-earnings long-call research commands, declared once in the registry (CLI, API and UI
+  forms derive from it), `backtest`, `sweep` and `score` as jobs. Typed parameters with their
+  defaults and reasons in `--help`: sleeve 0.05 of $100,000 (refused above 0.25 without
+  `--allow-large-sleeve`), per-name cap 0.05 (refused above 0.10), `current-regime` training
+  from 2025-01-20, diversifier sector none, threshold 0.60 marked uncalibrated until a
+  held-out calibration table exists, `fixed-cap` sizing. Every result prints those values and
+  a research label; `sweep` and `score` save strategy and score versions, `calendar` stores an
+  event artifact, and `scan` rows are indicative, never fills (0018, #126).
 
 ## [2.0.0] - 2026-09-28
 
