@@ -11,6 +11,6 @@ error handling offline. Shape drift against the live service is checked by
 |---|---|
 | `contracts_page1.json`, `contracts_page2.json` | `/v3/reference/options/contracts`, two pages joined by `next_url` |
 | `contracts_expired.json` | the same endpoint with `expired=true` (empty for this chain) |
-| `quotes_<ticker>.json` | `/v3/quotes/{options_ticker}`, last quote at or before the close |
+| `quotes_<ticker>.json` (ticker without the `O:` prefix, which Windows forbids in filenames) | `/v3/quotes/{options_ticker}`, last quote at or before the close |
 | `snapshot_<ticker>.json` | `/v3/snapshot/options/{underlying}/{options_ticker}` |
 | `earnings.json` | `/benzinga/v1/earnings`, one event with a projected then a confirmed row |

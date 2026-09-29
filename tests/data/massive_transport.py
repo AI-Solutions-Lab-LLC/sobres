@@ -42,9 +42,9 @@ class MassiveFixtureServer:
                 return self._json("contracts_expired.json", request)
             return self._json("contracts_page1.json", request)
         if path.startswith("/v3/quotes/"):
-            return self._json(f"quotes_{path.rsplit('/', 1)[1]}.json", request)
+            return self._json(f"quotes_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
         if path.startswith("/v3/snapshot/options/"):
-            return self._json(f"snapshot_{path.rsplit('/', 1)[1]}.json", request)
+            return self._json(f"snapshot_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
         if path == "/benzinga/v1/earnings":
             return self._json("earnings.json", request)
         return httpx.Response(404, json={}, request=request)
@@ -52,6 +52,11 @@ class MassiveFixtureServer:
     @staticmethod
     def _json(name: str, request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=load(name), request=request)
+
+
+def _ticker(path: str) -> str:
+    """The options ticker without ``O:``, which Windows forbids in a filename."""
+    return path.rsplit("/", 1)[1].removeprefix("O:")
 
 
 def underlying_close(underlying: str, session: date) -> float:
