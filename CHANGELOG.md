@@ -11,6 +11,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- CI runs on pull requests only. A merge to `main` runs no tests: the release no longer re-runs CI, CodeQL no longer runs on push, and the landing-page Lighthouse audit runs on pull requests only. The Docker Hub push is optional and off unless the repository variable `PUBLISH_DOCKER` is `true` (#165).
+
 ## [2.2.0] - 2026-09-29
 
 Provider rate limiting and a narrower earnings calendar fetch. Upgrading from 2.1.0 needs no

@@ -37,6 +37,8 @@ jobs:
 
       - name: Lighthouse on a simulated mid-range mobile device
         # Performance, Accessibility and Best Practices each at least 95, or the build fails.
+        # Pull requests only: a merge to main deploys, it does not re-audit.
+        if: github.event_name == 'pull_request'
         run: node scripts/prepare-audit.mjs && npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.json
         working-directory: site
 

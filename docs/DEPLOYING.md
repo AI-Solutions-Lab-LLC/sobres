@@ -100,7 +100,7 @@ refuses to overwrite an existing version tag, and only then pushes for both
 architectures with a BuildKit provenance attestation and an SBOM. That
 attestation is a build attestation, not an OIDC-signed identity.
 
-Publishing rides the same version gate as PyPI and needs two credentials:
+Publishing is optional and off by default. Set the repository variable `PUBLISH_DOCKER` to `true` to turn it on; it then rides the same version gate as PyPI and needs two credentials:
 
 | Where | Name | Value |
 |---|---|---|
