@@ -45,6 +45,20 @@ class OptionsConformance:
         assert {c.underlying_id for c in found} == {UNDERLYING}
         assert len({c.vendor_id for c in found}) == len(found)
 
+    def test_contracts_respect_expiry_and_strike_bounds(
+        self, options_source: OptionsDataSource
+    ) -> None:
+        """0025 OB3: every bound is inclusive and narrows the chain the same on each adapter."""
+        every = options_source.contracts(UNDERLYING, AS_OF)
+        expiry, strike = every[0].expiry, every[0].strike
+        found = options_source.contracts(
+            UNDERLYING, AS_OF, expiry_from=expiry, expiry_to=expiry,
+            strike_min=strike, strike_max=strike,
+        )  # fmt: skip
+        want = [c for c in every if c.expiry == expiry and c.strike == strike]
+        assert found and [c.vendor_id for c in found] == [c.vendor_id for c in want]
+        assert options_source.contracts(UNDERLYING, AS_OF, strike_min=10_000.0) == []
+
     def test_quotes_carry_provenance_and_repeat_identically(
         self, options_source: OptionsDataSource
     ) -> None:

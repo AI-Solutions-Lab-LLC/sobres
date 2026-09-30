@@ -182,3 +182,106 @@ def test_ec5_page_guard_names_rows_pages_window_and_the_fix() -> None:
     ):
         assert expected in text, expected
     assert "has more than 20 pages" not in text and exc.value.exit_code == 4
+
+
+# --- 0025: bounded options reads (#167) ------------------------------------------------
+
+
+def _source(client: httpx.Client) -> MassiveOptionsSource:
+    return MassiveOptionsSource(
+        "SENTINEL-key",
+        underlying_close=underlying_close,
+        client=client,
+        clock=lambda: NOW,
+        sleep=lambda _s: None,
+    )
+
+
+def test_ob1_quotes_take_one_request_per_contract_even_with_a_next_url() -> None:
+    """OB1 Quotes are one request per contract: the live endpoint answers ``limit=1`` with
+    a ``next_url`` to older quotes; the adapter never follows it, so three contracts are
+    three requests and three budget units."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        row = {
+            "bid_price": 1.0,
+            "ask_price": 1.1,
+            "bid_size": 5,
+            "ask_size": 6,
+            "sip_timestamp": 1792526397000000000,
+        }
+        more = f"{BASE_URL}{request.url.path}?cursor=older"
+        return httpx.Response(200, json={"results": [row], "next_url": more}, request=request)
+
+    ids = ["O:XYZ261120C00105000", "O:XYZ261120P00095000", "O:XYZ261218C00110000"]
+    budget = RequestBudget()
+    batch = _source(httpx.Client(transport=httpx.MockTransport(handler))).eod_quotes(
+        ids, date(2026, 10, 20), budget
+    )
+    assert len(seen) == 3 and [r.url.path for r in seen] == [f"/v3/quotes/{i}" for i in ids]
+    assert all("cursor" not in r.url.params for r in seen)
+    assert batch.complete and len(batch.observations) == 3
+    assert batch.requests_spent == 3 and budget.spent == 3
+    assert [o.requests_spent for o in batch.observations] == [1, 1, 1]
+
+
+def test_ob1_a_contract_with_no_quote_is_one_request_and_no_observation() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"results": []}, request=request)
+
+    batch = _source(httpx.Client(transport=httpx.MockTransport(handler))).eod_quotes(
+        ["O:XYZ261120C00105000"], date(2026, 10, 20), RequestBudget()
+    )
+    assert len(seen) == 1 and batch.observations == () and batch.requests_spent == 1
+
+
+def test_ob2_contract_bounds_are_sent_on_every_request() -> None:
+    """OB2 Contract reads carry the expiry window and strike band: on each view and page."""
+    server = MassiveFixtureServer()
+    found = _source(server.client()).contracts(
+        "XYZ",
+        date(2026, 10, 20),
+        expiry_from=date(2026, 11, 1),
+        expiry_to=date(2026, 11, 30),
+        strike_min=100.0,
+        strike_max=120.0,
+    )
+    assert [c.vendor_id for c in found] == ["O:XYZ261120C00105000"]
+    reads = [r for r in server.requests if r.url.path.endswith("/options/contracts")]
+    assert len(reads) == 3  # current page 1, its next_url, the expired view
+    for request in reads:
+        params = request.url.params
+        assert params["expiration_date.gte"] == "2026-11-01"
+        assert params["expiration_date.lte"] == "2026-11-30"
+        assert float(params["strike_price.gte"]) == 100.0
+        assert float(params["strike_price.lte"]) == 120.0
+
+
+def test_ob2_an_unbounded_call_sends_no_bounds() -> None:
+    server = MassiveFixtureServer()
+    _source(server.client()).contracts("XYZ", date(2026, 10, 20))
+    for request in server.requests:
+        assert not any(
+            k.startswith(("expiration_date.", "strike_price.")) for k in request.url.params
+        )
+
+
+def test_ob2_contract_page_guard_names_the_bounds_asked_for() -> None:
+    rows = [{} for _ in range(1000)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        more = f"{BASE_URL}/v3/reference/options/contracts?cursor=more"
+        return httpx.Response(200, json={"results": rows, "next_url": more}, request=request)
+
+    source = _source(httpx.Client(transport=httpx.MockTransport(handler)))
+    with pytest.raises(ProviderError) as exc:
+        source.contracts("XYZ", date(2026, 10, 21), expiry_to=date(2026, 12, 1))
+    text = str(exc.value)
+    assert "20,000 rows over 20 pages" in text
+    assert "XYZ as of 2026-10-21, expiration_date.lte=2026-12-01" in text
+    assert "strike band" in text

@@ -7,9 +7,13 @@ the owned models from ``sobres.core.options.models`` and the provenance wrappers
 What each read costs and where it comes from:
 
 * Contracts: ``GET /v3/reference/options/contracts`` (one page per request, ``next_url``
-  followed up to ``MAX_PAGES``). Reference: https://massive.com/docs/rest/options/contracts
+  followed up to ``MAX_PAGES``). An expiry window and strike band from the caller go on
+  the request as ``expiration_date.gte/lte`` and ``strike_price.gte/lte``, so a large
+  chain is read near the money only (0025). Reference:
+  https://massive.com/docs/rest/options/contracts
 * Close NBBO: ``GET /v3/quotes/{options_ticker}`` asking for the last quote at or before
-  16:00 America/New_York on the session. Massive serves tick-level quotes, so the adapter
+  16:00 America/New_York on the session: one request per contract, ``next_url`` never
+  followed (0025). Massive serves tick-level quotes, so the adapter
   declares ``eod_quotes="aggregated"`` and every observation carries the requests it took
   (OD12). Flat Files are the cheaper path for a bulk backfill and belong to the import
   slice, not this adapter.
@@ -272,10 +276,32 @@ class MassiveOptionsSource:
     def capabilities(self) -> OptionsCapabilities:
         return self._caps
 
-    def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
-        """Contracts listed on ``as_of``; a past date also reads the expired set."""
+    def contracts(
+        self,
+        underlying_id: str,
+        as_of: date,
+        *,
+        expiry_from: date | None = None,
+        expiry_to: date | None = None,
+        strike_min: float | None = None,
+        strike_max: float | None = None,
+    ) -> list[OptionContract]:
+        """Contracts listed on ``as_of``; a past date also reads the expired set.
+
+        The bounds are sent as request filters, never applied after a full read.
+        """
         found: dict[str, OptionContract] = {}
         views = ("false", "true") if as_of < self._clock().date() else ("false",)
+        bounds: dict[str, Any] = {
+            key: value
+            for key, value in (
+                ("expiration_date.gte", None if expiry_from is None else expiry_from.isoformat()),
+                ("expiration_date.lte", None if expiry_to is None else expiry_to.isoformat()),
+                ("strike_price.gte", strike_min),
+                ("strike_price.lte", strike_max),
+            )
+            if value is not None
+        }
         for expired in views:
             rows = self._api.pages(
                 "/v3/reference/options/contracts",
@@ -284,10 +310,13 @@ class MassiveOptionsSource:
                     "as_of": as_of.isoformat(),
                     "expired": expired,
                     "limit": PAGE_LIMIT,
+                    **bounds,
                 },
                 dataset="options contracts",
                 entitlement_hint=self._upgrade,
                 budget=RequestBudget(),
+                describe=partial(_contract_text, underlying_id, as_of, bounds),
+                narrow_hint="narrow the expiry window or the strike band",
             )
             for row in rows:
                 contract = _contract(row)
@@ -309,13 +338,16 @@ class MassiveOptionsSource:
         for index, cid in enumerate(contract_ids):
             before = budget.spent
             try:
-                rows = self._api.pages(
+                # One request: the newest quote is the first row; ``next_url`` only
+                # leads to older quotes, so it is never followed (#167).
+                body = self._api.get(
                     f"/v3/quotes/{cid}",
                     {"timestamp.lte": close_ns, "order": "desc", "limit": 1},
                     dataset="options quotes",
                     entitlement_hint=self._upgrade,
                     budget=budget,
-                )[:1]
+                )
+                rows = (body.get("results") or [])[:1]
             except _BudgetExhaustedError:
                 spent += budget.spent - before
                 return QuoteBatch(
@@ -420,6 +452,11 @@ class ContractSnapshot:
     open_interest: int
     iv: float | None
     delta: float | None
+
+
+def _contract_text(underlying: str, as_of: date, bounds: Mapping[str, Any]) -> str:
+    asked = ", ".join(f"{k}={v}" for k, v in bounds.items()) or "no expiry or strike bounds"
+    return f"{underlying} as of {as_of.isoformat()}, {asked}"
 
 
 def _opt_float(value: object) -> float | None:

@@ -104,7 +104,7 @@ from sobres.data.options.publication import (
     invalidate_recommendation,
     publish_recommendation,
 )
-from sobres.data.options.research import Collected, collect_event_inputs
+from sobres.data.options.research import STRIKE_BAND, Collected, collect_event_inputs
 from sobres.data.storage.base import ModelVersionRecord, PaperPositionRecord
 from sobres.data.universe import GICS_SECTORS
 from sobres.registry import Params, TickerList, positional, register
@@ -115,6 +115,9 @@ RESEARCH_LABEL = (
     "research only: not investment advice; paper sleeve, sizes no real money, "
     "nothing here places an order"
 )
+IV_EXPIRY_LOOKAHEAD_DAYS = 90
+"""Days past a month's last session read for ``options iv``: the far expiry is the first
+beyond 30 days, and a chain with monthlies only lists one within about 60 more."""
 DEFAULT_THRESHOLD = 0.60
 SCORE_NAME = "earnings-score"
 STRATEGY_NAME = "pre-earnings-long-call"
@@ -1013,8 +1016,17 @@ def iv(p: OptionsIvParams, ctx: Context) -> OptionsIvTable:
         else:
             month = (session.year, session.month)
             if month not in listed:
-                first = next(s for s in sessions if (s.year, s.month) == month)
-                listed[month] = [c for c in options.contracts(p.ticker, first) if c.right == "C"]
+                in_month = [s for s in sessions if (s.year, s.month) == month]
+                around = [closes[s] for s in in_month if s in closes]
+                bounded = options.contracts(
+                    p.ticker,
+                    in_month[0],
+                    expiry_from=in_month[0],
+                    expiry_to=in_month[-1] + timedelta(days=IV_EXPIRY_LOOKAHEAD_DAYS),
+                    strike_min=min(around) * (1 - STRIKE_BAND) if around else None,
+                    strike_max=max(around) * (1 + STRIKE_BAND) if around else None,
+                )
+                listed[month] = [c for c in bounded if c.right == "C"]
             calls = [c for c in listed[month] if c.expiry > session]
             expiries = sorted({c.expiry for c in calls})
             below = [e for e in expiries if (e - session).days <= 30]

@@ -15,7 +15,7 @@ returns carries the requests spent and the timestamp of the last quote used (OD1
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Literal, Protocol
@@ -144,14 +144,46 @@ class RequestBudget:
         return f"request budget of {self.limit} exhausted after {self.spent} requests"
 
 
+def within_bounds(
+    contracts: Iterable[OptionContract],
+    *,
+    expiry_from: date | None = None,
+    expiry_to: date | None = None,
+    strike_min: float | None = None,
+    strike_max: float | None = None,
+) -> list[OptionContract]:
+    """The contracts inside the inclusive bounds, for sources that filter in memory."""
+    return [
+        c
+        for c in contracts
+        if (expiry_from is None or c.expiry >= expiry_from)
+        and (expiry_to is None or c.expiry <= expiry_to)
+        and (strike_min is None or c.strike >= strike_min)
+        and (strike_max is None or c.strike <= strike_max)
+    ]
+
+
 class OptionsDataSource(Protocol):
     name: str
 
     @property
     def capabilities(self) -> OptionsCapabilities: ...
 
-    def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
-        """Contracts listed for the underlying on ``as_of``, in owned form."""
+    def contracts(
+        self,
+        underlying_id: str,
+        as_of: date,
+        *,
+        expiry_from: date | None = None,
+        expiry_to: date | None = None,
+        strike_min: float | None = None,
+        strike_max: float | None = None,
+    ) -> list[OptionContract]:
+        """Contracts listed for the underlying on ``as_of``, in owned form.
+
+        Each bound is inclusive and optional; ``None`` leaves that side open. A source
+        applies them at the vendor where it can, so a large chain is never read whole.
+        """
         ...
 
     def eod_quotes(

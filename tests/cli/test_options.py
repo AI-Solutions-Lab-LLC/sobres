@@ -156,6 +156,30 @@ def test_iv_lists_every_session_and_never_zero_fills_an_unavailable_one(cli: Cli
     assert doc["percentile"] is None
 
 
+def test_ob4_iv_reads_contracts_bounded_by_expiry_and_strike(
+    make_context: Callable[..., Any],
+) -> None:
+    """OB4 IV reads contracts near the money only: each monthly contract read carries an
+    expiry window and a strike band."""
+    from sobres.cli.commands.options import OptionsIvParams, iv
+
+    ctx = make_context()
+    world = ctx._options_world()
+    calls: list[dict[str, Any]] = []
+    whole = world.contracts
+
+    def recording(underlying_id: str, as_of: date, **bounds: Any) -> Any:
+        calls.append({"as_of": as_of, **bounds})
+        return whole(underlying_id, as_of, **bounds)
+
+    world.contracts = recording
+    table = iv(OptionsIvParams(ticker="ALFA", lookback=30, as_of=date(2026, 8, 4)), ctx)
+    assert calls and any(r["iv30"] is not None for r in table.rows)
+    for call in calls:
+        assert call["expiry_from"] == call["as_of"] < call["expiry_to"]
+        assert 0 < call["strike_min"] < call["strike_max"]
+
+
 def test_ramp_is_the_iv_change_in_points_per_prior_event(cli: Cli) -> None:
     doc = _json(cli, "options", "ramp", "ALFA", "--as-of", END)
     rows = _rows(doc)
