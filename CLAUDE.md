@@ -216,6 +216,8 @@ to `main` that does not change the version publishes nothing.
 
 ## Development environment
 
+**Install with pip only** (`.claude/rules/pip-only-install.md`): no `uv`, `poetry` or `conda`.
+
 Every checkout and git worktree of this repo builds its own `.venv` with
 `bash scripts/dev-env.sh` (idempotent; it prints the venv's `bin` directory). Run tests,
 ruff and mypy from that environment (`.venv/bin/python -m pytest`), never from a global or
