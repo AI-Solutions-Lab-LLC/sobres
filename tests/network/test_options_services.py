@@ -12,9 +12,11 @@ Scenarios: OD11 Offline and live verification have separate gates.
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 import pytest
+from typer.testing import CliRunner
 
 from sobres.config import resolve
 from sobres.data.options.base import RequestBudget
@@ -48,7 +50,11 @@ def test_options_contracts_and_close_quote_normalize() -> None:
     historical close NBBO for a contract the reference endpoint returned."""
     source = MassiveOptionsSource(_key(), underlying_close=_last_close)
     session = _last_weekday(date.today())
-    contracts = source.contracts(SYMBOL, session)
+    # SPY lists far more than 20 pages of contracts: read one month near the money (0025).
+    contracts = source.contracts(
+        SYMBOL, session, expiry_from=session, expiry_to=session + timedelta(days=30),
+        strike_min=1.0, strike_max=2_000.0,
+    )  # fmt: skip
     assert contracts, "no SPY contracts returned; the reference read is empty or stale"
     assert {c.underlying_id for c in contracts} == {SYMBOL}
     near = min(contracts, key=lambda c: (c.expiry, abs(c.strike - 1)))
@@ -98,3 +104,21 @@ def test_ticker_filter_returns_the_same_versions_as_unfiltered() -> None:
     filtered = source.events(start, end, tickers=names)
     key = lambda v: (v.security_id, v.fiscal_quarter, v.available_at)  # noqa: E731
     assert sorted(map(key, filtered)) == sorted(map(key, unfiltered))
+
+
+LIVE_SCAN = ["AAPL", "MSFT", "JPM"]
+
+
+@pytest.mark.parametrize("ticker", LIVE_SCAN)
+def test_ob5_scan_one_large_cap_live_never_hits_a_page_guard(ticker: str) -> None:
+    """OB5 A live scan of three large caps completes (#167): ``options scan --tickers <name>``
+    on the live feed returns rows or a reasoned skip; quotes and contracts never stop on the
+    20-page guard."""
+    from sobres.cli.main import app
+
+    _key()
+    result = CliRunner().invoke(app, ["options", "scan", "--tickers", ticker, "--format", "json"])
+    assert "stopped after" not in result.stderr, result.stderr
+    assert result.exit_code == 0, result.stderr
+    doc = json.loads(result.stdout)
+    assert isinstance(doc["rows"], list)

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -15,6 +17,15 @@ NOW = datetime(2026, 10, 21, 1, 0, tzinfo=UTC)
 
 def load(name: str) -> dict[str, object]:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+
+CONTRACT_BOUNDS: dict[str, Callable[[dict[str, Any], str], bool]] = {
+    "expiration_date.gte": lambda r, v: str(r["expiration_date"]) >= v,
+    "expiration_date.lte": lambda r, v: str(r["expiration_date"]) <= v,
+    "strike_price.gte": lambda r, v: float(r["strike_price"]) >= float(v),
+    "strike_price.lte": lambda r, v: float(r["strike_price"]) <= float(v),
+}
+"""The reference endpoint's range filters, applied as the live API applies them."""
 
 
 class MassiveFixtureServer:
@@ -39,11 +50,7 @@ class MassiveFixtureServer:
                 if status != 200:
                     return httpx.Response(status, json={"status": "ERROR"}, request=request)
         if path == "/v3/reference/options/contracts":
-            if request.url.params.get("cursor") == "page2":
-                return self._json("contracts_page2.json", request)
-            if request.url.params.get("expired") == "true":
-                return self._json("contracts_expired.json", request)
-            return self._json("contracts_page1.json", request)
+            return self._contracts(request)
         if path.startswith("/v3/quotes/"):
             return self._json(f"quotes_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
         if path.startswith("/v3/snapshot/options/"):
@@ -51,6 +58,28 @@ class MassiveFixtureServer:
         if path == "/benzinga/v1/earnings":
             return self._earnings(request)
         return httpx.Response(404, json={}, request=request)
+
+    def _contracts(self, request: httpx.Request) -> httpx.Response:
+        """Like the real endpoint: expiry and strike bounds filter rows on every page."""
+        params = request.url.params
+        if params.get("cursor") == "page2":
+            name = "contracts_page2.json"
+        elif params.get("expired") == "true":
+            name = "contracts_expired.json"
+        else:
+            name = "contracts_page1.json"
+        body = dict(load(name))
+        bounds = {k: v for k, v in params.items() if k in CONTRACT_BOUNDS}
+        if bounds:
+            body["results"] = [
+                r
+                for r in body["results"]  # type: ignore[attr-defined]
+                if all(CONTRACT_BOUNDS[k](r, v) for k, v in bounds.items())
+            ]
+            if body.get("next_url"):  # the real next_url carries the original query
+                query = "&".join(f"{k}={v}" for k, v in bounds.items())
+                body["next_url"] = f"{body['next_url']}&{query}"
+        return httpx.Response(200, json=body, request=request)
 
     def _earnings(self, request: httpx.Request) -> httpx.Response:
         """Like the real endpoint: ``ticker.any_of`` filters rows, ``cursor`` picks the page."""

@@ -11,8 +11,27 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-09-30
+
+`options scan` works on a live Massive key. Upgrading from 2.2.0 needs no action.
+
+### Fixed
+
+- Options close quotes cost one Massive request per contract ([0025](openspec/changes/0025-bounded-massive-options-reads/), #167).
+  The adapter used to follow the quotes endpoint's `next_url` to older quotes, so every contract
+  spent 20 requests from `options_request_budget` and then failed with
+  `options quotes stopped after 20 rows over 20 pages`.
+- Options contract reads are bounded by expiry and strike (#167). `scan`, `backtest`, `sweep` and
+  `score` read calls expiring from the day after the release through 59 days past it, with strikes
+  within 30% of the event's closes. `iv` reads each month's chain the same way. Massive receives the
+  bounds as `expiration_date.gte/lte` and `strike_price.gte/lte`, so large-cap chains no longer
+  fail with `options contracts stopped after 20,000 rows over 20 pages`. The guard, if it still
+  trips, names the underlying, the date and the bounds it sent.
+
 ### Changed
 
+- `OptionsDataSource.contracts()` takes optional keyword-only `expiry_from`, `expiry_to`,
+  `strike_min` and `strike_max` bounds (inclusive). Existing calls without them behave as before.
 - CI runs on pull requests only. A merge to `main` runs no tests: the release no longer re-runs CI, CodeQL no longer runs on push, and the landing-page Lighthouse audit runs on pull requests only. The Docker Hub push is optional and off unless the repository variable `PUBLISH_DOCKER` is `true` (#165).
 
 ## [2.2.0] - 2026-09-29

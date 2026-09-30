@@ -43,6 +43,7 @@ from sobres.data.options.base import (
     QuoteObservation,
     RequestBudget,
     content_hash,
+    within_bounds,
 )
 
 NAME = "fixture-options"
@@ -82,14 +83,30 @@ class FixtureOptionsWorld:
     def capabilities(self) -> OptionsCapabilities:
         return self._caps
 
-    def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
+    def contracts(
+        self,
+        underlying_id: str,
+        as_of: date,
+        *,
+        expiry_from: date | None = None,
+        expiry_to: date | None = None,
+        strike_min: float | None = None,
+        strike_max: float | None = None,
+    ) -> list[OptionContract]:
         seen: dict[str, OptionContract] = {}
         for rows in self.doc["quotes"].get(underlying_id, {}).values():
             for row in rows:
                 expiry = _day(row[1])
                 if row[0] not in seen and expiry >= as_of:
                     seen[row[0]] = OptionContract(row[0], underlying_id, expiry, row[2], row[3])
-        return sorted(seen.values(), key=lambda c: (c.expiry, c.right, c.strike))
+        found = within_bounds(
+            seen.values(),
+            expiry_from=expiry_from,
+            expiry_to=expiry_to,
+            strike_min=strike_min,
+            strike_max=strike_max,
+        )
+        return sorted(found, key=lambda c: (c.expiry, c.right, c.strike))
 
     def eod_quotes(
         self, contract_ids: Sequence[str], session: date, budget: RequestBudget

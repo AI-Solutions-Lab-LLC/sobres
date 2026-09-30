@@ -22,11 +22,23 @@ from datetime import date, timedelta
 from sobres.core.options.calendar import SessionCalendar, release_date, t_minus
 from sobres.core.options.models import EarningsEventVersion, OptionContract, UniverseMember
 from sobres.core.options.pipeline import ENTRY_MAX, EventInputs
-from sobres.core.options.strategy import ChainQuote, ExpiryRule, SessionSnapshot, select_expiry
+from sobres.core.options.strategy import (
+    EXPIRY_MIN_DAYS,
+    ChainQuote,
+    ExpiryRule,
+    SessionSnapshot,
+    select_expiry,
+)
 from sobres.data.options.base import OptionsDataSource, RequestBudget
 
 STRIKE_WIDTH = 3
 """Strikes kept per expiry on each side of the one nearest the underlying, plus that one."""
+STRIKE_BAND = 0.30
+"""Contracts are read from ``(1 - band) x`` the lowest to ``(1 + band) x`` the highest close
+of the event's sessions; ``STRIKE_WIDTH`` strikes each side of the money sit well inside."""
+EXPIRY_LOOKAHEAD_DAYS = 45
+"""Days past release + ``EXPIRY_MIN_DAYS`` still read: longer than a monthly cycle, so the
+expiry either rule picks is always in the window, even on a chain with no weeklies."""
 CLOSE_LOOKBACK_DAYS = 380
 """Calendar days of underlying closes read for the trend and 52-week features."""
 
@@ -136,8 +148,18 @@ def collect_event_inputs(
         first = sessions[0]
         listed = contract_cache.get((security, first))
         if listed is None:
+            around = [history[d] for d in sessions if d in history]
             listed = contract_cache[(security, first)] = _chain_contracts(
-                options.contracts(security, first), releases
+                options.contracts(
+                    security,
+                    first,
+                    expiry_from=releases[0] + timedelta(days=1),
+                    expiry_to=releases[-1]
+                    + timedelta(days=EXPIRY_MIN_DAYS + EXPIRY_LOOKAHEAD_DAYS),
+                    strike_min=min(around) * (1 - STRIKE_BAND) if around else None,
+                    strike_max=max(around) * (1 + STRIKE_BAND) if around else None,
+                ),
+                releases,
             )
         snapshots: dict[date, SessionSnapshot] = {}
         for session in sessions:

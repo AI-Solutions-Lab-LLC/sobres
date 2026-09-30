@@ -22,6 +22,7 @@ from sobres.data.options.base import (
     QuoteObservation,
     RequestBudget,
     content_hash,
+    within_bounds,
 )
 
 UNDERLYING = "XYZ"
@@ -57,9 +58,24 @@ class FakeOptionsSource:
     def capabilities(self) -> OptionsCapabilities:
         return self._caps
 
-    def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
+    def contracts(
+        self,
+        underlying_id: str,
+        as_of: date,
+        *,
+        expiry_from: date | None = None,
+        expiry_to: date | None = None,
+        strike_min: float | None = None,
+        strike_max: float | None = None,
+    ) -> list[OptionContract]:
         self._caps.require("contracts")
-        return [c for c in CONTRACTS if c.underlying_id == underlying_id]
+        return within_bounds(
+            (c for c in CONTRACTS if c.underlying_id == underlying_id),
+            expiry_from=expiry_from,
+            expiry_to=expiry_to,
+            strike_min=strike_min,
+            strike_max=strike_max,
+        )
 
     def eod_quotes(
         self, contract_ids: Sequence[str], session: date, budget: RequestBudget

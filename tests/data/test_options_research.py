@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -169,8 +170,8 @@ def test_od1_a_source_without_historical_quotes_is_refused_for_backtests(
         name = caps.name
         capabilities = caps
 
-        def contracts(self, underlying_id: str, as_of: date) -> list[OptionContract]:
-            return world.contracts(underlying_id, as_of)
+        def contracts(self, underlying_id: str, as_of: date, **bounds: Any) -> list[OptionContract]:
+            return world.contracts(underlying_id, as_of, **bounds)
 
         def eod_quotes(
             self, contract_ids: Sequence[str], session: date, budget: RequestBudget
@@ -189,3 +190,45 @@ def test_od1_a_source_without_historical_quotes_is_refused_for_backtests(
             RequestBudget(),
         )
     assert exc.value.capability == "eod_quotes" and "aggregates-only" in str(exc.value)
+
+
+class _Recording:
+    """Delegates to the world; records each contracts call, and can ignore the bounds."""
+
+    def __init__(self, world: FixtureOptionsWorld, *, honor: bool) -> None:
+        self.world, self.honor = world, honor
+        self.name, self.capabilities = world.name, world.capabilities
+        self.calls: list[dict[str, Any]] = []
+
+    def contracts(self, underlying_id: str, as_of: date, **bounds: Any) -> list[OptionContract]:
+        self.calls.append(bounds)
+        return self.world.contracts(underlying_id, as_of, **(bounds if self.honor else {}))
+
+    def eod_quotes(
+        self, contract_ids: Sequence[str], session: date, budget: RequestBudget
+    ) -> QuoteBatch:
+        return self.world.eod_quotes(contract_ids, session, budget)
+
+    def open_interest(self, contract_ids: Sequence[str], session: date) -> dict[str, int]:
+        return self.world.open_interest(contract_ids, session)
+
+
+def test_ob3_collect_bounds_every_contract_read_and_changes_no_input(
+    world: FixtureOptionsWorld,
+) -> None:
+    """OB3 Scan reads contracts near the money only: each read carries an expiry window
+    after the release and a strike band around the closes, and the inputs match a read of
+    the whole chain exactly."""
+    versions = FixtureEarnings(world).events(date(2026, 5, 1), date(2026, 9, 1))
+    members = _members(world, ["ALFA", "BRVO"])
+    bounded, whole = _Recording(world, honor=True), _Recording(world, honor=False)
+    got = collect_event_inputs(bounded, versions, members, CAL, world.closes, RequestBudget())
+    want = collect_event_inputs(whole, versions, members, CAL, world.closes, RequestBudget())
+    assert bounded.calls and all(
+        set(c) == {"expiry_from", "expiry_to", "strike_min", "strike_max"}
+        and c["expiry_from"] < c["expiry_to"]
+        and 0 < c["strike_min"] < c["strike_max"]
+        for c in bounded.calls
+    )
+    assert got.inputs == want.inputs and got.requests_spent == want.requests_spent
+    assert got.inputs  # the comparison is not vacuous
