@@ -1,12 +1,11 @@
 name: CI
 
+# Pull requests only. A merge to main runs no tests: branch protection requires
+# the PR to be up to date, so this run is on the tree that lands. Merges deploy
+# (release.yml, pages.yml). workflow_dispatch is for a manual rerun.
 on:
   pull_request:
-  push:
-    branches: [main]
-  # Callable by release.yml so a release runs the exact same gates, not a copy
-  # of them that can drift.
-  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read

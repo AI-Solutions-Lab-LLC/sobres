@@ -3,15 +3,17 @@
 Releases are **version-gated pushes to `main`**. There is no release branch and
 no manual upload step.
 
+A merge to `main` runs no tests. Branch protection requires a pull request to be up to
+date with `main` before it merges (`strict` required status checks, check `All checks
+passed`), so the PR's CI run is on the tree that lands, and a release does not rerun CI.
+Keep that setting on: it is what makes dropping the old `verify` job safe.
+
 ```
 push to main
      │
      ▼
  decide ──── version in __about__.py already on PyPI? ──yes──► report "no release"
      │ no
-     ▼
- verify ──── the full CI workflow, re-run on this exact commit
-     │
      ▼
  build  ──── sdist + wheel, twine check, version assertion
      │
@@ -20,6 +22,7 @@ push to main
      │
      ▼
  github-release ── tag v<version>, generated notes, artifacts attached
+ docker ──── optional: only when repository variable PUBLISH_DOCKER is 'true'
 ```
 
 ## Cutting a release

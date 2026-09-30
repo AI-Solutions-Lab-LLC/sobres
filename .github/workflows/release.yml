@@ -60,22 +60,9 @@ jobs:
             echo "| Publish | \`${{ steps.check.outputs.publish }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ---------------------------------------------------------------------------
-  # Re-run the full quality gate on the exact commit being released. Calling the
-  # CI workflow rather than copying its steps means the release gate cannot
-  # drift from the PR gate.
-  # ---------------------------------------------------------------------------
-  verify:
-    name: Verify
-    needs: decide
-    if: needs.decide.outputs.publish == 'true'
-    uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
-
   build:
     name: Build distributions
-    needs: [decide, verify]
+    needs: decide
     if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -150,12 +137,13 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # The container image: same commit, same version gate, the exact wheel that
-  # went to PyPI.
+  # went to PyPI. Optional: runs only when the repository variable
+  # PUBLISH_DOCKER is 'true'.
   # ---------------------------------------------------------------------------
   docker:
     name: Publish the container image
     needs: [decide, build, publish]
-    if: needs.decide.outputs.publish == 'true' && needs.decide.outputs.target == 'pypi'
+    if: needs.decide.outputs.publish == 'true' && needs.decide.outputs.target == 'pypi' && vars.PUBLISH_DOCKER == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
