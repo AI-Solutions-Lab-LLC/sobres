@@ -15,7 +15,7 @@ from __future__ import annotations
 import getpass
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Literal
 from zoneinfo import ZoneInfo
@@ -137,7 +137,7 @@ SECTOR_ETFS: dict[str, str] = {
 DEFAULT_SEED = 20260928
 
 # fmt: off
-_COLUMNS_UNIVERSE = ["ticker", "sector", "market_cap_b", "status", "reason", "cap_as_of", "sector_as_of"]  # noqa: E501
+_COLUMNS_UNIVERSE = ["ticker", "exchange", "sector", "market_cap_b", "status", "reason", "cap_as_of", "sector_as_of"]  # noqa: E501
 _COLUMNS_CALENDAR = ["ticker", "quarter", "version", "release", "session", "status", "available_at", "revised"]  # noqa: E501
 _COLUMNS_IV = ["session", "iv30", "near_expiry_days", "far_expiry_days", "reason"]
 _COLUMNS_RAMP = ["release", "contract", "iv_entry", "iv_exit", "ramp_points", "net_return_on_debit"]
@@ -195,6 +195,12 @@ _REGIME = (
     "First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): "
     "the start of the second Trump term, and under pre-regime the boundary between "
     "training and held-out data."
+)
+_MARKET = (
+    "Listing venues the universe admits. Default us: only names whose primary listing is "
+    "Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are "
+    "excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every "
+    "venue that passes the cap band and sector."
 )
 _DIVERSIFIER = (
     "A second sector to admit besides Information Technology. Default none: no sector "
@@ -267,6 +273,7 @@ class RegimeParams(Params):
 
 class SectorParams(Params):
     diversifier_sector: str = Field(default="none", description=_DIVERSIFIER)
+    market: Literal["us", "any"] = Field(default="us", description=_MARKET)
 
     @field_validator("diversifier_sector")
     @classmethod
@@ -422,6 +429,8 @@ def parameter_line(p: dict[str, Any]) -> str:
         parts.append(f"training {p['training']} from {p['regime_start']}")
     if "diversifier_sector" in p:
         parts.append(f"diversifier sector {p['diversifier_sector']}")
+    if "market" in p:
+        parts.append(f"market {p['market']}")
     if "threshold" in p:
         parts.append(f"threshold {p['threshold']:.2f} ({p['threshold_state']})")
     return "parameters: " + ", ".join(parts)
@@ -447,6 +456,7 @@ def _regime_parameters(p: RegimeParams, sector: SectorParams) -> dict[str, Any]:
         "training": p.training,
         "regime_start": p.regime_start.isoformat(),
         "diversifier_sector": sector.diversifier_sector,
+        "market": sector.market,
     }
 
 
@@ -473,9 +483,9 @@ def _history_start(training: TrainingMode, regime_start: date) -> date:
     return regime_start if training == "current-regime" else DEFAULT_HISTORY_START_PRE_REGIME
 
 
-def _universe_config(sector: str, history_start: date) -> UniverseConfig:
+def _universe_config(sector: str, history_start: date, market: str = "us") -> UniverseConfig:
     sectors = DEFAULT_SECTORS if sector == "none" else (*DEFAULT_SECTORS, sector)
-    return UniverseConfig(CAP_MIN, CAP_MAX, sectors, history_start)
+    return UniverseConfig(CAP_MIN, CAP_MAX, sectors, history_start, us_only=market == "us")
 
 
 def _num(value: float | None, digits: int = 6) -> float | None:
@@ -507,6 +517,7 @@ def _load(
     history_start: date,
     forward: tuple[date, date] | None = None,
     as_of: date | None = None,
+    market: str = "us",
 ) -> Loaded:
     """Fetch events, resolve the universe, then collect the sessions each event needs.
 
@@ -524,7 +535,7 @@ def _load(
             hint="widen the window (--horizon-days, --from/--to, --start/--end), "
             "or check the earnings provider with `sobres doctor`",
         )
-    universe = _universe_config(sector, history_start)
+    universe = _universe_config(sector, history_start, market)
     names = sorted({v.security_id for v in fetched})
     source = ctx.universe_source()
     members, missing = source.members(names, as_of if forward is not None and as_of else end)
@@ -733,6 +744,7 @@ class OptionsUniverseParams(SectorParams):
 class OptionsUniverseTable(OptionsTable):
     column_kinds: ClassVar[dict[str, str]] = {
         "ticker": "text",
+        "exchange": "text",
         "sector": "text",
         "status": "text",
         "reason": "text",
@@ -782,10 +794,8 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         last = getattr(source, "last_refusal", None)
         if last is not None:
             raise last
-    cfg = _universe_config(p.diversifier_sector, DEFAULT_REGIME_START)
-    cfg = UniverseConfig(
-        p.cap_min, None if p.no_cap_ceiling else p.cap_max, cfg.sectors, cfg.study_start
-    )
+    cfg = _universe_config(p.diversifier_sector, DEFAULT_REGIME_START, p.market)
+    cfg = replace(cfg, cap_min=p.cap_min, cap_max=None if p.no_cap_ceiling else p.cap_max)
     resolved = resolve_universe(members, cfg)
     by_id = {m.security_id: m for m in members}
     rows: list[dict[str, Any]] = []
@@ -794,6 +804,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         rows.append(
             {
                 "ticker": m.security_id,
+                "exchange": m.exchange,
                 "sector": m.sector,
                 "market_cap_b": round(m.market_cap / 1e9, 3),
                 "status": "excluded" if reason else "included",
@@ -805,6 +816,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
     rows.extend(
         {
             "ticker": t,
+            "exchange": None,
             "sector": None,
             "market_cap_b": None,
             "status": "unavailable",
@@ -835,7 +847,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
     return OptionsUniverseTable(
         rows=rows,
         columns=_COLUMNS_UNIVERSE,
-        parameters={"diversifier_sector": p.diversifier_sector},
+        parameters={"diversifier_sector": p.diversifier_sector, "market": p.market},
         notes=notes,
         coverage=coverage,
         band_counts=band_counts(members, cfg),
@@ -1495,6 +1507,7 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         tickers=p.tickers,
         sector=p.diversifier_sector,
         history_start=history,
+        market=p.market,
         forward=(first, last),
         as_of=as_of,
     )
@@ -1688,6 +1701,7 @@ def backtest(p: OptionsBacktestParams, ctx: Context) -> OptionsBacktestTable:
         tickers=p.tickers,
         sector=p.diversifier_sector,
         history_start=history,
+        market=p.market,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     events = split_events(loaded.inputs, loaded.calendar)
@@ -1923,6 +1937,7 @@ def sweep(p: OptionsSweepParams, ctx: Context) -> OptionsSweepTable:
         tickers=p.tickers,
         sector=p.diversifier_sector,
         history_start=history,
+        market=p.market,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     grid = exploration_grid() if p.exploration else default_grid()
@@ -2095,6 +2110,7 @@ def score(p: OptionsScoreParams, ctx: Context) -> OptionsScoreTable:
         tickers=p.tickers,
         sector=p.diversifier_sector,
         history_start=history,
+        market=p.market,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     events = split_events(loaded.inputs, loaded.calendar)

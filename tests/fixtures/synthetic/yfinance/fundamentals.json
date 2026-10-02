@@ -12,7 +12,9 @@
       "trailingPE": 33.2,
       "priceToBook": 48.1,
       "dividendYield": 0.0044,
-      "currency": "USD"
+      "currency": "USD",
+      "exchange": "NMS",
+      "fullExchangeName": "NasdaqGS"
     },
     "MSFT": {
       "quoteType": "EQUITY",
@@ -22,7 +24,9 @@
       "trailingPE": 35.7,
       "priceToBook": 11.9,
       "dividendYield": 0.0072,
-      "currency": "USD"
+      "currency": "USD",
+      "exchange": "NMS",
+      "fullExchangeName": "NasdaqGS"
     },
     "NVDA": {
       "quoteType": "EQUITY",
@@ -32,7 +36,9 @@
       "trailingPE": 54.0,
       "priceToBook": 51.3,
       "dividendYield": 0.0003,
-      "currency": "USD"
+      "currency": "USD",
+      "exchange": "NMS",
+      "fullExchangeName": "NasdaqGS"
     },
     "JNJ": {
       "quoteType": "EQUITY",
@@ -42,7 +48,9 @@
       "trailingPE": 22.4,
       "priceToBook": 5.3,
       "dividendYield": 0.031,
-      "currency": "USD"
+      "currency": "USD",
+      "exchange": "NYQ",
+      "fullExchangeName": "NYSE"
     },
     "XOM": {
       "quoteType": "EQUITY",
@@ -52,7 +60,9 @@
       "trailingPE": 13.6,
       "priceToBook": 1.8,
       "dividendYield": 0.035,
-      "currency": "USD"
+      "currency": "USD",
+      "exchange": "NYQ",
+      "fullExchangeName": "NYSE"
     },
     "VOD.L": {
       "quoteType": "EQUITY",
@@ -62,7 +72,9 @@
       "trailingPE": null,
       "priceToBook": 0.4,
       "dividendYield": 0.055,
-      "currency": "GBp"
+      "currency": "GBp",
+      "exchange": "LSE",
+      "fullExchangeName": "London"
     }
   }
 }

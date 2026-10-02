@@ -168,7 +168,7 @@ shows the backoff schedule a throttled run will follow.
 ### The workflow
 
 ```bash
-sobres options universe                      # names the strategy may trade
+sobres options universe                      # names the strategy may trade (US listings only; --market any to widen)
 sobres options calendar                      # earnings events with every retained revision
 sobres options sweep --end 2026-06-30        # the pre-registered grid, every cell reported
 sobres options evaluate 1 --reason "rule"    # record whether a saved version passes your stated rule

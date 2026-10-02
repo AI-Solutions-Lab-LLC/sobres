@@ -133,7 +133,7 @@ def test_eo12_contract_selection_by_delta_and_expiry_rule() -> None:
 
 def _request(**kw: object) -> EntryRequest:
     base = EntryRequest(
-        member=UniverseMember("AAA", "Information Technology", 50e9),
+        member=UniverseMember("AAA", "Information Technology", 50e9, us_listed=True),
         event=_event(),
         entry_session=CAL.session_before(RELEASE, 10),
         exit_session=CAL.session_before(RELEASE, 1),
@@ -234,9 +234,9 @@ def test_eo13_universe_by_market_cap_sector_and_study_window() -> None:
     """EO13 Universe by market cap, sector and study window."""
     snaps = _snaps(_request().entry_session)
     cases = {
-        "cap_below_band": UniverseMember("AAA", "Information Technology", 4e9),
-        "cap_above_band": UniverseMember("AAA", "Information Technology", 250e9),
-        "sector_excluded": UniverseMember("AAA", "Energy", 50e9),
+        "cap_below_band": UniverseMember("AAA", "Information Technology", 4e9, us_listed=True),
+        "cap_above_band": UniverseMember("AAA", "Information Technology", 250e9, us_listed=True),
+        "sector_excluded": UniverseMember("AAA", "Energy", 50e9, us_listed=True),
     }
     for reason, member in cases.items():
         d = decide_entry(_request(member=member), snaps, CAL)
@@ -244,7 +244,9 @@ def test_eo13_universe_by_market_cap_sector_and_study_window() -> None:
     # a diversifier sector passed in the config is allowed through
     cfg = UniverseConfig(sectors=("Information Technology", "Health Care"))
     ok = decide_entry(
-        _request(member=UniverseMember("AAA", "Health Care", 50e9), universe=cfg), snaps, CAL
+        _request(member=UniverseMember("AAA", "Health Care", 50e9, us_listed=True), universe=cfg),
+        snaps,
+        CAL,
     )
     assert ok.enter
     # an event before the study window is excluded with its own reason

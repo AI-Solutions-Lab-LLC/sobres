@@ -906,8 +906,9 @@ class YFRateLimitError(Exception):
 class _RefusingYahoo:
     """A yfinance stand-in that throttles the named symbols on every call."""
 
-    def __init__(self, refuse: set[str]) -> None:
+    def __init__(self, refuse: set[str], venues: dict[str, dict[str, Any]] | None = None) -> None:
         self.refuse = refuse
+        self.venues = venues or {}
         self.calls: dict[str, int] = {}
 
     def history(self, ticker: str, start: date, end: date) -> Any:
@@ -917,7 +918,9 @@ class _RefusingYahoo:
         self.calls[ticker] = self.calls.get(ticker, 0) + 1
         if ticker in self.refuse:
             raise YFRateLimitError("Too Many Requests. Rate limited.")
-        return {"quoteType": "EQUITY", "sector": "Financial Services", "marketCap": 6e10}
+        info = {"quoteType": "EQUITY", "sector": "Financial Services", "marketCap": 6e10}
+        info.update(self.venues.get(ticker, {"exchange": "NYQ", "fullExchangeName": "NYSE"}))
+        return info
 
 
 def _universe_ctx(make_context: Callable[..., Any], source: _RefusingYahoo) -> Any:
@@ -926,15 +929,68 @@ def _universe_ctx(make_context: Callable[..., Any], source: _RefusingYahoo) -> A
     return ctx
 
 
-def _run_universe(ctx: Any, *tickers: str) -> Any:
+def _run_universe(ctx: Any, *tickers: str, market: str = "us") -> Any:
     from sobres.cli.commands.options import OptionsUniverseParams, universe
 
     return universe(
         OptionsUniverseParams(
-            tickers=list(tickers), as_of=date(2026, 9, 1), diversifier_sector="financials"
+            tickers=list(tickers),
+            as_of=date(2026, 9, 1),
+            diversifier_sector="financials",
+            market=market,  # type: ignore[arg-type]
         ),
         ctx,
     )
+
+
+# --- US-listed universe (0026) -----------------------------------------------------------
+
+_VENUES: dict[str, dict[str, Any]] = {
+    "JPM": {"exchange": "NYQ", "fullExchangeName": "NYSE"},
+    "SOFI": {"exchange": "NMS", "fullExchangeName": "NasdaqGS"},
+    "TCEHY": {"exchange": "PNK", "fullExchangeName": "OTC Markets OTCPK"},
+    "NESN.SW": {"exchange": "EBS", "fullExchangeName": "Swiss"},
+    "OLD": {"exchange": None},
+}
+
+
+def test_ul5_universe_names_the_venue_and_the_listing_reason(
+    make_context: Callable[..., Any],
+) -> None:
+    """Scenario: UL5 `options universe` names the venue and the listing reason."""
+    source = _RefusingYahoo(set(), _VENUES)
+    result = _run_universe(_universe_ctx(make_context, source), *_VENUES)
+    assert result.columns[:2] == ["ticker", "exchange"]
+    by = {r["ticker"]: r for r in result.rows}
+    assert by["JPM"]["status"] == "included" and by["JPM"]["exchange"] == "NYQ"
+    assert by["SOFI"]["status"] == "included" and by["SOFI"]["exchange"] == "NMS"
+    assert (by["TCEHY"]["status"], by["TCEHY"]["reason"]) == ("excluded", "not_us_listed")
+    assert by["TCEHY"]["exchange"] == "PNK"
+    assert by["NESN.SW"]["reason"] == "not_us_listed" and by["NESN.SW"]["exchange"] == "EBS"
+    assert by["OLD"]["status"] == "excluded" and by["OLD"]["reason"] == "listing_unknown"
+    assert result.coverage == {"included": 2, "not_us_listed": 2, "listing_unknown": 1}
+    assert result.parameters["market"] == "us"
+    assert all(source.calls[t] == 1 for t in _VENUES)  # the venue cost no extra read
+
+
+def test_ul4_market_any_restores_every_venue(make_context: Callable[..., Any]) -> None:
+    """Scenario: UL4 `--market any` admits every venue."""
+    source = _RefusingYahoo(set(), _VENUES)
+    result = _run_universe(_universe_ctx(make_context, source), *_VENUES, market="any")
+    assert {r["ticker"] for r in result.rows if r["status"] == "included"} == set(_VENUES)
+    assert result.coverage == {"included": 5}
+    assert result.parameters["market"] == "any"
+
+
+def test_ul5_market_default_is_us_in_help_and_in_the_synthetic_world(cli: Cli) -> None:
+    """Scenario: UL5 `options universe` names the venue and the listing reason."""
+    assert "Default us" in " ".join(cli("options", "universe", "--help").stdout.split())
+    doc = _json(cli, "options", "universe", "--as-of", "2026-05-01")
+    assert doc["parameters"]["market"] == "us"
+    assert {r["exchange"] for r in _rows(doc)} == {"NMS"}
+    assert doc["coverage"] == {"included": 3, "sector_excluded": 1}
+    scan = _json(cli, "options", "scan", "--as-of", "2026-05-01")
+    assert scan["parameters"]["market"] == "us"
 
 
 def test_universe_degrades_per_name_when_yfinance_refuses(

@@ -7,7 +7,7 @@ math. A cap or sector taken from today's data carries its flag into the result.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from sobres.core.options.models import UniverseMember
@@ -25,6 +25,8 @@ class UniverseConfig:
     cap_max: float | None = CAP_MAX
     sectors: tuple[str, ...] = DEFAULT_SECTORS
     study_start: date = STUDY_START
+    us_only: bool = True
+    """Admit only names whose primary listing is a US exchange (0026)."""
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,12 @@ class UniverseResult:
 
 
 def exclusion_reason(member: UniverseMember, config: UniverseConfig) -> str | None:
+    """The first gate the name fails: listing, then sector, then cap; ``None`` when admitted."""
+    if config.us_only:
+        if member.us_listed is None:
+            return "listing_unknown"
+        if not member.us_listed:
+            return "not_us_listed"
     if member.sector not in config.sectors:
         return "sector_excluded"
     if member.market_cap < config.cap_min:
@@ -88,7 +96,7 @@ def band_counts(
     """Eligible names at each cap ceiling, so owners can see how a ceiling changes the list."""
     out: dict[str, int] = {}
     for ceiling in ceilings:
-        trial = UniverseConfig(config.cap_min, ceiling, config.sectors, config.study_start)
+        trial = replace(config, cap_max=ceiling)
         label = "no_ceiling" if ceiling is None else f"{ceiling / 1e9:g}B"
         out[label] = sum(exclusion_reason(m, trial) is None for m in members)
     return out

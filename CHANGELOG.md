@@ -11,6 +11,20 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-10-01
+
+The options universe is US-listed only. Upgrading from 2.2.1 needs no action; a run that relied on an OTC or foreign name passes `--market any`.
+
+### Changed
+
+- The options universe admits US-listed names only ([0026](openspec/changes/0026-us-listed-universe/), #170).
+  `options universe`, `scan`, `backtest`, `sweep` and `score` keep a name only when its primary
+  listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX. OTC and foreign listings are
+  excluded as `not_us_listed`, a name with no venue as `listing_unknown`, and both are counted in
+  `coverage`. The venue comes from the same yfinance fundamentals read that supplies market cap and
+  sector, so no extra request is spent. `--market any` restores the previous behavior.
+  `options universe` shows an `exchange` column.
+
 ## [2.2.1] - 2026-09-30
 
 `options scan` works on a live Massive key. Upgrading from 2.2.0 needs no action.

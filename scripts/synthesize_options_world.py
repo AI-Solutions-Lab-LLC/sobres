@@ -67,7 +67,15 @@ def main() -> None:
     calendar = nyse_calendar(range(2024, 2028))
     members, events, closes, quotes = [], [], {}, {}
     for ticker, (sector, cap, first, session, start, bias) in TICKERS.items():
-        members.append({"security_id": ticker, "sector": sector, "market_cap": cap})
+        members.append(
+            {
+                "security_id": ticker,
+                "sector": sector,
+                "market_cap": cap,
+                "exchange": "NMS",  # every synthetic name is Nasdaq-listed (0026)
+                "us_listed": True,
+            }
+        )
         release_dates = []
         for q in range(QUARTERS):
             month = first.month + 3 * q

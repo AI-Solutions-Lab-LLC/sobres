@@ -75,6 +75,10 @@ class Fundamentals:
     price_to_book: float | None
     dividend_yield: float | None
     currency: str | None
+    exchange: str | None = None
+    """The vendor's listing-venue code (``NMS``, ``NYQ``, ``PNK``, ``EBS``...), as reported."""
+    exchange_name: str | None = None
+    """The vendor's ``fullExchangeName`` for that code (``NasdaqGS``, ``NYSE``, ``Swiss``...)."""
 
     def as_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
@@ -369,4 +373,6 @@ def parse_fundamentals(symbol: str, info: dict[str, Any]) -> Fundamentals:
         price_to_book=num("priceToBook"),
         dividend_yield=num("dividendYield"),
         currency=info.get("currency"),
+        exchange=info.get("exchange"),
+        exchange_name=info.get("fullExchangeName"),
     )

@@ -33,6 +33,20 @@ GICS_BY_YFINANCE: dict[str, str] = {
 GICS_SECTORS: tuple[str, ...] = tuple(sorted(set(GICS_BY_YFINANCE.values())))
 """The eleven GICS sectors ``--diversifier-sector`` may name."""
 
+# yfinance ``info["exchange"]`` codes of the US listing venues (0026). Observed live
+# 2026-10-01: NMS NasdaqGS, NCM NasdaqCM, NYQ NYSE, PCX NYSEArca; NGM NasdaqGM, ASE NYSE
+# American and BTS Cboe BZX are Yahoo's codes for the other venues. OTC (``PNK``) and every
+# foreign exchange (``EBS``, ``JPX``, ``LSE``...) are outside the set. ``market`` is not
+# usable: Yahoo reports ``us_market`` for OTC names too.
+US_LISTING_EXCHANGES: frozenset[str] = frozenset({"NMS", "NGM", "NCM", "NYQ", "ASE", "PCX", "BTS"})
+
+
+def us_listed(exchange: str | None) -> bool | None:
+    """Whether a vendor venue code is a US listing; ``None`` when the vendor gave no code."""
+    if not exchange:
+        return None
+    return exchange.upper() in US_LISTING_EXCHANGES
+
 
 class UniverseSource(Protocol):
     name: str
@@ -80,6 +94,8 @@ class FundamentalsUniverseSource:
                     cap_as_of="today",
                     sector_as_of="today",
                     source=self.name,
+                    exchange=getattr(info, "exchange", None),
+                    us_listed=us_listed(getattr(info, "exchange", None)),
                 )
             )
         return found, missing

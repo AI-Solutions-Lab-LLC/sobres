@@ -2852,6 +2852,16 @@
             "title": "Kelly Fraction",
             "type": "number"
           },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
           "per_name_cap": {
             "default": 0.05,
             "description": "Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.",
@@ -3505,6 +3515,16 @@
             "title": "Kelly Fraction",
             "type": "number"
           },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
           "per_name_cap": {
             "default": 0.05,
             "description": "Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.",
@@ -3847,6 +3867,16 @@
             "title": "Kelly Fraction",
             "type": "number"
           },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
           "per_name_cap": {
             "default": 0.05,
             "description": "Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.",
@@ -3993,6 +4023,16 @@
             "description": "Last release date to include. Default: today.",
             "title": "End"
           },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
           "regime_start": {
             "default": "2025-01-20",
             "description": "First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.",
@@ -4110,6 +4150,16 @@
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
             "title": "Kelly Fraction",
             "type": "number"
+          },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
           },
           "per_name_cap": {
             "default": 0.05,
@@ -4295,6 +4345,16 @@
             "default": "none",
             "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
             "title": "Diversifier Sector",
+            "type": "string"
+          },
+          "market": {
+            "default": "us",
+            "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
             "type": "string"
           },
           "no_cap_ceiling": {
