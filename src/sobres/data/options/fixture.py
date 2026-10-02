@@ -172,7 +172,12 @@ class FixtureOptionsWorld:
         table = {m["security_id"]: m for m in self.doc["members"]}
         found = [
             UniverseMember(
-                t, table[t]["sector"], float(table[t]["market_cap"]), source=UNIVERSE_NAME
+                t,
+                table[t]["sector"],
+                float(table[t]["market_cap"]),
+                source=UNIVERSE_NAME,
+                exchange=table[t].get("exchange"),
+                us_listed=table[t].get("us_listed"),
             )
             for t in tickers
             if t in table

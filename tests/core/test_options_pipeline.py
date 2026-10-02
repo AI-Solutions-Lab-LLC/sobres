@@ -51,7 +51,7 @@ from sobres.core.options.universe import UniverseConfig
 
 CAL: SessionCalendar = nyse_calendar(range(2024, 2028))
 HISTORY = date(2025, 1, 20)
-MEMBER = UniverseMember("TST", "Information Technology", 50e9)
+MEMBER = UniverseMember("TST", "Information Technology", 50e9, us_listed=True)
 UNIVERSE = UniverseConfig()
 
 

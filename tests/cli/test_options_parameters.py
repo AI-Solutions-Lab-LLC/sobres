@@ -168,7 +168,7 @@ SLEEVE_FIELDS = (
     "sleeve", "account_equity", "sleeve_usd", "allow_large_sleeve", "per_name_cap", "sizing",
     "kelly_fraction",
 )  # fmt: skip
-REGIME_FIELDS = ("training", "regime_start", "diversifier_sector")
+REGIME_FIELDS = ("training", "regime_start", "diversifier_sector", "market")
 
 
 @pytest.mark.parametrize(
@@ -179,7 +179,7 @@ REGIME_FIELDS = ("training", "regime_start", "diversifier_sector")
         ("options.scan", (*SLEEVE_FIELDS, *REGIME_FIELDS, "threshold")),
         ("options.score", REGIME_FIELDS),
         ("options.recommendations", ("threshold",)),
-        ("options.universe", ("diversifier_sector",)),
+        ("options.universe", ("diversifier_sector", "market")),
     ],
 )
 def test_help_states_defaults(command: str, expected: tuple[str, ...], cli: Cli) -> None:
@@ -211,6 +211,7 @@ def test_help_names_the_specific_defaults(cli: Cli) -> None:
     assert "Default current-regime" in by_name["training"]["help"]
     assert "2025-01-20" in by_name["regime_start"]["help"]
     assert "Default none" in by_name["diversifier_sector"]["help"]
+    assert "Default us" in by_name["market"]["help"]
     assert "Default fixed-cap" in by_name["sizing"]["help"]
     assert "Default 0.25" in by_name["kelly_fraction"]["help"]
     assert by_name["sleeve"]["default"] == 0.05 and by_name["per_name_cap"]["default"] == 0.05

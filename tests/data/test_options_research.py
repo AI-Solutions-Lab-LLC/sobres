@@ -127,20 +127,30 @@ def test_a_request_budget_truncates_the_run_and_says_so(world: FixtureOptionsWor
     assert any(reason == "request_budget_exhausted" for reason in out.skipped.values())
 
 
+class _Info:
+    def __init__(self, sector: str | None, cap: float | None, exchange: str | None = None) -> None:
+        self.sector, self.market_cap, self.exchange = sector, cap, exchange
+
+
+class _Prices:
+    def __init__(self, table: dict[str, _Info]) -> None:
+        self.table = table
+        self.calls: list[str] = []
+
+    def get_fundamentals(self, ticker: str) -> _Info | None:
+        self.calls.append(ticker)
+        return self.table.get(ticker)
+
+
 def test_fundamentals_source_flags_every_member_as_of_today() -> None:
-    class Info:
-        def __init__(self, sector: str | None, cap: float | None) -> None:
-            self.sector, self.market_cap = sector, cap
-
-    class Prices:
-        def get_fundamentals(self, ticker: str) -> Info | None:
-            return {
-                "AAA": Info("Technology", 50e9),
-                "BBB": Info("Healthcare", 20e9),
-                "CCC": Info(None, 9e9),
-            }.get(ticker)
-
-    found, missing = FundamentalsUniverseSource(Prices()).members(
+    prices = _Prices(
+        {
+            "AAA": _Info("Technology", 50e9),
+            "BBB": _Info("Healthcare", 20e9),
+            "CCC": _Info(None, 9e9),
+        }
+    )
+    found, missing = FundamentalsUniverseSource(prices).members(
         ["AAA", "BBB", "CCC", "DDD"], date(2026, 9, 1)
     )
     assert {m.security_id: m.sector for m in found} == {
@@ -150,6 +160,37 @@ def test_fundamentals_source_flags_every_member_as_of_today() -> None:
     assert all(m.cap_as_of == "today" and m.sector_as_of == "today" for m in found)
     assert missing == ["CCC", "DDD"]
     assert "Information Technology" in GICS_SECTORS and len(GICS_SECTORS) == 11
+
+
+def test_ul3_the_source_sets_us_listed_from_the_venue_code() -> None:
+    """Scenario: UL3 The venue comes with the fundamentals."""
+    from sobres.data.universe import US_LISTING_EXCHANGES, us_listed
+
+    assert sorted(US_LISTING_EXCHANGES) == ["ASE", "BTS", "NCM", "NGM", "NMS", "NYQ", "PCX"]
+    assert all(us_listed(code) is True for code in US_LISTING_EXCHANGES)
+    assert us_listed("nyq") is True  # case does not matter
+    assert us_listed("PNK") is False and us_listed("EBS") is False and us_listed("JPX") is False
+    assert us_listed(None) is None and us_listed("") is None
+
+    prices = _Prices(
+        {
+            "AAPL": _Info("Technology", 3400e9, "NMS"),
+            "TCEHY": _Info("Communication Services", 500e9, "PNK"),
+            "NESN.SW": _Info("Consumer Defensive", 250e9, "EBS"),
+            "OLD": _Info("Technology", 50e9, None),
+        }
+    )
+    found, missing = FundamentalsUniverseSource(prices).members(
+        ["AAPL", "TCEHY", "NESN.SW", "OLD"], date(2026, 10, 1)
+    )
+    assert missing == []
+    assert {m.security_id: (m.exchange, m.us_listed) for m in found} == {
+        "AAPL": ("NMS", True),
+        "TCEHY": ("PNK", False),
+        "NESN.SW": ("EBS", False),
+        "OLD": (None, None),
+    }
+    assert prices.calls == ["AAPL", "TCEHY", "NESN.SW", "OLD"]  # one fundamentals read each
 
 
 def test_a_missing_world_file_is_a_provider_error(tmp_path: Path) -> None:

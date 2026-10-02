@@ -336,3 +336,22 @@ def test_the_pacer_spaces_a_loop_of_lookups() -> None:
     for symbol in ("A", "B", "C"):
         provider.get_fundamentals(symbol)
     assert waits == [0.5, 0.5]
+
+
+def test_ul3_fundamentals_carry_the_listing_venue() -> None:
+    """Scenario: UL3 The venue comes with the fundamentals."""
+    from sobres.data.yfinance_provider import parse_fundamentals
+
+    info = {
+        "sector": "Technology",
+        "marketCap": 3.4e12,
+        "currency": "USD",
+        "exchange": "NMS",
+        "fullExchangeName": "NasdaqGS",
+    }
+    parsed = parse_fundamentals("aapl", info)
+    assert parsed.symbol == "AAPL"
+    assert parsed.exchange == "NMS" and parsed.exchange_name == "NasdaqGS"
+    bare = parse_fundamentals("OLD", {"sector": "Technology", "marketCap": 5e10})
+    assert bare.exchange is None and bare.exchange_name is None
+    assert "exchange" in parsed.as_dict() and "exchange_name" in parsed.as_dict()

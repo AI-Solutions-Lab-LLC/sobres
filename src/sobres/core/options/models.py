@@ -104,6 +104,10 @@ class UniverseMember:
     cap_as_of: AsOf = "point-in-time"
     sector_as_of: AsOf = "point-in-time"
     source: str = ""
+    exchange: str | None = None
+    """The listing-venue code the source reported, for display; ``None`` when it had none."""
+    us_listed: bool | None = None
+    """Whether the primary listing is a US exchange; ``None`` when the source cannot say."""
 
 
 @dataclass(frozen=True)
