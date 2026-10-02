@@ -3564,6 +3564,13 @@ export interface components {
              */
             kelly_fraction: number;
             /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
              * Per Name Cap
              * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
              * @default 0.05
@@ -3957,6 +3964,13 @@ export interface components {
              */
             kelly_fraction: number;
             /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
              * Per Name Cap
              * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
              * @default 0.05
@@ -4157,6 +4171,13 @@ export interface components {
              */
             kelly_fraction: number;
             /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
              * Per Name Cap
              * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
              * @default 0.05
@@ -4243,6 +4264,13 @@ export interface components {
              */
             end?: string | null;
             /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
              * Regime Start
              * Format: date
              * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
@@ -4323,6 +4351,13 @@ export interface components {
              * @default 0.25
              */
             kelly_fraction: number;
+            /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
             /**
              * Per Name Cap
              * @description Most one name may take, as a fraction of the sleeve. Default 0.05: never more than 5% of the sleeve on a single name. Refused above 0.10, with no override.
@@ -4439,6 +4474,13 @@ export interface components {
              * @default none
              */
             diversifier_sector: string;
+            /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
             /**
              * No Cap Ceiling
              * @description Admit any market cap above --cap-min. Default off.
