@@ -16,5 +16,6 @@ One branch, one PR, `Closes #170`.
       `::test_ul4_market_any_restores_every_venue`,
       `tests/cli/test_options_parameters.py::test_help_states_defaults`
 - [x] **5. Docs: `docs/INSTALLATION.md` workflow note, `CHANGELOG.md` Unreleased**
+- [x] **6. Release 2.3.0: `__version__`, `CHANGELOG.md`**
 - [x] **V1. Verification**: `pytest -m "not network"`, `ruff check`, `ruff format --check`, `mypy`;
       live `options universe --tickers AAPL JPM TCEHY NESN.SW` on this machine (not CI).

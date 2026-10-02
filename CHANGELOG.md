@@ -11,6 +11,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-10-01
+
+The options universe is US-listed only. Upgrading from 2.2.1 needs no action; a run that relied on an OTC or foreign name passes `--market any`.
+
 ### Changed
 
 - The options universe admits US-listed names only ([0026](openspec/changes/0026-us-listed-universe/), #170).
