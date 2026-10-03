@@ -2846,6 +2846,17 @@
             "title": "Expiry",
             "type": "string"
           },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
           "kelly_fraction": {
             "default": 0.25,
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
@@ -3509,6 +3520,17 @@
             "minimum": 8.0,
             "title": "Horizon Days"
           },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
           "kelly_fraction": {
             "default": 0.25,
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
@@ -3861,6 +3883,17 @@
             "minimum": 8.0,
             "title": "Horizon Days"
           },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
           "kelly_fraction": {
             "default": 0.25,
             "description": "Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.",
@@ -4023,6 +4056,17 @@
             "description": "Last release date to include. Default: today.",
             "title": "End"
           },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
           "market": {
             "default": "us",
             "description": "Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.",
@@ -4144,6 +4188,17 @@
             "description": "Run the finer exploration grid. Default off: the pre-registered grid is the only evidence. An exploration run is labelled so in every artifact, is not saved as a model version, and is refused as evidence for a threshold or a promotion.",
             "title": "Exploration",
             "type": "boolean"
+          },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
           },
           "kelly_fraction": {
             "default": 0.25,
@@ -4345,6 +4400,17 @@
             "default": "none",
             "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
             "title": "Diversifier Sector",
+            "type": "string"
+          },
+          "index": {
+            "default": "nasdaq100",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
             "type": "string"
           },
           "market": {
