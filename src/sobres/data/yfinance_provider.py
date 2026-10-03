@@ -37,10 +37,21 @@ from sobres.data.ratelimit import (
     RetryPolicy,
     call_with_retry,
     classify_yfinance,
+    describe,
 )
 from sobres.observability import get_logger, span
 
 PROVIDER_NAME = "yfinance"
+YAHOO_TIMEOUT_S = 30.0
+"""Seconds one Yahoo history read may take (0027). yfinance 1.7 bounds its ``info`` read at
+30 s itself (``YfData.get(timeout=30)``) and exposes no argument for it."""
+FUNDAMENTALS_DATASET = "fundamentals"
+THROTTLE_HINT = (
+    "wait 15 to 60 minutes before retrying (cached fundamentals are reused for 7 days, so a "
+    "retry asks Yahoo only for what is missing; use --refresh later only for fresh values); "
+    "narrow the run (options commands: --index nasdaq100, or --tickers), pass fewer tickers, "
+    "or raise yfinance_min_interval_ms"
+)
 
 T = TypeVar("T")
 
@@ -101,6 +112,9 @@ class YahooSource(Protocol):
 class LiveYahooSource:
     """The network boundary. Only this class imports ``yfinance``."""
 
+    def __init__(self, timeout_s: float = YAHOO_TIMEOUT_S) -> None:
+        self._timeout_s = timeout_s
+
     def history(self, ticker: str, start: date, end: date) -> RawHistory:
         try:
             import yfinance as yf
@@ -120,6 +134,7 @@ class LiveYahooSource:
                     auto_adjust=False,
                     actions=False,
                     raise_errors=True,
+                    timeout=self._timeout_s,
                 )
             except yf.exceptions.YFPricesMissingError:
                 # A holiday/weekend range may have no bars for a valid ticker.
@@ -205,11 +220,10 @@ class YFinanceProvider:
             self._refused.add(symbol.upper())
             self._log.warning("provider.refused", symbol=symbol, attempts=exc.attempts)
             raise RateLimitedError(
-                f"rate limited ({exc.last.reason}) for {symbol} after {exc.attempts} attempts, "
-                f"waited {exc.waited_s:.0f}s",
+                f"Yahoo throttled or stalled the request for {symbol}: "
+                f"{describe(exc.last)} after {exc.attempts} attempts, waited {exc.waited_s:.0f}s",
                 provider=self.name,
-                hint="retry with --refresh later, pass fewer tickers, or raise "
-                "yfinance_min_interval_ms",
+                hint=THROTTLE_HINT,
             ) from exc
 
     def get_prices(
@@ -264,12 +278,22 @@ class YFinanceProvider:
         """Current fundamentals, or None when the vendor has none for the symbol."""
         if ticker.upper() in self._refused:
             return None
+        symbol = ticker.upper()
+        if self._cache is not None and not self._refresh:
+            cached = self._cache.get_document(self.name, FUNDAMENTALS_DATASET, symbol)
+            if cached is not None:
+                document = cached["document"]
+                return None if document is None else Fundamentals(**document)
         with span("provider.get_fundamentals", {"provider": self.name, "symbol": ticker}):
             info = self._call(ticker, lambda: self._source.fundamentals(ticker))
-        if not info:
+        found = parse_fundamentals(ticker, info) if info else None
+        if found is None:
             self._log.info("fundamentals.missing", symbol=ticker)
-            return None
-        return parse_fundamentals(ticker, info)
+        if self._cache is not None:
+            self._cache.put_document(
+                self.name, FUNDAMENTALS_DATASET, symbol, None if found is None else found.as_dict()
+            )
+        return found
 
     def _fetch(self, symbols: Sequence[str], start: date, end: date, field: str) -> pd.DataFrame:
         columns: dict[str, pd.Series] = {}

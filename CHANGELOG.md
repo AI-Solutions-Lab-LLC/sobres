@@ -11,6 +11,40 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-10-03
+
+Options runs survive Yahoo and Massive timeouts, and the universe starts from the Nasdaq-100.
+Upgrading from 2.3.0 needs no action. A run that relied on names outside the Nasdaq-100 passes
+`--index sp500` or `--index all`.
+
+### Changed
+
+- The options universe starts from an index ([0027](openspec/changes/0027-timeouts-and-index-universe/), #173).
+  `options universe`, `scan`, `backtest`, `sweep` and `score` take `--index nasdaq100|sp500|all`,
+  default `nasdaq100`. The members are sent to the earnings calendar as its ticker filter and
+  applied before any Yahoo lookup, so a default run reads about 100 names instead of every name
+  on the calendar. `all` keeps the 2.3.0 behavior; `--tickers` is not narrowed. The constituents
+  ship in the package (Nasdaq-100: 101, S&P 500: 503, as of 2026-10-03, from Wikipedia's
+  constituent tables) and their date is printed with each result.
+  `scripts/refresh_index_constituents.py` rewrites them.
+- Yahoo fundamentals are cached for 7 days (#173). A repeat `options universe` or `scan` asks
+  Yahoo only for names it has not resolved this week. `--refresh` reads through;
+  `sobres cache clear` removes them.
+
+### Fixed
+
+- Timeouts are retried like a 429 ([0027](openspec/changes/0027-timeouts-and-index-universe/), #171).
+  A curl error 28 or curl_cffi `Timeout` from yfinance and an httpx `ReadTimeout` or
+  `ConnectTimeout` from Massive (and the keyless providers) now get the 1, 2, 4, 8 second
+  backoff instead of failing on the first attempt. The yfinance history read times out after
+  30 seconds.
+- One name's provider failure no longer ends an options run (#171). `scan`, `backtest`, `sweep`,
+  `score` and `universe` skip the name, list it as `skipped` with `rate_limited` or
+  `provider_error`, and finish. The run exits 4 only when every name failed.
+- The yfinance throttle check no longer matches a bare "429" inside a request id or a price.
+- The exhausted-retry message says Yahoo throttled or stalled the request and what to do: wait
+  15 to 60 minutes, narrow with `--index` or `--tickers`.
+
 ## [2.3.0] - 2026-10-01
 
 The options universe is US-listed only. Upgrading from 2.2.1 needs no action; a run that relied on an OTC or foreign name passes `--market any`.

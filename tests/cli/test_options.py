@@ -1143,8 +1143,195 @@ def test_full_market_scan_never_shows_the_bare_page_error(
         "SENTINEL-key", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     with pytest.raises(ProviderError) as exc:
-        _scan(ctx, as_of=date(2026, 9, 29))
+        _scan(ctx, as_of=date(2026, 9, 29), index="all")  # a full-market scan opts out (0027)
     text = str(exc.value)
     assert exc.value.exit_code == 4
     assert "200,000 rows" in text and "all tickers" in text and "--horizon-days" in text
     assert "has more than 20 pages" not in text
+
+
+# --- timeouts degrade per name; the index filter (0027) ------------------------------------
+
+
+class Timeout(Exception):  # noqa: N818 - curl_cffi's class name; the classifier keys on it
+    """Stands in for ``curl_cffi.requests.exceptions.Timeout``."""
+
+
+class _StallingYahoo(_RefusingYahoo):
+    """Times out on ``stall`` (as Yahoo does when it throttles by stalling) and fails the
+    lookup outright on ``broken``."""
+
+    def __init__(self, stall: set[str], broken: set[str] = frozenset()) -> None:  # type: ignore[assignment]
+        super().__init__(set())
+        self.stall, self.broken = stall, broken
+
+    def fundamentals(self, ticker: str) -> dict[str, Any]:
+        from sobres.core.errors import ProviderError
+
+        if ticker in self.stall:
+            self.calls[ticker] = self.calls.get(ticker, 0) + 1
+            try:
+                raise Timeout("Failed to perform, curl: (28) Operation timed out after 30001 ms")
+            except Timeout as exc:  # the live source wraps the vendor error, as here
+                raise ProviderError(f"Timeout: {exc}", provider="yfinance") from exc
+        if ticker in self.broken:
+            self.calls[ticker] = self.calls.get(ticker, 0) + 1
+            raise ProviderError("HTTPError: 404 Not Found", provider="yfinance")
+        return super().fundamentals(ticker)
+
+
+def test_rt8_universe_degrades_on_a_timeout_and_on_a_failed_lookup(
+    make_context: Callable[..., Any],
+) -> None:
+    """Scenario: RT8 The universe degrades on timeouts and provider errors per name."""
+    source = _StallingYahoo({"BAC"}, {"GONE"})
+    result = _run_universe(_universe_ctx(make_context, source), "JPM", "BAC", "GONE", "C")
+    by = {r["ticker"]: r for r in result.rows}
+    assert (by["BAC"]["status"], by["BAC"]["reason"]) == ("unavailable", "rate_limited")
+    assert (by["GONE"]["status"], by["GONE"]["reason"]) == ("unavailable", "provider_error")
+    assert by["JPM"]["status"] == "included" and by["C"]["status"] == "included"
+    assert result.coverage["rate_limited"] == 1 and result.coverage["provider_error"] == 1
+    assert "no_cap_or_sector" not in result.coverage
+    assert source.calls["BAC"] == 5 and source.calls["GONE"] == 1  # a 404 is not retried
+    assert any("Yahoo throttled or stalled the request" in n for n in result.notes)
+    assert any("1 name failed: GONE" in n for n in result.notes)
+
+
+def test_rt7_universe_with_every_lookup_failed_exits_4(make_context: Callable[..., Any]) -> None:
+    """Scenario: RT7 A failure on every name still exits 4."""
+    from sobres.core.errors import ProviderError
+
+    with pytest.raises(ProviderError) as exc:
+        _run_universe(_universe_ctx(make_context, _StallingYahoo({"JPM"}, {"BAC"})), "JPM", "BAC")
+    assert exc.value.exit_code == 4
+
+
+class _OptionsTimingOut:
+    """The synthetic world's options port, except reads for ``fail`` raise what the Massive
+    client raises once its retries on a read timeout run out."""
+
+    def __init__(self, world: Any, fail: set[str]) -> None:
+        self.world, self.fail = world, fail
+        self.name, self.capabilities = world.name, world.capabilities
+
+    def contracts(self, underlying_id: str, as_of: date, **bounds: Any) -> Any:
+        from sobres.core.errors import ProviderError
+
+        if underlying_id in self.fail:
+            raise ProviderError(
+                "options contracts throttled (timeout (ReadTimeout)) on 5 attempts, waited 15s",
+                provider="massive",
+            )
+        return self.world.contracts(underlying_id, as_of, **bounds)
+
+    def eod_quotes(self, contract_ids: Any, session: date, budget: Any) -> Any:
+        return self.world.eod_quotes(contract_ids, session, budget)
+
+    def open_interest(self, contract_ids: Any, session: date) -> Any:
+        return self.world.open_interest(contract_ids, session)
+
+
+def test_rt6_scan_with_one_timed_out_name_finishes_and_reports_it(
+    make_context: Callable[..., Any],
+) -> None:
+    """Scenario: RT6 A scan degrades per name."""
+    healthy = _scan(make_context(), as_of=date(2026, 7, 24))
+    assert "ALFA" in {r["ticker"] for r in healthy.rows} and healthy.skipped == {}
+    ctx = make_context()
+    ctx.sources["options"] = _OptionsTimingOut(ctx._options_world(), {"ALFA"})
+    table = _scan(ctx, as_of=date(2026, 7, 24))
+    assert table.skipped == {"ALFA": "provider_error"}
+    assert "ALFA" not in {r["ticker"] for r in table.rows}
+    assert {r["ticker"] for r in table.rows} == {r["ticker"] for r in healthy.rows} - {"ALFA"}
+    assert any(
+        n.startswith("1 name skipped after provider errors: ALFA (provider_error")
+        for n in table.notes
+    )
+    assert "skipped: ALFA (provider_error)" in table.header_lines()
+
+
+class _Calendar:
+    """An earnings calendar that honors the ticker filter, as the Massive adapter does, and
+    records what it was asked."""
+
+    name = "test-calendar"
+
+    def __init__(self, names: list[str], *, honor: bool = True) -> None:
+        self.names, self.honor = names, honor
+        self.asked: list[list[str] | None] = []
+
+    def events(self, start: date, end: date, *, tickers: Any = None) -> list[Any]:
+        from types import SimpleNamespace
+
+        self.asked.append(None if tickers is None else list(tickers))
+        wanted = None if tickers is None or not self.honor else set(tickers)
+        return [SimpleNamespace(security_id=n) for n in self.names if wanted is None or n in wanted]
+
+
+_CALENDAR = ["AAPL", "NVDA", "JPM", "XOM", "TCEHY"]
+
+
+def _index_universe(
+    make_context: Callable[..., Any], calendar: _Calendar, **params: Any
+) -> tuple[Any, _RefusingYahoo]:
+    from sobres.cli.commands.options import OptionsUniverseParams, universe
+
+    yahoo = _RefusingYahoo(set())
+    ctx = make_context(sources={"yfinance": yahoo, "options_world": None, "earnings": calendar})
+    ctx.sleep = lambda _s: None
+    result = universe(OptionsUniverseParams(as_of=date(2026, 9, 1), **params), ctx)
+    return result, yahoo
+
+
+def test_ix1_the_default_index_is_applied_before_any_yahoo_lookup(
+    make_context: Callable[..., Any],
+) -> None:
+    """Scenario: IX1 The default index narrows the universe before any lookup."""
+    from sobres.data.indexes import load_index
+
+    ndx = load_index("nasdaq100")
+    assert ndx is not None
+    for honor in (True, False):  # a calendar that ignores the filter is filtered again
+        calendar = _Calendar(_CALENDAR, honor=honor)
+        result, yahoo = _index_universe(make_context, calendar)
+        assert calendar.asked == [sorted(ndx.tickers)]
+        # JPM, XOM and TCEHY never reach Yahoo; the second pass is served from the cache
+        assert set(yahoo.calls) == ({"AAPL", "NVDA"} if honor else set())
+        assert {r["ticker"] for r in result.rows} == {"AAPL", "NVDA"}
+        assert result.parameters["index"] == "nasdaq100"
+        assert any(
+            n.startswith(f"index nasdaq100: {len(ndx.tickers)} Nasdaq-100") for n in result.notes
+        )
+        assert any(ndx.as_of.isoformat() in n for n in result.notes)
+
+
+def test_ix2_index_all_keeps_every_calendar_name(make_context: Callable[..., Any]) -> None:
+    """Scenario: IX2 `--index all` keeps today's behavior."""
+    calendar = _Calendar(_CALENDAR)
+    result, yahoo = _index_universe(make_context, calendar, index="all")
+    assert calendar.asked == [None] and set(yahoo.calls) == set(_CALENDAR)
+    assert result.parameters["index"] == "all"
+    assert not any(n.startswith("index ") for n in result.notes)
+    calendar = _Calendar(_CALENDAR)
+    result, _ = _index_universe(make_context, calendar, index="sp500")
+    assert {r["ticker"] for r in result.rows} == {"AAPL", "NVDA", "JPM", "XOM"}  # not TCEHY
+
+
+def test_ix4_explicit_tickers_are_not_filtered_by_the_index(
+    make_context: Callable[..., Any],
+) -> None:
+    """Scenario: IX4 `--tickers` is an explicit choice the index does not narrow."""
+    calendar = _Calendar(_CALENDAR)
+    result, yahoo = _index_universe(make_context, calendar, tickers=["JPM", "XOM"])
+    assert calendar.asked == [] and set(yahoo.calls) == {"JPM", "XOM"}
+    assert any("--index not applied" in n for n in result.notes)
+
+
+def test_ix5_index_is_on_every_universe_command_and_defaults_to_nasdaq100(cli: Cli) -> None:
+    """Scenario: IX5 `--index` is declared once for every universe-resolving command."""
+    for command in ("universe", "scan", "backtest", "sweep", "score"):
+        text = " ".join(cli("options", command, "--help").stdout.split())
+        assert "--index" in text and "Default nasdaq100" in text, command
+    assert cli("options", "universe", "--index", "dow30").exit_code == 2
+    scan = _json(cli, "options", "scan", "--as-of", "2026-05-01")
+    assert scan["parameters"]["index"] == "nasdaq100"

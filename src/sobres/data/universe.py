@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
 
-from sobres.core.errors import RateLimitedError
+from sobres.core.errors import ProviderError, RateLimitedError
 from sobres.core.options.models import UniverseMember
 
 # yfinance names sectors the Morningstar way; the study's sector names are GICS.
@@ -65,9 +65,18 @@ class FundamentalsUniverseSource:
 
     def __init__(self, prices: Any) -> None:
         self._prices = prices
-        self.last_refusal: RateLimitedError | None = None
+        self.last_refusal: ProviderError | None = None
+        """The last provider error ``members`` absorbed; re-raised when every name failed."""
         self.refused: dict[str, str] = {}
-        """Tickers the price provider rate-limited, with the last error, after ``members``."""
+        """Tickers the price provider rate-limited (or timed out on), with the error."""
+        self.failed: dict[str, str] = {}
+        """Tickers whose lookup failed with any other provider error (0027), with the error."""
+
+    def reason(self, ticker: str) -> str | None:
+        """``rate_limited`` or ``provider_error`` for a name ``members`` could not look up."""
+        if ticker in self.refused:
+            return "rate_limited"
+        return "provider_error" if ticker in self.failed else None
 
     def members(
         self, tickers: Sequence[str], as_of: date
@@ -75,12 +84,14 @@ class FundamentalsUniverseSource:
         found: list[UniverseMember] = []
         missing: list[str] = []
         self.refused = {}
+        self.failed = {}
         for ticker in tickers:
             try:
                 info = self._prices.get_fundamentals(ticker)
-            except RateLimitedError as exc:
+            except ProviderError as exc:  # one name's failure never ends the run (0027)
                 self.last_refusal = exc
-                self.refused[ticker] = str(exc)
+                bucket = self.refused if isinstance(exc, RateLimitedError) else self.failed
+                bucket[ticker] = str(exc)
                 missing.append(ticker)
                 continue
             if info is None or info.market_cap is None or not info.sector:

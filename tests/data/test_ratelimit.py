@@ -193,3 +193,90 @@ def test_partial_classifier_binds_the_clock() -> None:
     now = datetime(2026, 9, 29, tzinfo=UTC)
     classify = partial(classify_http, now=now)
     assert classify(httpx.Response(503, headers={"Retry-After": "3"})) == Throttled("503", 3.0)
+
+
+# --- timeouts are throttles (0027) -------------------------------------------------------
+
+
+class Timeout(Exception):  # noqa: N818 - curl_cffi's class name; the classifier keys on it
+    """Stands in for ``curl_cffi.requests.exceptions.Timeout``."""
+
+
+def _wrapped(inner: Exception) -> Exception:
+    """An adapter's ProviderError raised ``from`` the vendor exception, as the live code does."""
+    from sobres.core.errors import ProviderError
+
+    try:
+        try:
+            raise inner
+        except Exception as exc:
+            raise ProviderError(f"{type(exc).__name__}: {exc}", provider="p") from exc
+    except ProviderError as wrapped:
+        return wrapped
+
+
+def test_rt1_a_timeout_is_retried_on_the_backoff_schedule_then_exhausted() -> None:
+    """Scenario: RT1 A timeout is retried like a throttle."""
+    curl = Timeout(
+        "Failed to perform, curl: (28) Operation timed out after 299093 milliseconds "
+        "with 0 bytes received"
+    )
+    cases = [
+        (classify_http, httpx.ReadTimeout("timed out")),
+        (classify_http, httpx.ConnectTimeout("timed out")),
+        (classify_http, _wrapped(httpx.ReadTimeout("timed out"))),
+        (classify_yfinance, curl),
+        (classify_yfinance, _wrapped(curl)),
+    ]
+    for classify, error in cases:
+        clock = FakeClock()
+
+        def boom(error: Exception = error) -> None:
+            raise error
+
+        with pytest.raises(RetryExhausted) as info:
+            call_with_retry(
+                boom, provider="p", policy=NO_JITTER, classify=classify, sleep=clock.sleep
+            )
+        assert clock.slept == [1, 2, 4, 8], error
+        assert info.value.attempts == 5 and info.value.waited_s == 15
+        assert info.value.last.reason.startswith("timeout"), info.value.last
+
+
+def test_rt1_every_timeout_shape_is_named_and_other_failures_are_not() -> None:
+    """Scenario: RT1 A timeout is retried like a throttle (classifier half)."""
+    import requests
+
+    for error in (
+        httpx.ReadTimeout("x"),
+        httpx.ConnectTimeout("x"),
+        httpx.PoolTimeout("x"),
+        requests.exceptions.ReadTimeout("x"),
+        requests.exceptions.ConnectTimeout("x"),
+        TimeoutError("x"),
+        Timeout("curl: (28) Operation timed out"),
+        RuntimeError("Failed to perform, curl: (28) Operation timed out after 30001 ms"),
+    ):
+        for classify in (classify_http, classify_yfinance):
+            got = classify(error)
+            assert got is not None and got.reason.startswith("timeout"), (classify, error)
+    for error in (httpx.ConnectError("refused"), KeyError("AAPL"), ValueError("bad")):
+        assert classify_http(error) is None and classify_yfinance(error) is None
+
+
+def test_rt2_the_yfinance_classifier_needs_a_status_not_a_bare_429() -> None:
+    """Scenario: RT2 A 429 inside an id is not a throttle."""
+    for text in (
+        "HTTP Error 429: Too Many Requests",
+        "429 Client Error: Too Many Requests for url: https://query1.finance.yahoo.com/x",
+        "status code 429",
+        "Too Many Requests. Rate limited. Try after a while.",
+    ):
+        assert classify_yfinance(RuntimeError(text)) is not None, text
+    for text in (
+        "request id a1b429c failed: symbol not found",
+        "No data found for ticker, request 4291 (period=1y)",
+        "quote 10429 has no bid",
+        "$429.10 is outside the band",
+    ):
+        assert classify_yfinance(RuntimeError(text)) is None, text

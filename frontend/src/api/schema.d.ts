@@ -3558,6 +3558,13 @@ export interface components {
              */
             expiry: "after_14d" | "first_after";
             /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
              * @default 0.25
@@ -3958,6 +3965,13 @@ export interface components {
              */
             horizon_days?: number | null;
             /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
              * @default 0.25
@@ -4165,6 +4179,13 @@ export interface components {
              */
             horizon_days?: number | null;
             /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
              * @default 0.25
@@ -4264,6 +4285,13 @@ export interface components {
              */
             end?: string | null;
             /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
              * Market
              * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
              * @default us
@@ -4345,6 +4373,13 @@ export interface components {
              * @default false
              */
             exploration: boolean;
+            /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
             /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
@@ -4474,6 +4509,13 @@ export interface components {
              * @default none
              */
             diversifier_sector: string;
+            /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
             /**
              * Market
              * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.

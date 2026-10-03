@@ -336,6 +336,24 @@ class Context:
 
         return FundamentalsUniverseSource(self.price_provider())
 
+    def index_members(self, index: str) -> Any:
+        """The ``--index`` membership (0027): None for ``all``; the synthetic world's own
+        names when a fixture world is configured (it stands in for every index); otherwise
+        the constituents file bundled with the package."""
+        if index == "all":
+            return None
+        if "index" in self.sources:
+            return self.sources["index"]
+        world = self._options_world()
+        if world is not None:
+            from sobres.data.indexes import IndexMembership, canonical
+
+            ids = frozenset(canonical(str(m["security_id"])) for m in world.doc["members"])
+            return IndexMembership(index, "synthetic-world", self.today(), "synthetic", ids)
+        from sobres.data.indexes import load_index
+
+        return load_index(index)
+
     def request_budget(self) -> Any:
         """One provider-request budget per run, from ``SOBRES_OPTIONS_REQUEST_BUDGET``."""
         from sobres.data.options.base import RequestBudget
