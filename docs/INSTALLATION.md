@@ -159,7 +159,7 @@ missing entitlement and stops.
 | `SOBRES_EARNINGS_PROVIDER` | `massive-benzinga` | Earnings calendar adapter |
 | `SOBRES_OPTIONS_STUDY_START` | unset (earliest entitled date) | First session of the backfill and backtest window |
 | `SOBRES_OPTIONS_REQUEST_BUDGET` | unset (unbounded) | Most provider requests one run may spend; the run stops at a checkpoint and reports what it covered |
-| `SOBRES_PROVIDER_RETRY_ATTEMPTS` | `5` | Tries per provider request before giving up on a rate limit (429) or outage (5xx). Waits are 1, 2, 4, 8 seconds with jitter, longer if the server sends `Retry-After` |
+| `SOBRES_PROVIDER_RETRY_ATTEMPTS` | `5` | Tries per provider request before giving up on a rate limit (429), a timeout, or an outage (5xx). Waits are 1, 2, 4, 8 seconds with jitter, longer if the server sends `Retry-After` |
 | `SOBRES_YFINANCE_MIN_INTERVAL_MS` | `500` | Minimum gap between Yahoo Finance calls. Raise it if `options universe` reports names as `rate_limited` |
 
 `sobres doctor` checks each one and prints the fix for any that is wrong. Its `retry-policy` line
@@ -168,7 +168,7 @@ shows the backoff schedule a throttled run will follow.
 ### The workflow
 
 ```bash
-sobres options universe                      # names the strategy may trade (US listings only; --market any to widen)
+sobres options universe                      # names the strategy may trade (Nasdaq-100, US listings; --index sp500|all and --market any to widen)
 sobres options calendar                      # earnings events with every retained revision
 sobres options sweep --end 2026-06-30        # the pre-registered grid, every cell reported
 sobres options evaluate 1 --reason "rule"    # record whether a saved version passes your stated rule
@@ -190,6 +190,29 @@ in the SQLite database. `sobres cache clear` never removes them. The optional
 local UI (`sobres serve`) shows candidates with score components, models,
 recommendation history and paper positions; promote and threshold changes stay
 in the terminal.
+
+### The index and Yahoo throttling
+
+The universe starts from an index: `--index nasdaq100` (default), `sp500`, or `all` (every
+name on the earnings calendar). The index is applied before any per-name lookup and sent to
+the earnings calendar as its ticker filter, so a default run asks Yahoo about roughly 100
+names, not several hundred. `--tickers` is not narrowed by the index. The constituent lists
+ship with sobres in `src/sobres/data/index_constituents.json`; every result that used one
+prints its as-of date. Membership is as of that date, not point-in-time, so a backtest over
+past windows misses names that have since left the index.
+
+To refresh the lists after a rebalance (Nasdaq-100 each December, S&P 500 quarterly, plus
+ad-hoc changes), run `python scripts/refresh_index_constituents.py` from a dev environment,
+review the diff, and commit it with a CHANGELOG line. The script reads Wikipedia's
+constituent tables and records the page revision it read.
+
+Yahoo throttles by answering 429 or by stalling the connection. sobres retries both (a
+history read times out after 30 seconds), skips a name that still fails, reports it as
+`skipped` or `rate_limited`, and finishes the run. Fundamentals (market cap, sector, venue)
+are cached for 7 days, so a retry only asks Yahoo for what is missing. If a run reports many
+names as `rate_limited`, wait 15 to 60 minutes, then rerun or narrow with `--index` or
+`--tickers`. Checking Yahoo with a bare `curl` is misleading: Yahoo answers 429 to curl's
+default User-Agent even when yfinance, which presents a browser fingerprint, is served normally.
 
 ### Not yet run on real history
 
