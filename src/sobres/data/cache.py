@@ -41,6 +41,7 @@ TTL_SECONDS: dict[str, int] = {
     "macro": 1 * DAY,
     "factors": 7 * DAY,
     "fx": 1 * DAY,
+    "fundamentals": 7 * DAY,
 }
 
 
@@ -197,6 +198,35 @@ class ObservationCache:
                 elapsed_ms=elapsed_ms,
             )
         return result
+
+    def get_document(self, provider: str, dataset: str, symbol: str) -> dict[str, Any] | None:
+        """A cached point-in-time document (0027), or None when absent or past its TTL.
+
+        The wrapper is ``{"fetched_at": ..., "document": ...}``; ``document`` may itself be
+        None, which caches "the vendor has none". Documents live in ``series_meta``, so
+        ``cache clear`` removes them with the observations.
+        """
+        stored = self._store.get_series_meta(SeriesKey(provider, dataset, symbol))
+        if not stored or "fetched_at" not in stored or "document" not in stored:
+            return None
+        fetched = datetime.fromisoformat(str(stored["fetched_at"]))
+        ttl = int(stored.get("ttl_seconds", TTL_SECONDS.get(dataset, DAY)))
+        if self._clock() - fetched >= timedelta(seconds=ttl):
+            return None
+        return stored
+
+    def put_document(
+        self, provider: str, dataset: str, symbol: str, document: dict[str, Any] | None
+    ) -> None:
+        """Store ``document`` with the time it was fetched and the dataset's TTL."""
+        self._store.put_series_meta(
+            SeriesKey(provider, dataset, symbol),
+            {
+                "fetched_at": self._clock().isoformat(),
+                "ttl_seconds": TTL_SECONDS.get(dataset, DAY),
+                "document": document,
+            },
+        )
 
     @staticmethod
     def _to_observations(

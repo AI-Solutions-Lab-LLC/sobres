@@ -355,3 +355,96 @@ def test_ul3_fundamentals_carry_the_listing_venue() -> None:
     bare = parse_fundamentals("OLD", {"sector": "Technology", "marketCap": 5e10})
     assert bare.exchange is None and bare.exchange_name is None
     assert "exchange" in parsed.as_dict() and "exchange_name" in parsed.as_dict()
+
+
+# --- timeouts, the throttle message and the fundamentals cache (0027) ----------------------
+
+
+def test_rt4_the_live_history_read_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario: RT4 A stalled Yahoo read fails fast."""
+    import yfinance
+
+    from sobres.data.yfinance_provider import YAHOO_TIMEOUT_S
+
+    calls: dict[str, Any] = {}
+
+    class _Ticker:
+        def __init__(self, ticker: str) -> None:
+            pass
+
+        def history(self, **kwargs: Any) -> pd.DataFrame:
+            calls.update(kwargs)
+            return _raw("USD").frame
+
+        def get_history_metadata(self) -> dict[str, Any]:
+            return {"currency": "USD"}
+
+    monkeypatch.setattr(yfinance, "Ticker", _Ticker)
+    LiveYahooSource().history("AAPL", date(2020, 1, 1), date(2020, 1, 2))
+    assert calls["timeout"] == YAHOO_TIMEOUT_S == 30
+
+
+class Timeout(Exception):  # noqa: N818 - curl_cffi's class name
+    """Stands in for ``curl_cffi.requests.exceptions.Timeout``."""
+
+
+def test_rt5_exhausted_yahoo_retries_say_what_to_do() -> None:
+    """Scenario: RT5 Exhausted Yahoo retries say what to do."""
+    error = Timeout("Failed to perform, curl: (28) Operation timed out after 30001 milliseconds")
+    source = _Throttling(99, error=error)
+    with pytest.raises(RateLimitedError) as exc:
+        _provider(source).get_fundamentals("NVDA")
+    text = str(exc.value)
+    assert source.calls["NVDA"] == 5
+    assert "Yahoo throttled or stalled the request" in text and "timeout (Timeout)" in text
+    assert "5 attempts" in text and "waited 15s" in text
+    assert "wait 15 to 60 minutes" in text and "--index" in text and "fewer tickers" in text
+
+
+class _Counting:
+    """A fundamentals source that counts calls per symbol."""
+
+    def __init__(self) -> None:
+        self.calls: dict[str, int] = {}
+
+    def history(self, ticker: str, start: date, end: date) -> RawHistory:
+        raise AssertionError("fundamentals only")
+
+    def fundamentals(self, ticker: str) -> dict[str, Any] | None:
+        self.calls[ticker] = self.calls.get(ticker, 0) + 1
+        if ticker == "SPY":
+            return None  # the vendor has no fundamentals for an ETF
+        return {
+            "quoteType": "EQUITY",
+            "sector": "Technology",
+            "marketCap": 5e10,
+            "exchange": "NMS",
+            "fullExchangeName": "NasdaqGS",
+        }
+
+
+def test_fc1_fundamentals_are_cached_for_seven_days(storage: Storage) -> None:
+    """Scenario: FC1 Fundamentals are read from Yahoo at most once a week."""
+    from datetime import UTC, datetime, timedelta
+
+    now = [datetime(2026, 10, 3, 12, tzinfo=UTC)]
+    cache = ObservationCache(storage.observations, clock=lambda: now[0])
+    source = _Counting()
+    first = YFinanceProvider(source=source, cache=cache).get_fundamentals("NVDA")
+    again = YFinanceProvider(source=source, cache=cache).get_fundamentals("NVDA")
+    assert first is not None and again == first and again.exchange == "NMS"
+    assert source.calls["NVDA"] == 1  # the second run made no Yahoo call
+    assert YFinanceProvider(source=source, cache=cache).get_fundamentals("SPY") is None
+    assert YFinanceProvider(source=source, cache=cache).get_fundamentals("SPY") is None
+    assert source.calls["SPY"] == 1  # "the vendor has none" is cached too
+    YFinanceProvider(source=source, cache=cache, refresh=True).get_fundamentals("NVDA")
+    assert source.calls["NVDA"] == 2  # --refresh reads through
+    now[0] += timedelta(days=6, hours=23)
+    YFinanceProvider(source=source, cache=cache).get_fundamentals("NVDA")
+    assert source.calls["NVDA"] == 2
+    now[0] += timedelta(days=1, hours=2)
+    YFinanceProvider(source=source, cache=cache).get_fundamentals("NVDA")
+    assert source.calls["NVDA"] == 3  # past the TTL the entry is read again
+    assert storage.observations.clear_observations("yfinance") > 0  # `cache clear` drops it
+    YFinanceProvider(source=source, cache=cache).get_fundamentals("NVDA")
+    assert source.calls["NVDA"] == 4

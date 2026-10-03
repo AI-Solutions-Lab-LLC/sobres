@@ -1,7 +1,8 @@
 """One retry and pacing policy for every data provider (0022).
 
 Adapters route each vendor call through ``call_with_retry``. A failure the adapter's
-classifier names as a throttle (HTTP 429/5xx, the yfinance rate-limit error) is retried
+classifier names as a throttle (HTTP 429/5xx, the yfinance rate-limit error) or a timeout
+(0027: Yahoo throttles by stalling the connection as well as by answering 429) is retried
 after an exponential, jittered wait; anything else fails on the first attempt. ``Pacer``
 keeps a minimum gap between calls to one provider. Both take injected ``sleep`` and
 clock callables so tests never wait for real.
@@ -12,6 +13,7 @@ machine do not retry in lockstep.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +32,32 @@ Sleep = Callable[[float], None]
 
 THROTTLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 PACED_LOG_THRESHOLD_S = 0.25
+
+# Timeouts by class name, so this module needs neither ``requests`` nor ``curl_cffi``:
+# httpx ``ReadTimeout``/``ConnectTimeout``/``WriteTimeout``/``PoolTimeout``, requests
+# ``Timeout``/``ReadTimeout``/``ConnectTimeout``, curl_cffi ``Timeout``, urllib3's
+# ``ReadTimeoutError``/``ConnectTimeoutError`` and the builtin ``TimeoutError``.
+TIMEOUT_NAMES = frozenset(
+    {
+        "Timeout",
+        "TimeoutError",
+        "ReadTimeout",
+        "ConnectTimeout",
+        "WriteTimeout",
+        "PoolTimeout",
+        "ReadTimeoutError",
+        "ConnectTimeoutError",
+    }
+)
+# curl error 28 (CURLE_OPERATION_TIMEDOUT), as curl_cffi words it inside yfinance's errors.
+_CURL_TIMEOUT = re.compile(r"curl: \(28\)|operation timed out", re.IGNORECASE)
+# A 429 only with a status around it: "HTTP Error 429", "status code 429", "429 Client
+# Error". A bare "429" inside a request id or a price is not a throttle (0027 RT2).
+_HTTP_429 = re.compile(
+    r"\b(?:HTTP(?:\s+Error)?|status(?:\s+code)?|code)\s*[:=]?\s*429\b"
+    r"|\b429\s+(?:Client\s+Error|Too\s+Many)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -122,8 +150,30 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
     return max(0.0, (when - (now or datetime.now(UTC))).total_seconds())
 
 
+def describe(throttle: Throttled) -> str:
+    """``HTTP 429`` for a status, the timeout text as it stands otherwise."""
+    return f"HTTP {throttle.reason}" if throttle.reason.isdigit() else throttle.reason
+
+
+def timed_out(obj: object) -> Throttled | None:
+    """Throttled when ``obj``, or an exception it was raised from, is a timeout (0027)."""
+    link: BaseException | None = obj if isinstance(obj, BaseException) else None
+    while link is not None:  # an adapter may have wrapped the vendor error
+        name = type(link).__name__
+        if (
+            isinstance(link, httpx.TimeoutException | TimeoutError)
+            or name in TIMEOUT_NAMES
+            or _CURL_TIMEOUT.search(str(link))
+        ):
+            return Throttled(f"timeout ({name})")
+        link = link.__cause__
+    return None
+
+
 def classify_http(obj: object, *, now: datetime | None = None) -> Throttled | None:
-    """Throttled for HTTP 429 and 500/502/503/504 responses; everything else passes through."""
+    """Throttled for HTTP 429 and 500/502/503/504 responses and for a timeout exception."""
+    if isinstance(obj, BaseException):
+        return timed_out(obj)
     if not isinstance(obj, httpx.Response) or obj.status_code not in THROTTLE_STATUSES:
         return None
     return Throttled(
@@ -132,15 +182,15 @@ def classify_http(obj: object, *, now: datetime | None = None) -> Throttled | No
 
 
 def classify_yfinance(obj: object) -> Throttled | None:
-    """Throttled for ``YFRateLimitError`` or an exception whose text says 429."""
+    """Throttled for ``YFRateLimitError``, an HTTP 429 in the text, or a timeout."""
     link: BaseException | None = obj if isinstance(obj, BaseException) else None
     while link is not None:  # an adapter may have wrapped the vendor error
         name = type(link).__name__
         text = str(link)
-        if name == "YFRateLimitError" or "Too Many Requests" in text or "429" in text:
+        if name == "YFRateLimitError" or "Too Many Requests" in text or _HTTP_429.search(text):
             return Throttled(name)
         link = link.__cause__
-    return None
+    return timed_out(obj)
 
 
 def call_with_retry(
@@ -217,7 +267,7 @@ def http_get(
         )
     except RetryExhausted as exc:
         raise ProviderError(
-            f"{what} throttled (HTTP {exc.last.reason}) on {exc.attempts} attempts, "
+            f"{what} throttled ({describe(exc.last)}) on {exc.attempts} attempts, "
             f"waited {exc.waited_s:.0f}s",
             provider=provider,
             hint="retry later, or raise provider_retry_attempts",

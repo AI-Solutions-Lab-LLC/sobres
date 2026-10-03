@@ -213,6 +213,27 @@ class TestMassive:
         assert "429" in str(exc.value) and "5 attempts" in str(exc.value)
         assert len(always.requests) == 5 and waits[1:] == [1.0, 2.0, 4.0, 8.0]
 
+    def test_rt3_a_read_timeout_is_retried_and_spends_the_budget(self) -> None:
+        """Scenario: RT3 Massive timeouts are retried like a 429."""
+        from tests.data.massive_transport import TIMEOUT
+
+        waits: list[float] = []
+        server = MassiveFixtureServer(fail={"/v3/quotes": [TIMEOUT, TIMEOUT, 200]})
+        budget = RequestBudget()
+        batch = _massive_options(server, waits.append).eod_quotes(
+            self.ids[:1], date(2026, 10, 20), budget
+        )
+        assert len(batch.observations) == 1 and budget.spent == 3
+        assert waits == [1.0, 2.0]
+        always = MassiveFixtureServer(fail={"/v3/quotes": [TIMEOUT] * 5})
+        with pytest.raises(ProviderError) as exc:
+            _massive_options(always, waits.append).eod_quotes(
+                self.ids[:1], date(2026, 10, 20), RequestBudget()
+            )
+        assert "timeout (ReadTimeout)" in str(exc.value) and "5 attempts" in str(exc.value)
+        assert "HTTP timeout" not in str(exc.value)
+        assert len(always.requests) == 5
+
     def test_429_429_200_succeeds_with_two_waits_and_three_budget_units(self) -> None:
         """0022 PR9."""
         waits: list[float] = []

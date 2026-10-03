@@ -202,6 +202,13 @@ _MARKET = (
     "excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every "
     "venue that passes the cap band and sector."
 )
+_INDEX = (
+    "Index whose constituents the universe starts from, applied before any per-name lookup "
+    "and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 "
+    "list bundled with sobres, dated in the output (about 100 names instead of every name "
+    "on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. "
+    "Ignored when --tickers is given. Membership is as of the file date, not point-in-time."
+)
 _DIVERSIFIER = (
     "A second sector to admit besides Information Technology. Default none: no sector "
     "hedge until you have run `options hedge-sector`. The sector is a diversifier, not "
@@ -274,6 +281,7 @@ class RegimeParams(Params):
 class SectorParams(Params):
     diversifier_sector: str = Field(default="none", description=_DIVERSIFIER)
     market: Literal["us", "any"] = Field(default="us", description=_MARKET)
+    index: Literal["nasdaq100", "sp500", "all"] = Field(default="nasdaq100", description=_INDEX)
 
     @field_validator("diversifier_sector")
     @classmethod
@@ -431,6 +439,8 @@ def parameter_line(p: dict[str, Any]) -> str:
         parts.append(f"diversifier sector {p['diversifier_sector']}")
     if "market" in p:
         parts.append(f"market {p['market']}")
+    if "index" in p:
+        parts.append(f"index {p['index']}")
     if "threshold" in p:
         parts.append(f"threshold {p['threshold']:.2f} ({p['threshold_state']})")
     return "parameters: " + ", ".join(parts)
@@ -457,6 +467,7 @@ def _regime_parameters(p: RegimeParams, sector: SectorParams) -> dict[str, Any]:
         "regime_start": p.regime_start.isoformat(),
         "diversifier_sector": sector.diversifier_sector,
         "market": sector.market,
+        "index": sector.index,
     }
 
 
@@ -488,6 +499,15 @@ def _universe_config(sector: str, history_start: date, market: str = "us") -> Un
     return UniverseConfig(CAP_MIN, CAP_MAX, sectors, history_start, us_only=market == "us")
 
 
+def _lookup_failure(source: Any, ticker: str) -> str | None:
+    """Why the universe source could not look ``ticker`` up, if it failed (0022, 0027)."""
+    reason = getattr(source, "reason", None)
+    if callable(reason):
+        found: str | None = reason(ticker)
+        return found
+    return "rate_limited" if ticker in (getattr(source, "refused", {}) or {}) else None
+
+
 def _num(value: float | None, digits: int = 6) -> float | None:
     return None if value is None else round(float(value), digits)
 
@@ -505,6 +525,8 @@ class Loaded:
     provider: str = ""
     history_names: int = 0
     """Names the scan's history fetch covered (0 when the load was a single fetch)."""
+    skipped: dict[str, str] = field(default_factory=dict)
+    """Names a provider failure kept out of the run, with the reason (0027)."""
 
 
 def _load(
@@ -518,6 +540,7 @@ def _load(
     forward: tuple[date, date] | None = None,
     as_of: date | None = None,
     market: str = "us",
+    index: str = "all",
 ) -> Loaded:
     """Fetch events, resolve the universe, then collect the sessions each event needs.
 
@@ -526,9 +549,15 @@ def _load(
     only. Without it (backtest, sweep) one fetch covers ``[start, end]``.
     """
     earnings = ctx.earnings_source()
-    wanted = None if tickers is None else sorted(set(tickers))
+    members_of = None if tickers is not None else ctx.index_members(index)
+    if tickers is not None:
+        wanted: list[str] | None = sorted(set(tickers))
+    else:
+        wanted = None if members_of is None else sorted(members_of.tickers)
     window = forward or (start, end)
     fetched = earnings.events(window[0], window[1], tickers=wanted)
+    if members_of is not None:  # filtered again in case a calendar ignores the ticker filter
+        fetched = [v for v in fetched if members_of.contains(v.security_id)]
     if not fetched:
         raise InsufficientDataError(
             f"no earnings events between {window[0]} and {window[1]}",
@@ -539,10 +568,12 @@ def _load(
     names = sorted({v.security_id for v in fetched})
     source = ctx.universe_source()
     members, missing = source.members(names, as_of if forward is not None and as_of else end)
-    refused = getattr(source, "refused", {}) or {}
+    reasons = {t: r for t in missing if (r := _lookup_failure(source, t))}
+    if reasons and len(reasons) == len(names) and getattr(source, "last_refusal", None):
+        raise source.last_refusal  # every name failed: not a per-name problem
     resolved = resolve_universe(members, universe)
     excluded = dict(resolved.excluded)
-    excluded.update({t: "rate_limited" if t in refused else "no_cap_or_sector" for t in missing})
+    excluded.update({t: reasons.get(t, "no_cap_or_sector") for t in missing})
     included = {m.security_id: m for m in members if m.security_id in resolved.included}
     if not included:
         raise InsufficientDataError(
@@ -569,6 +600,20 @@ def _load(
         progress=ctx.report_progress,
     )
     notes: list[str] = []
+    if members_of is not None:
+        notes.append(members_of.note())
+    skipped = dict(reasons)
+    for security in collected.failed:
+        skipped[security] = next(
+            r for k, r in collected.skipped.items() if k.startswith(f"{security}-")
+        )
+    if skipped:
+        noun = "name" if len(skipped) == 1 else "names"
+        listed = ", ".join(f"{t} ({r})" for t, r in sorted(skipped.items()))
+        notes.append(
+            f"{len(skipped)} {noun} skipped after provider errors: {listed}; the rest of the "
+            "run is complete. Retry later, or narrow with --index or --tickers"
+        )
     if collected.truncated:
         notes.append(
             f"data incomplete: {collected.truncated}; later events are marked "
@@ -591,6 +636,7 @@ def _load(
         sorted(resolved.flags),
         str(getattr(options, "name", "")),
         history_names,
+        skipped,
     )
 
 
@@ -777,11 +823,26 @@ class OptionsUniverseTable(OptionsTable):
 )
 def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
     as_of = p.as_of or ctx.today()
+    index_note: str | None = None
     if p.tickers:
         names = sorted(p.tickers)
+        if p.index != "all":
+            index_note = f"--tickers given; --index not applied (would have been {p.index})"
     else:
-        window = ctx.earnings_source().events(as_of, as_of + timedelta(days=p.window_days))
-        names = sorted({v.security_id for v in window})
+        members_of = ctx.index_members(p.index)
+        window = ctx.earnings_source().events(
+            as_of,
+            as_of + timedelta(days=p.window_days),
+            tickers=None if members_of is None else sorted(members_of.tickers),
+        )
+        names = sorted(
+            {
+                v.security_id
+                for v in window
+                if members_of is None or members_of.contains(v.security_id)
+            }
+        )
+        index_note = None if members_of is None else members_of.note()
     if not names:
         raise InsufficientDataError(
             f"no earnings events within {p.window_days} days of {as_of}",
@@ -789,8 +850,10 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         )
     source = ctx.universe_source()
     members, missing = source.members(names, as_of)
-    refused: dict[str, str] = dict(getattr(source, "refused", {}) or {})
-    if refused and not members and len(refused) == len(names):
+    reasons = {t: r for t in missing if (r := _lookup_failure(source, t))}
+    refused = {t for t, r in reasons.items() if r == "rate_limited"}
+    failed = sorted(t for t, r in reasons.items() if r == "provider_error")
+    if reasons and not members and len(reasons) == len(names):
         last = getattr(source, "last_refusal", None)
         if last is not None:
             raise last
@@ -820,7 +883,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
             "sector": None,
             "market_cap_b": None,
             "status": "unavailable",
-            "reason": "rate_limited" if t in refused else "no_cap_or_sector",
+            "reason": reasons.get(t, "no_cap_or_sector"),
             "cap_as_of": None,
             "sector_as_of": None,
         }
@@ -828,17 +891,27 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         if t not in by_id
     )
     coverage = dict(resolved.coverage)
-    if len(missing) - len(refused):
-        coverage["no_cap_or_sector"] = len(missing) - len(refused)
+    if len(missing) - len(reasons):
+        coverage["no_cap_or_sector"] = len(missing) - len(reasons)
     if refused:
         coverage["rate_limited"] = len(refused)
+    if failed:
+        coverage["provider_error"] = len(failed)
     notes = [f"as of {as_of}; sectors admitted: {', '.join(cfg.sectors)}"]
+    if index_note:
+        notes.append(index_note)
     if refused:
         noun = "name" if len(refused) == 1 else "names"
         notes.append(
             f"{len(refused)} {noun} not resolved: rate limited by yfinance "
             f"after {ctx.retry_policy().attempts} attempts; retry later or pass fewer tickers"
         )
+        first = refused_errors[min(refused)] if (refused_errors := source.refused) else None
+        if first:
+            notes.append(first.replace("\n  next:", "; next:"))
+    if failed:
+        noun = "name" if len(failed) == 1 else "names"
+        notes.append(f"{len(failed)} {noun} failed: {', '.join(failed)}; the rest resolved")
     if resolved.flags:
         notes.append(
             "market cap and sector are current values, not point-in-time: "
@@ -847,7 +920,11 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
     return OptionsUniverseTable(
         rows=rows,
         columns=_COLUMNS_UNIVERSE,
-        parameters={"diversifier_sector": p.diversifier_sector, "market": p.market},
+        parameters={
+            "diversifier_sector": p.diversifier_sector,
+            "market": p.market,
+            "index": p.index,
+        },
         notes=notes,
         coverage=coverage,
         band_counts=band_counts(members, cfg),
@@ -1451,10 +1528,17 @@ class OptionsScanTable(OptionsTable):
     }
     threshold: float = DEFAULT_THRESHOLD
     calibrated: bool = False
+    skipped: dict[str, str] = Field(default_factory=dict)
+    """Names a provider failure kept out of the scan, with the reason (0027)."""
 
     def header_lines(self) -> list[str]:
         p = self.parameters
         lines = super().header_lines()
+        if self.skipped:
+            lines = [
+                "skipped: " + ", ".join(f"{t} ({r})" for t, r in sorted(self.skipped.items())),
+                *lines,
+            ]
         if "scan_from" not in p:
             return lines
         first = date.fromisoformat(p["scan_from"])
@@ -1508,6 +1592,7 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         sector=p.diversifier_sector,
         history_start=history,
         market=p.market,
+        index=p.index,
         forward=(first, last),
         as_of=as_of,
     )
@@ -1624,6 +1709,7 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         calibrated=calibrated,
         label="research" if not calibrated else "research (calibrated score)",
         provenance=_provenance(loaded, history, as_of),
+        skipped=loaded.skipped,
     )
     return table, kept
 
@@ -1702,6 +1788,7 @@ def backtest(p: OptionsBacktestParams, ctx: Context) -> OptionsBacktestTable:
         sector=p.diversifier_sector,
         history_start=history,
         market=p.market,
+        index=p.index,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     events = split_events(loaded.inputs, loaded.calendar)
@@ -1938,6 +2025,7 @@ def sweep(p: OptionsSweepParams, ctx: Context) -> OptionsSweepTable:
         sector=p.diversifier_sector,
         history_start=history,
         market=p.market,
+        index=p.index,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     grid = exploration_grid() if p.exploration else default_grid()
@@ -2111,6 +2199,7 @@ def score(p: OptionsScoreParams, ctx: Context) -> OptionsScoreTable:
         sector=p.diversifier_sector,
         history_start=history,
         market=p.market,
+        index=p.index,
     )
     _check_pre_regime(p.training, loaded, p.regime_start, start)
     events = split_events(loaded.inputs, loaded.calendar)

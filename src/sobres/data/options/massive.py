@@ -60,7 +60,13 @@ from sobres.data.options.base import (
     RequestBudget,
     content_hash,
 )
-from sobres.data.ratelimit import RetryExhausted, RetryPolicy, call_with_retry, classify_http
+from sobres.data.ratelimit import (
+    RetryExhausted,
+    RetryPolicy,
+    call_with_retry,
+    classify_http,
+    describe,
+)
 
 NEW_YORK = ZoneInfo("America/New_York")
 MARKET_CLOSE = dtime(16, 0)
@@ -168,7 +174,7 @@ class _MassiveClient:
             )
         except RetryExhausted as exc:
             raise ProviderError(
-                f"{dataset} throttled (HTTP {exc.last.reason}) on {exc.attempts} attempts, "
+                f"{dataset} throttled ({describe(exc.last)}) on {exc.attempts} attempts, "
                 f"waited {exc.waited_s:.0f}s",
                 provider=self._provider,
                 hint="lower options_request_budget, pass fewer tickers, or retry later",

@@ -8,6 +8,11 @@ requested under one ``RequestBudget``; when it runs out the collection stops at 
 point, says so, and every event still shows what it did get (OD12): a missing session
 becomes ``no_cutoff_data`` or an unresolved exit, never a filled-in number.
 
+A provider failure on one name (its retries exhausted on a timeout or a throttle, or any
+other ``ProviderError``) skips that name's events with reason ``rate_limited`` or
+``provider_error`` and the collection goes on (0027). Only when every name failed does the
+last error propagate.
+
 This module fetches and shapes data. It does no policy: gates, fills and scoring live
 in ``sobres.core.options.pipeline``.
 """
@@ -19,6 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from sobres.core.errors import ProviderError, RateLimitedError
 from sobres.core.options.calendar import SessionCalendar, release_date, t_minus
 from sobres.core.options.models import EarningsEventVersion, OptionContract, UniverseMember
 from sobres.core.options.pipeline import ENTRY_MAX, EventInputs
@@ -52,6 +58,8 @@ class Collected:
     requests_spent: int = 0
     truncated: str | None = None
     """The budget message when collection stopped early."""
+    failed: dict[str, str] = field(default_factory=dict)
+    """Names whose provider reads failed, with the error, after collection (0027)."""
 
 
 def group_versions(
@@ -123,6 +131,8 @@ def collect_event_inputs(
     contract_cache: dict[tuple[str, date], list[OptionContract]] = {}
     close_cache: dict[str, dict[date, float]] = {}
     stopped = False
+    reasons: dict[str, str] = {}
+    last_error: ProviderError | None = None
     for index, ((security, quarter), event_versions) in enumerate(groups.items()):
         key = f"{security}-{quarter}"
         member = members.get(security)
@@ -132,57 +142,100 @@ def collect_event_inputs(
         if stopped:
             out.skipped[key] = "request_budget_exhausted"
             continue
-        sessions, latest_release = _windows(event_versions, calendar)
-        if security not in close_cache:
-            span_start = min(
-                _windows(v, calendar)[0][0] for (s, _), v in groups.items() if s == security
+        if security in reasons:
+            out.skipped[key] = reasons[security]
+            continue
+        try:
+            stopped = _collect_one(
+                out,
+                options,
+                groups,
+                (security, quarter),
+                event_versions,
+                member,
+                calendar,
+                closes,
+                budget,
+                contract_cache,
+                close_cache,
             )
-            span_end = max(
-                _windows(v, calendar)[1] for (s, _), v in groups.items() if s == security
+        except ProviderError as exc:
+            last_error = exc
+            reasons[security] = (
+                "rate_limited" if isinstance(exc, RateLimitedError) else "provider_error"
             )
-            close_cache[security] = dict(
-                closes(security, span_start - timedelta(days=CLOSE_LOOKBACK_DAYS), span_end)
-            )
-        history = close_cache[security]
-        releases = sorted({release_date(v) for v in event_versions})
-        first = sessions[0]
-        listed = contract_cache.get((security, first))
-        if listed is None:
-            around = [history[d] for d in sessions if d in history]
-            listed = contract_cache[(security, first)] = _chain_contracts(
-                options.contracts(
-                    security,
-                    first,
-                    expiry_from=releases[0] + timedelta(days=1),
-                    expiry_to=releases[-1]
-                    + timedelta(days=EXPIRY_MIN_DAYS + EXPIRY_LOOKAHEAD_DAYS),
-                    strike_min=min(around) * (1 - STRIKE_BAND) if around else None,
-                    strike_max=max(around) * (1 + STRIKE_BAND) if around else None,
-                ),
-                releases,
-            )
-        snapshots: dict[date, SessionSnapshot] = {}
-        for session in sessions:
-            close = history.get(session)
-            if close is None or not listed:
-                continue
-            wanted = _nearest_strikes([c for c in listed if c.expiry >= session], close)
-            by_id = {c.vendor_id: c for c in wanted}
-            batch = options.eod_quotes(sorted(by_id), session, budget)
-            out.requests_spent += batch.requests_spent
-            chain = tuple(
-                ChainQuote(by_id[o.quote.contract_id], o.quote)
-                for o in batch.observations
-                if o.quote.contract_id in by_id
-            )
-            if chain:
-                snapshots[session] = SessionSnapshot(session, close, chain)
-            if batch.checkpoint is not None:
-                out.truncated = batch.checkpoint.reason
-                stopped = True
-                break
-        trend = tuple((d, c) for d, c in sorted(history.items()) if d <= latest_release)
-        out.inputs.append(EventInputs(security, quarter, event_versions, member, snapshots, trend))
+            out.failed[security] = str(exc)
+            out.skipped[key] = reasons[security]
+            continue
         if progress is not None:
             progress((index + 1) / total, f"collected {key}")
+    if last_error is not None and not out.inputs:
+        raise last_error
     return out
+
+
+def _collect_one(
+    out: Collected,
+    options: OptionsDataSource,
+    groups: Mapping[tuple[str, str], tuple[EarningsEventVersion, ...]],
+    event: tuple[str, str],
+    event_versions: tuple[EarningsEventVersion, ...],
+    member: UniverseMember,
+    calendar: SessionCalendar,
+    closes: Closes,
+    budget: RequestBudget,
+    contract_cache: dict[tuple[str, date], list[OptionContract]],
+    close_cache: dict[str, dict[date, float]],
+) -> bool:
+    """Collect one event into ``out``; True when the request budget stopped the collection."""
+    security, quarter = event
+    stopped = False
+    sessions, latest_release = _windows(event_versions, calendar)
+    if security not in close_cache:
+        span_start = min(
+            _windows(v, calendar)[0][0] for (s, _), v in groups.items() if s == security
+        )
+        span_end = max(_windows(v, calendar)[1] for (s, _), v in groups.items() if s == security)
+        close_cache[security] = dict(
+            closes(security, span_start - timedelta(days=CLOSE_LOOKBACK_DAYS), span_end)
+        )
+    history = close_cache[security]
+    releases = sorted({release_date(v) for v in event_versions})
+    first = sessions[0]
+    listed = contract_cache.get((security, first))
+    if listed is None:
+        around = [history[d] for d in sessions if d in history]
+        listed = contract_cache[(security, first)] = _chain_contracts(
+            options.contracts(
+                security,
+                first,
+                expiry_from=releases[0] + timedelta(days=1),
+                expiry_to=releases[-1] + timedelta(days=EXPIRY_MIN_DAYS + EXPIRY_LOOKAHEAD_DAYS),
+                strike_min=min(around) * (1 - STRIKE_BAND) if around else None,
+                strike_max=max(around) * (1 + STRIKE_BAND) if around else None,
+            ),
+            releases,
+        )
+    snapshots: dict[date, SessionSnapshot] = {}
+    for session in sessions:
+        close = history.get(session)
+        if close is None or not listed:
+            continue
+        wanted = _nearest_strikes([c for c in listed if c.expiry >= session], close)
+        by_id = {c.vendor_id: c for c in wanted}
+        batch = options.eod_quotes(sorted(by_id), session, budget)
+        out.requests_spent += batch.requests_spent
+        chain = tuple(
+            ChainQuote(by_id[o.quote.contract_id], o.quote)
+            for o in batch.observations
+            if o.quote.contract_id in by_id
+        )
+        if chain:
+            snapshots[session] = SessionSnapshot(session, close, chain)
+        if batch.checkpoint is not None:
+            out.truncated = batch.checkpoint.reason
+            stopped = True
+            break
+    trend = tuple((d, c) for d, c in sorted(history.items()) if d <= latest_release)
+    out.inputs.append(EventInputs(security, quarter, event_versions, member, snapshots, trend))
+    return stopped

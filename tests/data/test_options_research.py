@@ -273,3 +273,72 @@ def test_ob3_collect_bounds_every_contract_read_and_changes_no_input(
     )
     assert got.inputs == want.inputs and got.requests_spent == want.requests_spent
     assert got.inputs  # the comparison is not vacuous
+
+
+class _Flaky(_Recording):
+    """The world, except every contracts read for ``fail`` raises what the Massive client
+    raises once its retries on a timeout run out."""
+
+    def __init__(self, world: FixtureOptionsWorld, fail: set[str]) -> None:
+        super().__init__(world, honor=True)
+        self.fail = fail
+        self.failed_calls: list[str] = []
+
+    def contracts(self, underlying_id: str, as_of: date, **bounds: Any) -> list[OptionContract]:
+        from sobres.core.errors import ProviderError
+
+        if underlying_id in self.fail:
+            self.failed_calls.append(underlying_id)
+            raise ProviderError(
+                "options contracts throttled (timeout (ReadTimeout)) on 5 attempts, waited 15s",
+                provider="massive",
+            )
+        return super().contracts(underlying_id, as_of, **bounds)
+
+
+def test_rt6_collect_skips_a_name_whose_reads_fail_and_keeps_the_rest(
+    world: FixtureOptionsWorld,
+) -> None:
+    """Scenario: RT6 A scan degrades per name (collection half)."""
+    versions = FixtureEarnings(world).events(date(2026, 5, 1), date(2026, 9, 1))
+    members = _members(world, ["ALFA", "BRVO"])
+    flaky = _Flaky(world, {"ALFA"})
+    out = collect_event_inputs(flaky, versions, members, CAL, world.closes, RequestBudget())
+    assert sorted(i.event_id for i in out.inputs) == ["BRVO-2026Q2", "BRVO-2026Q3"]
+    assert out.skipped["ALFA-2026Q2"] == "provider_error"
+    assert out.skipped["ALFA-2026Q3"] == "provider_error"
+    assert set(out.failed) == {"ALFA"} and "timeout (ReadTimeout)" in out.failed["ALFA"]
+    assert flaky.failed_calls == ["ALFA"]  # not asked again for its second quarter
+
+
+def test_rt7_collect_raises_when_every_name_fails(world: FixtureOptionsWorld) -> None:
+    """Scenario: RT7 A failure on every name still exits 4."""
+    from sobres.core.errors import ProviderError
+
+    versions = FixtureEarnings(world).events(date(2026, 5, 1), date(2026, 9, 1))
+    members = _members(world, ["ALFA", "BRVO"])
+    with pytest.raises(ProviderError) as exc:
+        collect_event_inputs(
+            _Flaky(world, {"ALFA", "BRVO"}), versions, members, CAL, world.closes, RequestBudget()
+        )
+    assert exc.value.exit_code == 4 and "ReadTimeout" in str(exc.value)
+
+
+def test_rt8_the_universe_source_degrades_on_any_provider_error() -> None:
+    """Scenario: RT8 The universe degrades on timeouts and provider errors per name."""
+    from sobres.core.errors import ProviderError, RateLimitedError
+
+    class _Failing(_Prices):
+        def get_fundamentals(self, ticker: str) -> _Info | None:
+            if ticker == "SLOW":
+                raise RateLimitedError("Yahoo throttled or stalled the request", provider="y")
+            if ticker == "GONE":
+                raise ProviderError("HTTPError: 404 Not Found", provider="yfinance")
+            return super().get_fundamentals(ticker)
+
+    source = FundamentalsUniverseSource(_Failing({"AAA": _Info("Technology", 50e9, "NMS")}))
+    found, missing = source.members(["AAA", "SLOW", "GONE"], date(2026, 9, 1))
+    assert [m.security_id for m in found] == ["AAA"] and missing == ["SLOW", "GONE"]
+    assert set(source.refused) == {"SLOW"} and set(source.failed) == {"GONE"}
+    assert source.reason("SLOW") == "rate_limited" and source.reason("GONE") == "provider_error"
+    assert source.reason("AAA") is None

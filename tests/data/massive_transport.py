@@ -13,6 +13,8 @@ import httpx
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "massive"
 KEY = "SENTINEL-massive-key-0018"
 NOW = datetime(2026, 10, 21, 1, 0, tzinfo=UTC)
+TIMEOUT = 0
+"""A ``fail`` entry that raises ``httpx.ReadTimeout`` instead of answering (0027)."""
 
 
 def load(name: str) -> dict[str, object]:
@@ -47,6 +49,8 @@ class MassiveFixtureServer:
         for prefix, statuses in self.fail.items():
             if path.startswith(prefix) and statuses:
                 status = statuses.pop(0)
+                if status == TIMEOUT:
+                    raise httpx.ReadTimeout("timed out", request=request)
                 if status != 200:
                     return httpx.Response(status, json={"status": "ERROR"}, request=request)
         if path == "/v3/reference/options/contracts":
