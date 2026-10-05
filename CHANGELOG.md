@@ -11,6 +11,10 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `options scan`, `publish`, `backtest`, `sweep`, `ramp` and `iv` print an `options: N% (...)` line to stderr at the first step and about every 10% when run interactively, so an hour-long event collection no longer looks hung (#177).
+
 ## [2.4.0] - 2026-10-03
 
 Options runs survive Yahoo and Massive timeouts, and the universe starts from the Nasdaq-100.

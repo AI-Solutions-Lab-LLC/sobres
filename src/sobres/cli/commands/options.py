@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import getpass
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Literal
@@ -529,6 +529,22 @@ class Loaded:
     """Names a provider failure kept out of the run, with the reason (0027)."""
 
 
+def _progress(ctx: Context) -> Callable[[float, str], None]:
+    """``ctx.report_progress`` plus a stderr note at the first step and each 10% when
+    interactive, so an hour-long collection does not look hung (#177)."""
+    shown = -1
+
+    def report(fraction: float, message: str) -> None:
+        nonlocal shown
+        ctx.report_progress(fraction, message)
+        step = int(fraction * 10 + 1e-9)
+        if getattr(ctx, "interactive", False) and (shown < 0 or step > shown):
+            shown = step
+            ctx.note(f"options: {fraction:.0%} ({message})")
+
+    return report
+
+
 def _load(
     ctx: Context,
     *,
@@ -597,7 +613,7 @@ def _load(
         calendar,
         ctx.underlying_closes,
         ctx.request_budget(),
-        progress=ctx.report_progress,
+        progress=_progress(ctx),
     )
     notes: list[str] = []
     if members_of is not None:
@@ -1093,6 +1109,7 @@ def iv(p: OptionsIvParams, ctx: Context) -> OptionsIvTable:
     rows: list[dict[str, Any]] = []
     values: list[float] = []
     stopped = False
+    report = _progress(ctx)
     for index, session in enumerate(sessions):
         close = closes.get(session)
         reason = ""
@@ -1156,7 +1173,7 @@ def iv(p: OptionsIvParams, ctx: Context) -> OptionsIvTable:
                 "reason": reason,
             }
         )
-        ctx.report_progress((index + 1) / len(sessions), f"iv {session}")
+        report((index + 1) / len(sessions), f"iv {session}")
     current = values[-1] if values else None
     rank: float | None = None
     pct: float | None = None
