@@ -13,6 +13,7 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- A name an options run skips after a provider error now carries the error text in the result note and logs an `options.name_skipped` warning, instead of only `provider_error` (#180).
 - `options scan`, `publish`, `backtest`, `sweep`, `ramp` and `iv` print an `options: N% (...)` line to stderr at the first step and about every 10% when run interactively, so an hour-long event collection no longer looks hung (#177).
 
 ## [2.4.0] - 2026-10-03

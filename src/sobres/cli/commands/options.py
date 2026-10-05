@@ -545,6 +545,12 @@ def _progress(ctx: Context) -> Callable[[float, str], None]:
     return report
 
 
+def _short(error: str, limit: int = 120) -> str:
+    """One line of a provider error for a result note (#180)."""
+    line = " ".join(error.split())
+    return line if len(line) <= limit else line[: limit - 3] + "..."
+
+
 def _load(
     ctx: Context,
     *,
@@ -624,8 +630,14 @@ def _load(
             r for k, r in collected.skipped.items() if k.startswith(f"{security}-")
         )
     if skipped:
+        errors = {**getattr(source, "failed", {}), **collected.failed}
+        for t, r in sorted(skipped.items()):
+            ctx.log.warning("options.name_skipped", ticker=t, reason=r, error=errors.get(t, ""))
         noun = "name" if len(skipped) == 1 else "names"
-        listed = ", ".join(f"{t} ({r})" for t, r in sorted(skipped.items()))
+        listed = ", ".join(
+            f"{t} ({r}: {_short(errors[t])})" if errors.get(t) else f"{t} ({r})"
+            for t, r in sorted(skipped.items())
+        )
         notes.append(
             f"{len(skipped)} {noun} skipped after provider errors: {listed}; the rest of the "
             "run is complete. Retry later, or narrow with --index or --tickers"
