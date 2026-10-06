@@ -82,6 +82,10 @@ artifacts = ["src/sobres/api/static/**"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/sobres"]
 
+[tool.hatch.build.targets.sdist]
+# Analysis run reports are project records, not part of the package (#184).
+exclude = ["runs/"]
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
