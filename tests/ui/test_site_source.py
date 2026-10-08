@@ -61,7 +61,7 @@ def test_published_automatically_with_least_privilege_and_no_broken_deploys() ->
     assert "if: github.event_name != 'pull_request'" in deploy
     assert "PAGES_ENABLED" not in PAGES
     assert "pages: write" in deploy and "id-token: write" in deploy
-    assert "actions/deploy-pages@v4" in deploy
+    assert "actions/deploy-pages@v5" in deploy
     build = PAGES.split("  build:\n", 1)[1].split("  deploy:\n", 1)[0]
     assert "pages: write" not in build
     assert "npm run build" in build and "@lhci/cli" in build  # a failing gate deploys nothing
