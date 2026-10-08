@@ -1,0 +1,350 @@
+{
+  "provenance": {
+    "provider": null,
+    "field": null,
+    "return_kind": null,
+    "currency": null,
+    "start": null,
+    "end": null,
+    "cache": null,
+    "fetched_at": null,
+    "flags": [],
+    "notes": []
+  },
+  "rows": [
+    {
+      "Ticker": "LRCX",
+      "Market Cap": 408039424000,
+      "Last Closing Price": 329.510009765625,
+      "Earnings Date": "2026-10-21",
+      "Before Open/ After Close": "AC",
+      "ATM Call Description": null,
+      "ATM Call Price": null,
+      "ATM Call IV": null,
+      "ATM Target IV": null,
+      "ATM Target Call Price": null,
+      "Largest ITM Call Description": "LRCX 2026-11-06 325 C",
+      "Largest ITM Call Price": 24.125,
+      "Largest ITM Call IV": 0.5505275943806396,
+      "Largest ITM Target IV": 0.6273296038651894,
+      "Largest ITM Target Call Price": 20.527022850943524,
+      "Smallest OTM Call Description": "LRCX 2026-11-06 330 C",
+      "Smallest OTM Call Price": 22.025,
+      "Smallest OTM Call IV": 0.5595187579706447,
+      "Smallest OTM Target IV": 0.6363207674551945,
+      "Smallest OTM Target Call Price": 18.308146280276844,
+      "Exclude Reason": null
+    },
+    {
+      "Ticker": "TXN",
+      "Market Cap": 261499338752,
+      "Last Closing Price": 288.9800109863281,
+      "Earnings Date": "2026-10-21",
+      "Before Open/ After Close": "AC",
+      "ATM Call Description": null,
+      "ATM Call Price": null,
+      "ATM Call IV": null,
+      "ATM Target IV": null,
+      "ATM Target Call Price": null,
+      "Largest ITM Call Description": null,
+      "Largest ITM Call Price": null,
+      "Largest ITM Call IV": null,
+      "Largest ITM Target IV": null,
+      "Largest ITM Target Call Price": null,
+      "Smallest OTM Call Description": null,
+      "Smallest OTM Call Price": null,
+      "Smallest OTM Call IV": null,
+      "Smallest OTM Target IV": null,
+      "Smallest OTM Target Call Price": null,
+      "Exclude Reason": "Insufficient History"
+    }
+  ],
+  "columns": [
+    "Ticker",
+    "Market Cap",
+    "Last Closing Price",
+    "Earnings Date",
+    "Before Open/ After Close",
+    "ATM Call Description",
+    "ATM Call Price",
+    "ATM Call IV",
+    "ATM Target IV",
+    "ATM Target Call Price",
+    "Largest ITM Call Description",
+    "Largest ITM Call Price",
+    "Largest ITM Call IV",
+    "Largest ITM Target IV",
+    "Largest ITM Target Call Price",
+    "Smallest OTM Call Description",
+    "Smallest OTM Call Price",
+    "Smallest OTM Call IV",
+    "Smallest OTM Target IV",
+    "Smallest OTM Target Call Price",
+    "Exclude Reason"
+  ],
+  "parameters": {
+    "run_date": "2026-10-07",
+    "target_date": "2026-10-21",
+    "reaction_session": "2026-10-22",
+    "release_window": [
+      "2026-10-16",
+      "2026-11-01"
+    ],
+    "diversifier_sector": "none",
+    "market": "us",
+    "index": "nasdaq100",
+    "regime_start": "2025-01-20",
+    "calendar_version": "nyse-rules-1",
+    "expiry_rule": "after_10bd",
+    "day_count": "Act/252"
+  },
+  "label": "research",
+  "notes": [
+    "target price holds the spot at the run date's close and starts from the closing mid; the ramp is added in IV points to every strike",
+    "index nasdaq100: 101 Nasdaq-100 constituents as of 2026-10-03 (https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies); membership is as of that date, not point-in-time, so names that left the index earlier are not considered",
+    "universe inputs flagged: cap-as-of-today, sector-as-of-today"
+  ],
+  "run_date": "2026-10-07",
+  "target_date": "2026-10-21",
+  "reaction_session": "2026-10-22",
+  "releases": [
+    "AC 2026-10-21"
+  ],
+  "rate": {
+    "source": "FRED DTB3",
+    "observed": "2026-10-06",
+    "annual": 0.04138373,
+    "continuous": 0.04055034,
+    "convention": "continuous = ln(1 + annual)"
+  },
+  "coverage": {
+    "rows": 2,
+    "excluded_rows": 1,
+    "excluded_by_reason": {
+      "Insufficient History": 1
+    },
+    "skipped_unconfirmed": 0,
+    "skipped_session_unknown": 0,
+    "skipped_names": {},
+    "universe_excluded": {
+      "sector_excluded": 1
+    },
+    "universe_excluded_names": {
+      "CMCSA": "sector_excluded"
+    }
+  },
+  "details": [
+    {
+      "ticker": "LRCX",
+      "company": null,
+      "industry": null,
+      "sector": "Information Technology",
+      "expiry": "2026-11-06",
+      "dividend_basis": null,
+      "projected_ex_date": "2026-12-30",
+      "groups": {
+        "ATM": {
+          "strike": null,
+          "contract_id": null,
+          "bid": null,
+          "ask": null,
+          "vendor_iv": null,
+          "projected_return": null
+        },
+        "Largest ITM": {
+          "strike": 325.0,
+          "contract_id": "O:LRCX261106C00325000",
+          "bid": 22.8,
+          "ask": 25.45,
+          "vendor_iv": null,
+          "projected_return": -0.14913894918368809
+        },
+        "Smallest OTM": {
+          "strike": 330.0,
+          "contract_id": "O:LRCX261106C00330000",
+          "bid": 21.0,
+          "ask": 23.05,
+          "vendor_iv": null,
+          "projected_return": -0.16875612802375273
+        }
+      },
+      "ramp": {
+        "status": "ok",
+        "events": [
+          {
+            "release": "2026-01-28",
+            "session": "AMC",
+            "entry": "2026-01-13",
+            "target": "2026-01-28",
+            "contract_id": "O:LRCX260213C00215000",
+            "iv_entry": 0.5745155575523979,
+            "iv_target": 0.6513175670369478,
+            "ramp": 7.680200948454985,
+            "iv_source": "inverted",
+            "note": null
+          },
+          {
+            "release": "2026-04-22",
+            "session": "AMC",
+            "entry": "2026-04-08",
+            "target": "2026-04-22",
+            "contract_id": "O:LRCX260508C00245000",
+            "iv_entry": 0.6404705088891922,
+            "iv_target": 0.728194768852621,
+            "ramp": 8.77242599634288,
+            "iv_source": "inverted",
+            "note": null
+          },
+          {
+            "release": "2026-07-29",
+            "session": "AMC",
+            "entry": "2026-07-15",
+            "target": "2026-07-29",
+            "contract_id": "O:LRCX260814C00335000",
+            "iv_entry": 0.9150186983573323,
+            "iv_target": 0.9563625076153186,
+            "ramp": 4.134380925798631,
+            "iv_source": "inverted",
+            "note": null
+          }
+        ],
+        "ramps": [
+          7.680200948454985,
+          8.77242599634288,
+          4.134380925798631
+        ],
+        "median": 7.680200948454985
+      },
+      "best_projected_return": -0.14913894918368809
+    },
+    {
+      "ticker": "TXN",
+      "company": null,
+      "industry": null,
+      "sector": "Information Technology",
+      "expiry": null,
+      "dividend_basis": null,
+      "projected_ex_date": null,
+      "groups": {
+        "ATM": {
+          "strike": null,
+          "contract_id": null,
+          "bid": null,
+          "ask": null,
+          "vendor_iv": null,
+          "projected_return": null
+        },
+        "Largest ITM": {
+          "strike": null,
+          "contract_id": null,
+          "bid": null,
+          "ask": null,
+          "vendor_iv": null,
+          "projected_return": null
+        },
+        "Smallest OTM": {
+          "strike": null,
+          "contract_id": null,
+          "bid": null,
+          "ask": null,
+          "vendor_iv": null,
+          "projected_return": null
+        }
+      },
+      "ramp": {
+        "status": "insufficient_history",
+        "events": [
+          {
+            "release": "2025-01-23",
+            "session": "AMC",
+            "entry": "2025-01-08",
+            "target": "2025-01-23",
+            "contract_id": "O:TXN250207C00190000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2025-04-23",
+            "session": "AMC",
+            "entry": "2025-04-08",
+            "target": "2025-04-23",
+            "contract_id": "O:TXN250509C00145000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2025-07-22",
+            "session": "AMC",
+            "entry": "2025-07-08",
+            "target": "2025-07-22",
+            "contract_id": "O:TXN250808C00215000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2025-10-21",
+            "session": "AMC",
+            "entry": "2025-10-07",
+            "target": "2025-10-21",
+            "contract_id": "O:TXN251107C00175000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2026-01-27",
+            "session": "AMC",
+            "entry": "2026-01-12",
+            "target": "2026-01-27",
+            "contract_id": "O:TXN260213C00190000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2026-04-22",
+            "session": "AMC",
+            "entry": "2026-04-08",
+            "target": "2026-04-22",
+            "contract_id": "O:TXN260508C00210000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          },
+          {
+            "release": "2026-07-22",
+            "session": "AMC",
+            "entry": "2026-07-08",
+            "target": "2026-07-22",
+            "contract_id": "O:TXN260807C00300000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          }
+        ],
+        "ramps": [],
+        "median": null
+      },
+      "best_projected_return": null
+    }
+  ],
+  "file": "runs/options-scan-report/2026-10-07-options-scan-report-no-cap-ceiling.csv",
+  "empty": false
+}

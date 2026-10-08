@@ -26,8 +26,10 @@ from sobres.core.options.models import (
 )
 from sobres.core.options.universe import UniverseConfig, exclusion_reason, in_study_window
 
-ExpiryRule = Literal["after_14d", "first_after"]
+ExpiryRule = Literal["after_14d", "first_after", "after_10bd"]
 EXPIRY_MIN_DAYS = 14
+EXPIRY_MIN_SESSIONS = 10
+"""``after_10bd``: sessions strictly after the release, up to and including the expiry (0028 D2)."""
 TARGET_DELTA = 0.50
 _EPS = 1e-9
 
@@ -51,17 +53,30 @@ class Selection:
     reason: str | None = None
 
 
-def select_expiry(expiries: Iterable[date], release: date, rule: ExpiryRule) -> date | None:
-    """Earliest expiry by rule (design 2.4).
+def select_expiry(
+    expiries: Iterable[date],
+    release: date,
+    rule: ExpiryRule,
+    calendar: SessionCalendar | None = None,
+) -> date | None:
+    """Earliest expiry by rule (design 2.4; 0028 design 2).
 
     ``after_14d``: earliest expiry at least 14 calendar days after the release date.
     ``first_after``: earliest expiry strictly after the release date.
+    ``after_10bd``: earliest expiry with at least 10 sessions ``s`` of ``calendar`` such
+    that ``release < s <= expiry``; it needs the calendar.
     """
     if rule == "after_14d":
         floor = release + timedelta(days=EXPIRY_MIN_DAYS)
         eligible = [e for e in expiries if e >= floor]
     elif rule == "first_after":
         eligible = [e for e in expiries if e > release]
+    elif rule == "after_10bd":
+        if calendar is None:
+            raise UsageError("the after_10bd expiry rule counts sessions and needs a calendar")
+        eligible = [
+            e for e in expiries if calendar.sessions_between(release, e) >= EXPIRY_MIN_SESSIONS
+        ]
     else:  # pragma: no cover - guarded by the Literal
         raise UsageError(f"unknown expiry rule {rule!r}")
     return min(eligible) if eligible else None
@@ -72,6 +87,7 @@ def select_contract(
     underlying_close: float,
     release: date,
     rule: ExpiryRule = "after_14d",
+    calendar: SessionCalendar | None = None,
 ) -> Selection:
     """Deterministic long-call choice from cutoff information (EO12).
 
@@ -80,7 +96,7 @@ def select_contract(
     nearest the underlying, ties to the lower strike, and flag ``delta_unavailable``.
     """
     calls = [c for c in chain if c.contract.right == "C"]
-    expiry = select_expiry({c.contract.expiry for c in calls}, release, rule)
+    expiry = select_expiry({c.contract.expiry for c in calls}, release, rule, calendar)
     if expiry is None:
         return Selection(None, None, None, reason="no_eligible_expiry")
     on_expiry = [c for c in calls if c.contract.expiry == expiry]

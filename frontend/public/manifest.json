@@ -48,6 +48,7 @@
     "options.ramp": "/commands/options.ramp",
     "options.recommendations": "/commands/options.recommendations",
     "options.scan": "/commands/options.scan",
+    "options.scan_report": "/commands/options.scan_report",
     "options.score": "/commands/options.score",
     "options.sweep": "/commands/options.sweep",
     "options.threshold.set": "/commands/options.threshold.set",

@@ -16,6 +16,7 @@ File layout::
     closes    {ticker: [[date, close], ...]}
     quotes    {ticker: {date: [[vendor_id, expiry, right, strike, bid, ask, bid_size,
                                 ask_size, delta, iv], ...]}}
+    dividends {ticker: {history: [date, ...], declared: [date, ...]} | "error"}  (optional)
 """
 
 from __future__ import annotations
@@ -29,11 +30,13 @@ from zoneinfo import ZoneInfo
 
 from sobres.core.errors import ProviderError
 from sobres.core.options.models import (
+    DividendSchedule,
     EarningsEventVersion,
     OptionContract,
     OptionQuote,
     UniverseMember,
 )
+from sobres.data.dividends import schedule_from
 from sobres.data.options.base import (
     Checkpoint,
     EarningsCapabilities,
@@ -183,6 +186,16 @@ class FixtureOptionsWorld:
             if t in table
         ]
         return found, [t for t in tickers if t not in table]
+
+    # ------------------------------------------------------------- dividends port
+    def ex_dividends(self, ticker: str, start: date, end: date) -> DividendSchedule:
+        """The world's ``dividends`` entry for ``ticker``; a name it omits pays none (0028)."""
+        doc = (self.doc.get("dividends") or {}).get(ticker)
+        if doc is None:
+            return DividendSchedule(as_of=end)
+        if doc == "error":
+            raise ProviderError(f"no dividend data for {ticker}", provider=NAME)
+        return schedule_from(doc, start, end)
 
     # -------------------------------------------------------------------- closes
     def close(self, ticker: str, session: date) -> float | None:

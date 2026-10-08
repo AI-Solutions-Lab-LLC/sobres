@@ -84,6 +84,7 @@ EXPECTED_COMMANDS = [
     "options.ramp",
     "options.recommendations",
     "options.scan",
+    "options.scan_report",
     "options.score",
     "options.sweep",
     "options.threshold.set",

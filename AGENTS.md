@@ -68,6 +68,10 @@ Save reports under `docs/reviews/pr-<number>/` with:
 - Copy-paste self-testing instructions with expected successes and current failures.
 - An exact draft GitHub review. Post only when authorized in the session; avoid duplicate comments and stale line locations. Never merge or publish a release as part of a review.
 
+## Daily pre-earnings options report
+
+Use [`.claude/skills/options-scan-report/SKILL.md`](.claude/skills/options-scan-report/SKILL.md) to run, verify and summarize `sobres options scan-report` (0028). It is research only: it never trades, records positions, edits settings or replaces a day's file unless asked. Reports run from this repo are saved and committed under `runs/options-scan-report/` (`.claude/rules/options-scan-report-storage.md`).
+
 ## Pull requests close an issue
 
 Every pull request closes a GitHub issue, fixes and release PRs included: `Closes #<n>`

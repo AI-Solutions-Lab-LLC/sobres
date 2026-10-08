@@ -47,6 +47,7 @@ def test_every_setting_and_provider_has_a_check() -> None:
         assert f"setting:{setting.key}" in names
     for spec in PROVIDERS:
         assert f"provider:{spec.name}" in names
+    assert "provider:yfinance-dividends" in names  # the 0028 dividend port
     assert not any(c.touches_secret for c in all_checks())
 
 

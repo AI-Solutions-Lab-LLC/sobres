@@ -22,6 +22,7 @@ from typing import Any, Protocol, TypeVar
 import pandas as pd
 
 from sobres.core.errors import ProviderError, RateLimitedError
+from sobres.core.options.models import DividendSchedule
 from sobres.data.base import (
     DEFAULT_IMPLAUSIBLE_MOVE,
     PriceField,
@@ -31,6 +32,7 @@ from sobres.data.base import (
 )
 from sobres.data.cache import ObservationCache
 from sobres.data.currency import normalize_currency_code
+from sobres.data.dividends import schedule_from
 from sobres.data.ratelimit import (
     Pacer,
     RetryExhausted,
@@ -46,6 +48,8 @@ YAHOO_TIMEOUT_S = 30.0
 """Seconds one Yahoo history read may take (0027). yfinance 1.7 bounds its ``info`` read at
 30 s itself (``YfData.get(timeout=30)``) and exposes no argument for it."""
 FUNDAMENTALS_DATASET = "fundamentals"
+DIVIDENDS_DATASET = "dividends"
+"""Ex-dividend dates are cached as one document per name for a day (0028 design 6)."""
 THROTTLE_HINT = (
     "wait 15 to 60 minutes before retrying (cached fundamentals are reused for 7 days, so a "
     "retry asks Yahoo only for what is missing; use --refresh later only for fresh values); "
@@ -106,6 +110,10 @@ class YahooSource(Protocol):
 
     def fundamentals(self, ticker: str) -> dict[str, Any] | None:
         """The vendor's ``info`` document, or None when it has none (common for ETFs)."""
+        ...
+
+    def dividends(self, ticker: str) -> dict[str, list[str]]:
+        """``{"history": [...], "declared": [...]}``: ISO ex-dividend dates (0028)."""
         ...
 
 
@@ -174,6 +182,32 @@ class LiveYahooSource:
                 hint="check the symbol and your network, or retry later",
             ) from exc
         return info if info.get("quoteType") not in (None, "ETF", "MUTUALFUND", "INDEX") else None
+
+    def dividends(self, ticker: str) -> dict[str, list[str]]:
+        """Past ex-dates from ``Ticker.dividends``, the next declared one from
+        ``Ticker.calendar["Ex-Dividend Date"]`` (0028 design 6)."""
+        try:
+            import yfinance as yf
+        except ImportError as exc:  # pragma: no cover - the [data] extra installs it
+            raise ProviderError(
+                "yfinance is not installed",
+                provider=PROVIDER_NAME,
+                hint="run: pip install 'sobres[data]'",
+            ) from exc
+        try:
+            t = yf.Ticker(ticker)
+            series = t.dividends
+            calendar = t.calendar or {}
+        except Exception as exc:
+            raise ProviderError(
+                f"{type(exc).__name__}: {exc}",
+                provider=PROVIDER_NAME,
+                hint="check the symbol and your network, or retry later",
+            ) from exc
+        history = sorted({pd.Timestamp(i).date().isoformat() for i in series.index})
+        found = calendar.get("Ex-Dividend Date") if isinstance(calendar, dict) else None
+        declared = [found.isoformat()] if isinstance(found, date) else []
+        return {"history": history, "declared": declared}
 
 
 class YFinanceProvider:
@@ -294,6 +328,22 @@ class YFinanceProvider:
                 self.name, FUNDAMENTALS_DATASET, symbol, None if found is None else found.as_dict()
             )
         return found
+
+    def ex_dividends(self, ticker: str, start: date, end: date) -> DividendSchedule:
+        """The ``DividendSource`` port: past ex-dates in ``[start, end]`` and every declared
+        ex-date on or after ``start``, cached as a document for a day (0028 design 6)."""
+        symbol = ticker.upper()
+        document: dict[str, Any] | None = None
+        if self._cache is not None and not self._refresh:
+            cached = self._cache.get_document(self.name, DIVIDENDS_DATASET, symbol)
+            if cached is not None and isinstance(cached["document"], dict):
+                document = cached["document"]
+        if document is None:
+            with span("provider.ex_dividends", {"provider": self.name, "symbol": symbol}):
+                document = dict(self._call(symbol, lambda: self._source.dividends(symbol)))
+            if self._cache is not None:
+                self._cache.put_document(self.name, DIVIDENDS_DATASET, symbol, document)
+        return schedule_from(document, start, end)
 
     def _fetch(self, symbols: Sequence[str], start: date, end: date, field: str) -> pd.DataFrame:
         columns: dict[str, pd.Series] = {}

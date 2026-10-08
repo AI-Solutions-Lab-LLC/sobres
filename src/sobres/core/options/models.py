@@ -168,3 +168,15 @@ class PaperPosition:
     entry_price: float
     exit_session: date | None = None
     exit_price: float | None = None
+
+
+@dataclass(frozen=True)
+class DividendSchedule:
+    """Ex-dividend dates for one name (0028 design 6).
+
+    ``declared``: announced ex-dates. ``history``: past ex-dates, oldest first.
+    """
+
+    declared: tuple[date, ...] = ()
+    history: tuple[date, ...] = ()
+    as_of: date | None = None

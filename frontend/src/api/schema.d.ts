@@ -1124,6 +1124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/scan_report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.
+         * @description The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.
+         */
+        post: operations["options_scan_report_api_v1_options_scan_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options/score": {
         parameters: {
             query?: never;
@@ -4271,6 +4291,86 @@ export interface components {
              */
             training: "current-regime" | "pre-regime";
         };
+        /** OptionsScanReportParams */
+        OptionsScanReportParams: {
+            /**
+             * All Sectors
+             * @description Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.
+             * @default false
+             */
+            all_sectors: boolean;
+            /**
+             * As Of
+             * @description Run date: the session whose report is built. Default: the most recent NYSE session whose regular close has passed in New York, so a run before the close builds the previous session's report. Must be a session and not in the future.
+             */
+            as_of?: string | null;
+            /**
+             * Cap Max
+             * @description Largest market cap admitted, in USD. Default 200e9: the band options scan uses. See --no-cap-ceiling.
+             * @default 200000000000
+             */
+            cap_max: number;
+            /**
+             * Cap Min
+             * @description Smallest market cap admitted, in USD. Default 5e9: below it quotes are thin.
+             * @default 5000000000
+             */
+            cap_min: number;
+            /**
+             * Diversifier Sector
+             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @default none
+             */
+            diversifier_sector: string;
+            /**
+             * Index
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @default nasdaq100
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
+             * Market
+             * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
+             * No Cap Ceiling
+             * @description Admit any market cap above --cap-min. Default off.
+             * @default false
+             */
+            no_cap_ceiling: boolean;
+            /**
+             * Out
+             * @description Directory to write <run date>-options-scan-report.csv into, in the owner's two-row header layout. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
+             */
+            out?: string | null;
+            /**
+             * Overwrite
+             * @description Replace the run date's file if it exists. Default off: an existing file is never replaced, and the run stops with exit 2. Requires --out.
+             * @default false
+             */
+            overwrite: boolean;
+            /**
+             * Regime Start
+             * Format: date
+             * @description First day of the current regime. Default 2025-01-20 (SOBRES_OPTIONS_STUDY_START): the start of the second Trump term, and under pre-regime the boundary between training and held-out data.
+             * @default 2025-01-20
+             */
+            regime_start: string;
+            /**
+             * Risk Free
+             * @description Annual simple risk-free rate to use instead of the proxy. Default none: FRED DTB3 with a FRED key, else Ken French RF (keyless), the latest observation on or before the run date. Converted once to continuous compounding as ln(1 + y).
+             */
+            risk_free?: number | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers. Default: every name the index and universe admit.
+             */
+            tickers?: string[] | null;
+        };
         /** OptionsScoreParams */
         OptionsScoreParams: {
             /**
@@ -7097,6 +7197,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_scan_report_api_v1_options_scan_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsScanReportParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

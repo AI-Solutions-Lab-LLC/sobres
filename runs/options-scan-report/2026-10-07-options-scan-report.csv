@@ -1,0 +1,3 @@
+,,,,,ATM ,,,,,Largest ITM ,,,,,Smallest OTM,,,,,
+Ticker,Market Cap,Last Closing Price,Earnings Date,Before Open/ After Close,Call Description,Call Price,Call IV,Target IV,Target Call Price,Call Description,Call Price,Call IV,Target IV,Target Call Price,Call Description,Call Price,Call IV,Target IV,Target Call Price,Exclude Reason
+ROP,35526180864,358.57,2026-10-22,BO,,,,,,ROP 2026-11-20 350 C,20.35,0.2904,0.3197,18.79,ROP 2026-11-20 360 C,16.75,0.3248,0.3541,14.88,

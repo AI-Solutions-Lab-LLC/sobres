@@ -191,6 +191,90 @@ local UI (`sobres serve`) shows candidates with score components, models,
 recommendation history and paper positions; promote and threshold changes stay
 in the terminal.
 
+### The daily report (`options scan-report`)
+
+`sobres options scan-report` writes one plain sheet per trading day
+([0028](../openspec/changes/0028-daily-earnings-report/)). It lists every universe company whose
+first trading session after its earnings release is 11 sessions after the run date: a company
+reporting before the open on day D is on the report run 11 sessions before D, and one reporting
+after the close on D is on the report run 10 sessions before D. Each company is on exactly one
+report.
+
+```bash
+sobres options scan-report --out ~/sobres-reports              # the last closed session's report
+sobres options scan-report --as-of 2026-10-07 --out ~/sobres-reports
+sobres options scan-report --out ~/sobres-reports --overwrite  # replace that day's file
+sobres options scan-report --index all --all-sectors --no-cap-ceiling --cap-min 1 --out ~/sobres-reports  # every US-listed name on the calendar
+```
+
+The file is `<DIR>/<run date>-options-scan-report.csv`, UTF-8 with LF line endings, in the
+owner's two-row header layout: row 1 holds the group labels (`ATM`, `Largest ITM`,
+`Smallest OTM`), row 2 the column names, then one row per company, ranked by projected return (Target Call Price / Call Price - 1 of
+its best call, highest first; rows without one last, by earnings date and ticker):
+
+| Columns | Meaning |
+|---|---|
+| Ticker, Market Cap, Last Closing Price | the name, its cap in USD, the run date's close |
+| Earnings Date, Before Open/ After Close | the release date and `BO` or `AC` |
+| Call Description, Call Price, Call IV | per group: the call (`AAPL 2026-11-06 105 C`), its closing mid, the Black-Scholes IV of that mid |
+| Target IV, Target Call Price | per group: IV plus the median IV ramp of the name's last three earnings, and Black-Scholes at that IV valued at the last close before the release |
+| Exclude Reason | why a row or group is blank (`Insufficient History`, `Dividend`, `Dividend Data Unavailable`, `No Expiry`, `Provider Error`, `No Strike: <group>`, `No Quote: <group>`, `IV Unavailable: <group>`, `Invalid Target IV: <group>`), joined by `; ` |
+
+Largest ITM is the highest strike below the close and Smallest OTM the lowest above it, on the
+earliest listed expiry 10 or more sessions after the release; ATM is filled only when a strike
+equals the close to the cent. Time is Act/252 and the rate is the risk-free proxy (FRED DTB3 with
+a key, Ken French RF without, or `--risk-free`), converted to continuous compounding. A name
+with an ex-dividend date between the run date and expiry is excluded, because Black-Scholes is
+the American price only without one. The target price holds the spot at today's close. An
+existing day's file is never replaced without `--overwrite`, and a day with no events still
+writes the two header rows. `--format json` adds the bid, ask, contract, the prior ramps and
+their IV source; `--format csv` on stdout is a flat single-header table.
+
+**Run it daily on your machine**, after 16:30 New York time on weekdays. The Massive key and the
+database are local, so a cloud routine cannot run it.
+
+- macOS, `launchd`: save as `~/Library/LaunchAgents/com.sobres.scan-report.plist`, then
+  `launchctl load ~/Library/LaunchAgents/com.sobres.scan-report.plist`. The hour is local time;
+  16:30 New York is 13:30 Pacific.
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0"><dict>
+    <key>Label</key><string>com.sobres.scan-report</string>
+    <key>ProgramArguments</key><array>
+      <string>/bin/sh</string><string>-lc</string>
+      <string>sobres options scan-report --out "$HOME/sobres-reports"</string>
+    </array>
+    <key>StartCalendarInterval</key><array>
+      <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    </array>
+    <key>StandardErrorPath</key><string>/tmp/sobres-scan-report.log</string>
+  </dict></plist>
+  ```
+
+- Linux, `cron` (`crontab -e`; cronie honours `CRON_TZ`):
+
+  ```
+  CRON_TZ=America/New_York
+  30 16 * * 1-5  sobres options scan-report --out "$HOME/sobres-reports" 2>>"$HOME/sobres-reports/cron.log"
+  ```
+
+- Windows, Task Scheduler (the time is local; 16:30 Eastern):
+
+  ```
+  schtasks /Create /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:30 /TN "sobres scan report" /TR "sobres options scan-report --out %USERPROFILE%\sobres-reports"
+  ```
+
+A run on a holiday or weekend builds the last closed session's report; if that file already
+exists it stops with exit 2 and leaves it unchanged. Claude Code users can run, check and
+summarize the report with the project skill
+[`.claude/skills/options-scan-report/SKILL.md`](../.claude/skills/options-scan-report/SKILL.md).
+
 ### The index and Yahoo throttling
 
 The universe starts from an index: `--index nasdaq100` (default), `sp500`, or `all` (every

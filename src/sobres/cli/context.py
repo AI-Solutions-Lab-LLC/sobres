@@ -336,6 +336,15 @@ class Context:
 
         return FundamentalsUniverseSource(self.price_provider())
 
+    def dividend_source(self) -> Any:
+        """Ex-dividend dates (0028): the synthetic world's, else yfinance (keyless)."""
+        if "dividends" in self.sources:
+            return self.sources["dividends"]
+        world = self._options_world()
+        if world is not None:
+            return world
+        return self.price_provider()
+
     def index_members(self, index: str) -> Any:
         """The ``--index`` membership (0027): None for ``all``; the synthetic world's own
         names when a fixture world is configured (it stands in for every index); otherwise

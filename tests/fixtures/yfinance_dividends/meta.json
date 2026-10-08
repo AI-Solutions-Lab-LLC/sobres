@@ -1,0 +1,10 @@
+{
+  "recorded_at": "2026-10-08T14:00:02.000222+00:00",
+  "provider": "yfinance_dividends",
+  "provider_version": "unversioned",
+  "client": "httpx",
+  "client_version": "0.28.1",
+  "sha256": {
+    "dividends.json": "b372cc8d17264595cf29995486a432ec1539d7b086db57a06d698e9a92dbd43b"
+  }
+}

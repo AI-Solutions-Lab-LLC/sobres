@@ -126,6 +126,27 @@ class SessionCalendar:
                     return cursor
         raise UsageError(f"calendar has no {k} sessions before {d.isoformat()}")
 
+    def session_after(self, d: date, k: int = 1) -> date:
+        """The k-th exchange session strictly after ``d`` (k=1 is the next one)."""
+        if k < 1:
+            raise UsageError("session offset k must be at least 1")
+        cursor, found = d, 0
+        for _ in range(_MAX_SCAN_DAYS):
+            cursor += timedelta(days=1)
+            if self.is_session(cursor):
+                found += 1
+                if found == k:
+                    return cursor
+        raise UsageError(f"calendar has no {k} sessions after {d.isoformat()}")
+
+    def sessions_between(self, start: date, end: date) -> int:
+        """Sessions ``s`` with ``start < s <= end`` (zero when ``end <= start``)."""
+        return sum(
+            1
+            for n in range(1, (end - start).days + 1)
+            if self.is_session(start + timedelta(days=n))
+        )
+
 
 def nyse_calendar(years: Iterable[int], *, extra_closures: Iterable[date] = ()) -> SessionCalendar:
     """Calendar for ``years`` (include the year before and after any window)."""
@@ -146,6 +167,48 @@ def release_date(event: EarningsEventVersion) -> date:
 def t_minus(calendar: SessionCalendar, event: EarningsEventVersion, k: int) -> date:
     """T-k for an event: k sessions before its New York release date."""
     return calendar.session_before(release_date(event), k)
+
+
+REPORT_OFFSET = 11
+"""Sessions from a scan-report's run date to the reaction session of its events (0028 D7)."""
+
+
+def reaction_session(calendar: SessionCalendar, event: EarningsEventVersion) -> date:
+    """The first session in which the market can trade on the release (0028 design 1).
+
+    The release date for a BMO release on a session; otherwise (AMC, or a release on a
+    weekend or holiday) the first session after the release date.
+    """
+    day = release_date(event)
+    if event.session == "BMO" and calendar.is_session(day):
+        return day
+    return calendar.session_after(day, 1)
+
+
+def report_date(calendar: SessionCalendar, event: EarningsEventVersion) -> date:
+    """The run date whose scan-report lists ``event``: 11 sessions before its reaction.
+
+    A BO release on D is therefore on the report 11 sessions before D, and an AC release
+    on D on the report 10 sessions before D (0028 D7, D15).
+    """
+    return calendar.session_before(reaction_session(calendar, event), REPORT_OFFSET)
+
+
+def report_events(
+    calendar: SessionCalendar, events: Iterable[EarningsEventVersion], run_date: date
+) -> list[EarningsEventVersion]:
+    """The events whose report date is ``run_date``, sorted by release date then ticker."""
+    found = [e for e in events if report_date(calendar, e) == run_date]
+    return sorted(found, key=lambda e: (release_date(e), e.security_id))
+
+
+def last_closed_session(calendar: SessionCalendar, now: datetime) -> date:
+    """The most recent session whose regular close has passed in New York (0028 SR23)."""
+    local = now.astimezone(NEW_YORK)
+    today = local.date()
+    if calendar.is_session(today) and local >= calendar.close_at(today):
+        return today
+    return calendar.session_before(today, 1)
 
 
 def earliest_plausible_release(event: EarningsEventVersion) -> datetime:
