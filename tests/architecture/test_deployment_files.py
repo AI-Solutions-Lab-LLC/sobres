@@ -57,7 +57,7 @@ def test_compose_reference_serves_on_8787_from_a_volume() -> None:
 
 
 def test_ci_builds_the_image_and_runs_the_documented_quickstart() -> None:
-    assert "docker/build-push-action@v6" in CI and "load: true" in CI
+    assert "docker/build-push-action@v7" in CI and "load: true" in CI
     assert "serve --host 0.0.0.0" in CI and "/api/v1/health" in CI
     assert "-v sobres-ci:/data" in CI and "docker stop -t 10" in CI  # data survives replacement
     assert "portfolio save core" in CI and "grep -q '\"core\"'" in CI
@@ -80,7 +80,7 @@ def test_release_publishes_the_image_on_the_same_gate() -> None:
     assert "provenance: mode=max" in docker_job and "sbom: true" in docker_job
     assert "not an OIDC-signed identity" in docker_job
     assert "IMAGE: aisolutionslab/sobres" in docker_job
-    assert "docker/login-action@v3" in docker_job
+    assert "docker/login-action@v4" in docker_job
     assert "${{ secrets.DOCKERHUB_USERNAME }}" in docker_job
     assert "${{ secrets.DOCKERHUB_TOKEN }}" in docker_job
     assert "DOCKERHUB" not in RELEASE.split("  docker:\n", 1)[0]  # read by the push job alone
