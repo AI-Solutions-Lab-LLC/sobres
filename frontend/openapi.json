@@ -4037,6 +4037,12 @@
       "OptionsScanReportParams": {
         "additionalProperties": false,
         "properties": {
+          "all_sectors": {
+            "default": false,
+            "description": "Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.",
+            "title": "All Sectors",
+            "type": "boolean"
+          },
           "as_of": {
             "anyOf": [
               {

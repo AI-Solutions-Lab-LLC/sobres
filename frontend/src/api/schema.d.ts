@@ -4294,6 +4294,12 @@ export interface components {
         /** OptionsScanReportParams */
         OptionsScanReportParams: {
             /**
+             * All Sectors
+             * @description Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.
+             * @default false
+             */
+            all_sectors: boolean;
+            /**
              * As Of
              * @description Run date: the session whose report is built. Default: the most recent NYSE session whose regular close has passed in New York, so a run before the close builds the previous session's report. Must be a session and not in the future.
              */

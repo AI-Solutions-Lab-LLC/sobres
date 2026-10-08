@@ -208,8 +208,9 @@ sobres options scan-report [--as-of DATE] [--index nasdaq100|sp500|all] [--ticke
   session, release window, index, rate block, regime start, calendar version), then
   `coverage` (universe exclusions, skipped events, rows, excluded rows by reason) and
   `notes` (spot-held assumption, mid pricing, additive ramp, constituents date).
-- **Rows** are sorted by earnings date, then ticker. AC on `R + 10` therefore precedes BO on
-  `R + 11`.
+- **Rows** are ranked by projected return, `Target Call Price / Call Price - 1` of the row's
+  best group, highest first; rows without one follow by earnings date, then ticker (SR29, owner
+  request 2026-10-08). The rank is the flat-spot scenario, not a probability of profit.
 - **Table** shows the owner's columns, with the disclaimer footer and the header lines from
   the proposal.
 - **JSON** is the full result plus per-group `bid`, `ask`, `vendor_iv`, `strike`, `expiry`,

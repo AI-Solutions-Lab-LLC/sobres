@@ -148,21 +148,24 @@
           "contract_id": null,
           "bid": null,
           "ask": null,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": null
         },
         "Largest ITM": {
           "strike": 325.0,
           "contract_id": "O:LRCX261106C00325000",
           "bid": 22.8,
           "ask": 25.45,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": -0.14913894918368809
         },
         "Smallest OTM": {
           "strike": 330.0,
           "contract_id": "O:LRCX261106C00330000",
           "bid": 21.0,
           "ask": 23.05,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": -0.16875612802375273
         }
       },
       "ramp": {
@@ -211,7 +214,8 @@
           4.134380925798631
         ],
         "median": 7.680200948454985
-      }
+      },
+      "best_projected_return": -0.14913894918368809
     },
     {
       "ticker": "TXN",
@@ -227,21 +231,24 @@
           "contract_id": null,
           "bid": null,
           "ask": null,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": null
         },
         "Largest ITM": {
           "strike": null,
           "contract_id": null,
           "bid": null,
           "ask": null,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": null
         },
         "Smallest OTM": {
           "strike": null,
           "contract_id": null,
           "bid": null,
           "ask": null,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": null
         }
       },
       "ramp": {
@@ -334,7 +341,8 @@
         ],
         "ramps": [],
         "median": null
-      }
+      },
+      "best_projected_return": null
     }
   ],
   "file": "runs/options-scan-report/2026-10-07-options-scan-report-no-cap-ceiling.csv",

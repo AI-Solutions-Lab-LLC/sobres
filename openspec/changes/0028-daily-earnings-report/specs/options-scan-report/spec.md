@@ -227,7 +227,7 @@ strike equals the close SHALL NOT be a reason.
 
 `--out DIR` SHALL write `DIR/<R>-options-scan-report.csv`, UTF-8 with LF line endings,
 creating `DIR` if needed. Rows 1 and 2 SHALL be `Book1.csv`'s two header rows, extended by
-`Exclude Reason`. Data rows SHALL follow, sorted by earnings date, then ticker.
+`Exclude Reason`. Data rows SHALL follow in the order of the next requirement.
 
 #### Scenario: SR18 Header rows match the owner's sheet
 - **WHEN** the 2026-10-07 report is written with `--out`
@@ -285,3 +285,29 @@ its default.
 - **WHEN** the CLI/API parity suite and the OpenAPI document are generated
 - **THEN** `options scan-report` SHALL have a route and a form, and the generated client SHALL include it
 - **AND** `sobres options scan-report --help` SHALL show `--out`, `--overwrite`, `--as-of` and `--regime-start` with their defaults
+
+### Requirement: The whole US market on request
+
+`--all-sectors` SHALL admit every GICS sector into the report's universe, keeping the US
+listing gate and the cap band (`--cap-min`, `--cap-max`, `--no-cap-ceiling`). It SHALL be
+refused together with `--diversifier-sector`. The default stays the 0018 universe.
+
+#### Scenario: SR28 Every sector on request
+- **WHEN** the report runs with `--all-sectors` on a day whose events include a Health Care name the default universe excludes as `sector_excluded`
+- **THEN** that name SHALL be a row, and `parameters.sectors` SHALL be `all`
+- **AND** `--all-sectors --diversifier-sector energy` SHALL exit 2
+
+### Requirement: Rows are ranked by projected return
+
+Each priced group's projected return SHALL be `Target Call Price / Call Price - 1`: the change
+in the call's value from today's mid to the target date if the spot is unchanged and only the
+IV ramps. It is a scenario, not a probability of profit, and the output SHALL say so. A row's
+rank SHALL be its best group's projected return. Rows SHALL be sorted by that rank, highest
+first; rows with no projected return (excluded or unpriced) SHALL follow, by earnings date then
+ticker. The written file, the stdout CSV, the JSON, the table and the run summary SHALL share
+this order. JSON SHALL carry `projected_return` per group and `best_projected_return` per row.
+
+#### Scenario: SR29 Rows ranked by projected return, unranked rows last
+- **WHEN** a report holds a row whose best group projects -8%, a row whose best group projects +3%, and an `Insufficient History` row with an earlier earnings date
+- **THEN** the rows SHALL be in the order +3%, -8%, then the `Insufficient History` row, in the file, the stdout CSV and the JSON alike
+- **AND** each priced group's `projected_return` SHALL equal its Target Call Price over its Call Price minus one, and the notes SHALL say the projected return is not a probability of profit

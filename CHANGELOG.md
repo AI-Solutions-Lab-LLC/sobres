@@ -29,6 +29,8 @@ Upgrading from 2.4.0 needs no action and changes no existing command.
   risk-free proxy converted to continuous compounding. Names with too little history, an
   ex-dividend date before expiry, unreadable dividend data, no expiry or a provider failure keep
   their first five columns and say why in `Exclude Reason`.
+- Rows are ranked by projected return, Target Call Price / Call Price - 1 of the best call (the flat-spot scenario, not a probability of profit), with unranked rows last; JSON carries `projected_return` per call and `best_projected_return` per row.
+- `--all-sectors` (with `--index all`, `--no-cap-ceiling` and a low `--cap-min`) builds the sheet for every US-listed name on the earnings calendar; the default stays the 0018 universe.
 - `--out DIR` writes `<run date>-options-scan-report.csv` in the two-row header layout of the
   owners' `Book1.csv`, atomically, and never replaces a day's file without `--overwrite`. An
   empty day writes the headers only. `--format csv` on stdout is a flat single-header table.

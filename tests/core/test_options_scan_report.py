@@ -39,8 +39,10 @@ from sobres.core.options.scan_report import (
     dividend_check,
     flat_columns,
     order_reasons,
+    projected_return,
     ramp_window,
     reason_vocabulary,
+    sort_rows,
 )
 from sobres.core.options.strategy import select_expiry
 
@@ -381,3 +383,27 @@ def _inputs(**changes: Any) -> RowInputs:
 def test_groups_are_in_the_owner_order() -> None:
     assert GROUPS == ("ATM", "Largest ITM", "Smallest OTM")
     assert implied_vol(6.20, 101.30, 100.0, 22 / DAILY, math.log(1.04)).value is not None
+
+
+def test_sr29_rows_ranked_by_projected_return_unranked_last() -> None:
+    """Scenario: SR29 Rows ranked by projected return, unranked rows last.
+
+    Projected return is Target Call Price / Call Price - 1. A ramp large enough to beat 12
+    sessions of decay ranks above the worked row; the worked row's best group is the ITM 100
+    call, 4.93 / 6.20 - 1 = -20.5% (SR8's numbers), above the OTM call's 2.64 / 3.85 - 1.
+    """
+    worked = assemble_row(_inputs(ticker="NEG", release=date(2026, 10, 22)))
+    big = RampHistory("ok", (25.0, 25.0, 25.0), 3, 25.0, 3)
+    winner = assemble_row(_inputs(ticker="POS", release=date(2026, 10, 22), ramp=big))
+    history = RampHistory("insufficient_history", qualifying_events=1)
+    unranked = assemble_row(_inputs(ticker="AAA", release=date(2026, 10, 21), ramp=history))
+    g = {x.group: x for x in worked.groups}
+    itm, otm = projected_return(g["Largest ITM"]), projected_return(g["Smallest OTM"])
+    assert itm is not None and otm is not None
+    assert itm == pytest.approx(g["Largest ITM"].target_price / 6.20 - 1)  # type: ignore[operator]
+    assert itm == pytest.approx(4.93 / 6.20 - 1, abs=1e-3)  # SR8 prints the target to 2 places
+    assert itm > otm
+    best_win = max(r for x in winner.groups if (r := projected_return(x)) is not None)
+    assert best_win > 0
+    ordered = sort_rows([unranked, worked, winner])
+    assert [r.ticker for r in ordered] == ["POS", "NEG", "AAA"]

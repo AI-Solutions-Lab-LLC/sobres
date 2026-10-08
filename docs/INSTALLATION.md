@@ -204,12 +204,13 @@ report.
 sobres options scan-report --out ~/sobres-reports              # the last closed session's report
 sobres options scan-report --as-of 2026-10-07 --out ~/sobres-reports
 sobres options scan-report --out ~/sobres-reports --overwrite  # replace that day's file
+sobres options scan-report --index all --all-sectors --no-cap-ceiling --cap-min 1 --out ~/sobres-reports  # every US-listed name on the calendar
 ```
 
 The file is `<DIR>/<run date>-options-scan-report.csv`, UTF-8 with LF line endings, in the
 owner's two-row header layout: row 1 holds the group labels (`ATM`, `Largest ITM`,
-`Smallest OTM`), row 2 the column names, then one row per company sorted by earnings date and
-ticker:
+`Smallest OTM`), row 2 the column names, then one row per company, ranked by projected return (Target Call Price / Call Price - 1 of
+its best call, highest first; rows without one last, by earnings date and ticker):
 
 | Columns | Meaning |
 |---|---|

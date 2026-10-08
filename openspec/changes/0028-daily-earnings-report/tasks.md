@@ -52,7 +52,7 @@ paths below differ from the first draft's `tests/core/options/`.
       `::test_sr4_universe_parity_with_options_scan`,
       `::test_sr10_one_target_date_per_report`,
       `::test_sr17_one_provider_failure_does_not_end_the_report`,
-      `::test_sr22_help_shows_defaults`
+      `::test_sr22_help_shows_defaults`, `::test_sr28_every_sector_on_request` (`--all-sectors`)
 - [x] **9. Book1 file writer (atomic, `--overwrite`) and flat stdout CSV** →
       `::test_sr18_header_rows_match_book1` (with `tests/fixtures/scan_report/Book1.csv` as
       the owner supplied it), `::test_sr19_rerunning_a_day`, `::test_sr26_flat_csv_on_stdout`,

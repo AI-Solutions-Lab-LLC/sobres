@@ -453,9 +453,31 @@ def provider_error_row(
     )
 
 
+def projected_return(group: GroupResult) -> float | None:
+    """``Target Call Price / Call Price - 1``: the call's change to the target date with the
+    spot unchanged and only the IV ramping. A scenario, not a probability of profit (SR29)."""
+    if group.price is None or group.target_price is None or group.price <= 0:
+        return None
+    return group.target_price / group.price - 1.0
+
+
+def best_projected_return(row: ReportRow) -> float | None:
+    """The highest projected return among the row's priced groups, or None."""
+    found = [r for g in row.groups if (r := projected_return(g)) is not None]
+    return max(found) if found else None
+
+
+def rank_key(row: ReportRow) -> tuple[int, float, date, str]:
+    """Ranked rows first, best projected return first; the rest by earnings date, ticker."""
+    best = best_projected_return(row)
+    if best is None:
+        return (1, 0.0, row.release, row.ticker)
+    return (0, -best, row.release, row.ticker)
+
+
 def sort_rows(rows: Iterable[ReportRow]) -> list[ReportRow]:
-    """By earnings date, then ticker (0028 design 8)."""
-    return sorted(rows, key=lambda r: (r.release, r.ticker))
+    """The report's order (0028 SR29): by projected return, unranked rows last."""
+    return sorted(rows, key=rank_key)
 
 
 def excluded_by_reason(rows: Iterable[ReportRow]) -> dict[str, int]:

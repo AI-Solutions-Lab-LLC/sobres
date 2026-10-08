@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -67,20 +67,24 @@ from sobres.core.options.scan_report import (
     ReportRow,
     RowInputs,
     assemble_row,
+    best_projected_return,
     bracket,
     dividend_check,
     ex_date_between,
     excluded_by_reason,
     flat_columns,
     prior_iv,
+    projected_return,
     provider_error_row,
     ramp_window,
+    rank_key,
     sort_rows,
 )
 from sobres.core.options.strategy import ChainQuote, select_contract, select_expiry
 from sobres.core.options.universe import CAP_MAX, CAP_MIN
 from sobres.data.options.base import RequestBudget
 from sobres.data.options.research import STRIKE_BAND, _nearest_strikes, group_versions
+from sobres.data.universe import GICS_SECTORS
 from sobres.registry import TickerList, register
 
 RELEASE_WINDOW_FROM_DAYS = 9
@@ -97,6 +101,10 @@ FILE_SUFFIX = "-options-scan-report.csv"
 DISCLAIMER_NOTE = (
     "target price holds the spot at the run date's close and starts from the closing mid; "
     "the ramp is added in IV points to every strike"
+)
+RANK_NOTE = (
+    "rows are ranked by projected return (Target Call Price / Call Price - 1 of the best "
+    "call): the flat-spot scenario, not a probability of profit; unranked rows last"
 )
 
 _AS_OF = (
@@ -140,6 +148,15 @@ class OptionsScanReportParams(SectorParams):
     no_cap_ceiling: bool = Field(
         default=False, description="Admit any market cap above --cap-min. Default off."
     )
+    all_sectors: bool = Field(
+        default=False,
+        description=(
+            "Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 "
+            "universe, Information Technology plus any --diversifier-sector. The US listing "
+            "gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for "
+            "every listed name. Refused with --diversifier-sector."
+        ),
+    )
     regime_start: date = Field(default=DEFAULT_REGIME_START, description=_REGIME)
     risk_free: float | None = Field(default=None, description=_RISK_FREE)
     out: Path | None = Field(default=None, description=_OUT)
@@ -149,6 +166,8 @@ class OptionsScanReportParams(SectorParams):
     def _report_rules(self) -> OptionsScanReportParams:
         if self.overwrite and self.out is None:
             raise ValueError("--overwrite requires --out")
+        if self.all_sectors and self.diversifier_sector != "none":
+            raise ValueError("--all-sectors already admits every sector; drop --diversifier-sector")
         if not self.no_cap_ceiling and self.cap_max < self.cap_min:
             raise ValueError("--cap-max must not be below --cap-min")
         if self.as_of is not None:
@@ -555,8 +574,10 @@ def _detail(
         "expiry": None if row.expiry is None else row.expiry.isoformat(),
         "dividend_basis": check.basis,
         "projected_ex_date": None if check.projected is None else check.projected.isoformat(),
+        "best_projected_return": best_projected_return(row),
         "groups": {
             g.group: {
+                "projected_return": projected_return(g),
                 "strike": g.strike,
                 "contract_id": g.contract_id,
                 "bid": g.bid,
@@ -667,6 +688,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
 
     notes: list[str] = [
         DISCLAIMER_NOTE,
+        RANK_NOTE,
         "release dates are as known when the report was built, not at the run date's close: "
         "the calendar keeps only each event's latest version",
     ]
@@ -681,6 +703,8 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         p.cap_min,
         None if p.no_cap_ceiling else p.cap_max,
     )
+    if p.all_sectors:
+        universe = replace(universe, sectors=tuple(GICS_SECTORS))
     names = sorted({e.security_id for e in candidates})
     included: dict[str, UniverseMember] = {}
     universe_excluded: dict[str, str] = {}
@@ -763,7 +787,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
             + ", ".join(sorted(failed))
             + "; the rest of the report is complete"
         )
-    pairs.sort(key=lambda pair: (pair[0].release, pair[0].ticker))
+    pairs.sort(key=lambda pair: rank_key(pair[0]))
     ordered = sort_rows(r for r, _ in pairs)
     details = [d for _, d in pairs]
     values = [r.values() for r in ordered]
@@ -791,6 +815,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         "market": p.market,
         "index": p.index,
         "regime_start": p.regime_start.isoformat(),
+        "sectors": "all" if p.all_sectors else "default",
         "calendar_version": CALENDAR_VERSION,
         "expiry_rule": "after_10bd",
         "day_count": "Act/252",

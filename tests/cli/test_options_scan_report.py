@@ -167,13 +167,56 @@ def _at(text: str) -> Any:
     return datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
+def test_sr28_every_sector_on_request(cli: Cli) -> None:
+    """Scenario: SR28 Every sector on request."""
+    # DLTA (Health Care) releases BO 2026-08-10: on the 2026-07-24 report
+    base = ("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
+    default = json.loads(cli(*base).stdout)
+    assert default["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
+    assert default["parameters"]["sectors"] == "default"
+    every = json.loads(cli(*base, "--all-sectors").stdout)
+    assert "DLTA" in {r["Ticker"] for r in every["rows"]}
+    assert every["parameters"]["sectors"] == "all"
+    assert every["coverage"]["universe_excluded_names"] == {}
+    refused = cli(*base, "--all-sectors", "--diversifier-sector", "energy")
+    assert refused.exit_code == 2 and "--all-sectors" in refused.stderr
+
+
+def test_sr29_file_csv_and_json_share_the_rank_order(
+    cli: Cli, make_context: Callable[..., Any], tmp_path: Path
+) -> None:
+    """Scenario: SR29 Rows ranked by projected return, unranked rows last (every surface)."""
+    world = _world()
+    _move(world, "CHLI", "2026Q3", "2026-08-11T20:30:00+00:00")
+    table = _run(make_context, world, out=tmp_path)
+    tickers = [r["Ticker"] for r in table.rows]
+    assert [d["ticker"] for d in table.details] == tickers
+    ranks = [d.get("best_projected_return") for d in table.details]
+    ranked = [r for r in ranks if r is not None]
+    assert ranked == sorted(ranked, reverse=True)
+    assert ranks[: len(ranked)] == ranked  # unranked rows come last
+    for row, detail in zip(table.rows, table.details, strict=True):
+        for g, group in detail.get("groups", {}).items():
+            price, target = row[f"{g} Call Price"], row[f"{g} Target Call Price"]
+            if price and target:
+                assert group["projected_return"] == pytest.approx(target / price - 1)
+    file_rows = list(
+        csv.reader(
+            io.StringIO((tmp_path / f"{RUN}-options-scan-report.csv").read_text(encoding="utf-8"))
+        )
+    )
+    assert [r[0] for r in file_rows[2:]] == tickers
+    assert any("not a probability of profit" in n for n in table.notes)
+
+
 def test_sr10_one_target_date_per_report(make_context: Callable[..., Any]) -> None:
     """Scenario: SR10 Every row of a report shares one target date."""
     world = _world()
     _move(world, "CHLI", "2026Q3", "2026-08-11T20:30:00+00:00")  # AC 08-11 reacts 08-12
     table = _run(make_context, world)
     rows = [(r["Ticker"], r["Earnings Date"], r["Before Open/ After Close"]) for r in table.rows]
-    assert rows == [("CHLI", "2026-08-11", "AC"), ("BRVO", "2026-08-12", "BO")]
+    # BRVO is priced and ranked; CHLI has no AC-side history here, so it follows (SR29)
+    assert rows == [("BRVO", "2026-08-12", "BO"), ("CHLI", "2026-08-11", "AC")]
     assert table.target_date == "2026-08-11" and table.reaction_session == "2026-08-12"
     lines = table.header_lines()
     assert lines[0] == (

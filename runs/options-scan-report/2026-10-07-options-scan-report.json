@@ -134,21 +134,24 @@
           "contract_id": null,
           "bid": null,
           "ask": null,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": null
         },
         "Largest ITM": {
           "strike": 350.0,
           "contract_id": "O:ROP261120C00350000",
           "bid": 17.0,
           "ask": 23.7,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": -0.076459288733698
         },
         "Smallest OTM": {
           "strike": 360.0,
           "contract_id": "O:ROP261120C00360000",
           "bid": 13.1,
           "ask": 20.4,
-          "vendor_iv": null
+          "vendor_iv": null,
+          "projected_return": -0.11150613364064277
         }
       },
       "ramp": {
@@ -209,7 +212,8 @@
           1.8839926037951815
         ],
         "median": 2.921763596781352
-      }
+      },
+      "best_projected_return": -0.076459288733698
     }
   ],
   "file": "runs/options-scan-report/2026-10-07-options-scan-report.csv",
