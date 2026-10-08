@@ -1,6 +1,6 @@
 # Tasks
 
-One branch, one PR, closing the 0028 issue (not opened yet) and any sub-issues. Work in wave
+One branch, one PR, `Closes #187` plus any sub-issues. Work in wave
 order and check boxes as each task's proving tests pass.
 
 ## Wave 1: pure core (no I/O)

@@ -6,8 +6,7 @@ status: proposed
 
 # 0028. Daily pre-earnings options report (`options scan-report`) and its Claude skill
 
-Issue: not opened yet (`gh` was unavailable when this was written). Open one before
-implementation starts, per `.claude/rules/pr-issue-link.md`.
+Issue: https://github.com/AI-Solutions-Lab-LLC/sobres/issues/187.
 Planning: [Export-To-Do-List.md](Export-To-Do-List.md) (the shape) and
 [questions.md](questions.md) (the owner's answers of 2026-10-07).
 Predecessors: [0018](../0018-pre-earnings-options-poc/) (universe, calendar, IV ramp),
