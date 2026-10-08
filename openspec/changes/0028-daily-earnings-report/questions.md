@@ -28,11 +28,11 @@ questions the same day.
 | D14 | Ramp across strikes | Agreed: one historical ramp, from the near-the-money contract, added to all three strikes. |
 | D15 | Report membership, restated | AC on Fri 2026-10-23 is on the 2026-10-09 report. BO on 2026-10-23 is on the 2026-10-08 report. This matches D7 and is pinned in SR2. |
 
-## Still open
+## Target date (owner, 2026-10-08)
 
-- **Target date for AC releases.** As written, the target is the last close before the
-  announcement: D-1 for BO on D, and D for AC on D, so one session is shared by every row of
-  a report. The alternative is 0018's T-1, which is D-1 for both. Waiting on the owner.
+| # | Topic | Decision |
+|---|---|---|
+| D16 | Target date for AC releases | Confirmed: Target IV and Target Call Price for an AC release on D are projected to the close of D, the last close before the announcement. For BO on D it is D-1. Example: AC 2026-10-23 is projected to the 2026-10-23 close. Every row of a report shares one target date. |
 
 ## Taken in this change, not raised with the owner
 

@@ -119,7 +119,7 @@ command that puts them in this shape, a pricer, and a dividend check.
 - **AC target date is the earnings day's close, not 0018's T-1.** For an AC release on D,
   the last close before the announcement is D itself. 0018's T-1 (D-1) is a conservative
   trade exit, not an IV peak. Every row in a report shares one target date: the session
-  before the reaction session. See [design.md](design.md#3-target-date).
+  before the reaction session. Confirmed by the owner (D16). See [design.md](design.md#3-target-date).
 - **Ken French RF lags by a month or more** when no FRED key is set. The rate and its date
   print in the header. A rate older than 45 days logs at WARNING.
 - **Projected dividends can be wrong.** A name may stop paying, or change its schedule. The
