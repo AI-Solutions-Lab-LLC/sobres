@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import getpass
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Literal
@@ -529,6 +529,28 @@ class Loaded:
     """Names a provider failure kept out of the run, with the reason (0027)."""
 
 
+def _progress(ctx: Context) -> Callable[[float, str], None]:
+    """``ctx.report_progress`` plus a stderr note at the first step and each 10% when
+    interactive, so an hour-long collection does not look hung (#177)."""
+    shown = -1
+
+    def report(fraction: float, message: str) -> None:
+        nonlocal shown
+        ctx.report_progress(fraction, message)
+        step = int(fraction * 10 + 1e-9)
+        if getattr(ctx, "interactive", False) and (shown < 0 or step > shown):
+            shown = step
+            ctx.note(f"options: {fraction:.0%} ({message})")
+
+    return report
+
+
+def _short(error: str, limit: int = 120) -> str:
+    """One line of a provider error for a result note (#180)."""
+    line = " ".join(error.split())
+    return line if len(line) <= limit else line[: limit - 3] + "..."
+
+
 def _load(
     ctx: Context,
     *,
@@ -597,7 +619,7 @@ def _load(
         calendar,
         ctx.underlying_closes,
         ctx.request_budget(),
-        progress=ctx.report_progress,
+        progress=_progress(ctx),
     )
     notes: list[str] = []
     if members_of is not None:
@@ -608,8 +630,14 @@ def _load(
             r for k, r in collected.skipped.items() if k.startswith(f"{security}-")
         )
     if skipped:
+        errors = {**getattr(source, "failed", {}), **collected.failed}
+        for t, r in sorted(skipped.items()):
+            ctx.log.warning("options.name_skipped", ticker=t, reason=r, error=errors.get(t, ""))
         noun = "name" if len(skipped) == 1 else "names"
-        listed = ", ".join(f"{t} ({r})" for t, r in sorted(skipped.items()))
+        listed = ", ".join(
+            f"{t} ({r}: {_short(errors[t])})" if errors.get(t) else f"{t} ({r})"
+            for t, r in sorted(skipped.items())
+        )
         notes.append(
             f"{len(skipped)} {noun} skipped after provider errors: {listed}; the rest of the "
             "run is complete. Retry later, or narrow with --index or --tickers"
@@ -1093,6 +1121,7 @@ def iv(p: OptionsIvParams, ctx: Context) -> OptionsIvTable:
     rows: list[dict[str, Any]] = []
     values: list[float] = []
     stopped = False
+    report = _progress(ctx)
     for index, session in enumerate(sessions):
         close = closes.get(session)
         reason = ""
@@ -1156,7 +1185,7 @@ def iv(p: OptionsIvParams, ctx: Context) -> OptionsIvTable:
                 "reason": reason,
             }
         )
-        ctx.report_progress((index + 1) / len(sessions), f"iv {session}")
+        report((index + 1) / len(sessions), f"iv {session}")
     current = values[-1] if values else None
     rank: float | None = None
     pct: float | None = None

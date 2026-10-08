@@ -14,11 +14,21 @@ from __future__ import annotations
 
 import inspect
 import re
+import types
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, Any, ClassVar, Literal, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Any,
+    ClassVar,
+    Literal,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 import typer
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationError
@@ -307,7 +317,9 @@ def _strip_annotated(annotation: Any) -> Any:
 def _unwrap_optional(annotation: Any) -> tuple[Any, bool]:
     annotation = _strip_annotated(annotation)
     origin = get_origin(annotation)
-    if origin is not None and str(origin) in ("typing.Union", "<class 'types.UnionType'>"):
+    # Compare objects, not str(origin): on 3.14 Optional[X] and X | None share typing.Union,
+    # whose str is "<class 'typing.Union'>" (#182).
+    if origin is Union or origin is types.UnionType:
         args = [a for a in get_args(annotation) if a is not type(None)]
         if len(args) == 1:
             return _strip_annotated(args[0]), True

@@ -1248,6 +1248,10 @@ def test_rt6_scan_with_one_timed_out_name_finishes_and_reports_it(
         for n in table.notes
     )
     assert "skipped: ALFA (provider_error)" in table.header_lines()
+    assert any(
+        "ALFA (provider_error: massive: options contracts throttled (timeout (ReadTimeout))" in n
+        for n in table.notes
+    ), "the note carries the provider's error text (#180)"
 
 
 class _Calendar:
