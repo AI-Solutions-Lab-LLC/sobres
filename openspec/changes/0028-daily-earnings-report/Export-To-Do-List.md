@@ -1,9 +1,15 @@
 ---
 change: 0028-daily-earnings-report
-status: draft-todo
+status: superseded
 ---
 
 # 0028 — Daily pre-earnings report (TODO)
+
+> **Superseded 2026-10-07.** The owner answered the open questions below. The change is now
+> [proposal.md](proposal.md), [design.md](design.md), [questions.md](questions.md) (the
+> answers and how they map), [specs/](specs/) and [tasks.md](tasks.md). The column layout
+> is [Book1.csv](Book1.csv). This file is kept as the record of the original shape. Its
+> 10-business-day window and column list no longer apply.
 
 This is a **to-do document**, not a proposal. It records what the output should look
 like so the shape is settled before `proposal.md` / `design.md` / `specs/` / `tasks.md`
