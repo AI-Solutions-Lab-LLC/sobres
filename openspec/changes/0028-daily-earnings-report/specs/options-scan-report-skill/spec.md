@@ -21,19 +21,27 @@ and SHALL take the run date from the JSON result, not from the clock.
 - **THEN** each SHALL resolve to a registered command, and each `--flag` SHALL be a parameter of that command
 - **AND** renaming or removing `options scan-report`, `--out`, `--overwrite` or `--format` SHALL fail this test
 
-### Requirement: The skill checks before it runs and verifies what it wrote
+### Requirement: The skill checks the environment before it runs
 
 Before the report, the skill SHALL run `sobres --version` and `sobres doctor`, and SHALL
-stop on a failing options, Massive or yfinance line, quoting that line's fix. After the
-report, it SHALL confirm that the day's file exists, that it has the two header rows, and
-that its data-row count equals the JSON row count. It SHALL then summarize: run date,
-target date, rate and its date, rows, excluded rows by reason, and the names on `Dividend`
-and `Insufficient History`. It SHALL end with the research-only disclaimer.
+stop on a failing options, Massive or yfinance line, quoting that line's fix.
 
-#### Scenario: SK3 Pre-flight and verification steps are in the skill
+#### Scenario: SK3 Pre-flight steps are in the skill
 - **WHEN** the skill's text is read
-- **THEN** it SHALL instruct `sobres --version` and `sobres doctor` before the report, and SHALL say to stop and quote the fix on a failing line
-- **AND** it SHALL instruct the file and row-count check and the summary fields listed above, ending with the disclaimer
+- **THEN** it SHALL instruct `sobres --version` and `sobres doctor` before the report
+- **AND** it SHALL say to stop and quote the fix on a failing options, Massive or yfinance line
+
+### Requirement: The skill verifies the file and summarizes it
+
+After the report, the skill SHALL confirm that the day's file exists, has the two header
+rows, and has as many data rows as the JSON result. It SHALL summarize the run date, target
+date, rate and its date, rows, excluded rows by reason, and the names on `Dividend` and
+`Insufficient History`, ending with the research-only disclaimer.
+
+#### Scenario: SK6 Verification and summary steps are in the skill
+- **WHEN** the skill's text is read
+- **THEN** it SHALL instruct the file, header-row and row-count checks
+- **AND** it SHALL list the summary fields above and end with the disclaimer
 
 #### Scenario: SK4 Failures map to the documented exit codes
 - **WHEN** the skill's text is read

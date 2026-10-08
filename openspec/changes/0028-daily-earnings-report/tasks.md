@@ -9,6 +9,7 @@ order and check boxes as each task's proving tests pass.
 - [ ] **1. Reaction session and report membership** (`core/options/calendar.py`:
       `reaction_session`, `report_date`, `report_events`) →
       `tests/core/options/test_scan_report.py::test_sr1_bo_eleven_and_ac_ten_sessions_share_a_report`,
+      `::test_sr23_default_and_explicit_run_dates`,
       `::test_sr2_holidays_weekends_and_non_session_releases`
 - [ ] **2. `after_10bd` expiry and the strike bracket** (`strategy.select_expiry`,
       `scan_report.bracket`) →
@@ -17,9 +18,10 @@ order and check boxes as each task's proving tests pass.
 - [ ] **3. Black-Scholes pricer, Brent inversion, Act/252 time** (`core/options/pricing.py`) →
       `tests/core/options/test_pricing.py::test_sr7_hull_known_answer`,
       `::test_sr9_iv_reproduces_the_mid_and_impossible_prices_are_named`,
-      `::test_pricer_refuses_a_dividend_before_expiry`
+      `::test_sr24_pricer_refuses_a_dividend_before_expiry`
 - [ ] **4. Dividend rule** (declared, projected, unavailable) →
-      `tests/core/options/test_scan_report.py::test_sr15_declared_projected_after_expiry_unavailable`
+      `tests/core/options/test_scan_report.py::test_sr15_declared_projected_and_after_expiry`,
+      `::test_sr25_unavailable_dividend_data`
 - [ ] **5. Target IV from `ramp_history` with reaction-session offsets; row assembly; Exclude
       Reason vocabulary** →
       `::test_sr12_ramp_offsets_follow_the_reaction_session`,
@@ -48,7 +50,7 @@ order and check boxes as each task's proving tests pass.
       `::test_sr22_help_shows_defaults`
 - [ ] **9. Book1 file writer (atomic, `--overwrite`) and flat stdout CSV** →
       `::test_sr18_header_rows_match_book1` (with `tests/fixtures/scan_report/Book1.csv` as
-      the owner supplied it), `::test_sr19_rerunning_a_day`,
+      the owner supplied it), `::test_sr19_rerunning_a_day`, `::test_sr26_flat_csv_on_stdout`,
       `::test_sr20_empty_day_writes_headers_only`, `::test_sr21_reproducible_across_runs_and_log_levels`
 - [ ] **10. API route, UI form, OpenAPI document and generated client** →
       `tests/invariants/` parity suite, `tests/api/test_openapi.py`
@@ -58,7 +60,8 @@ order and check boxes as each task's proving tests pass.
 - [ ] **11. `.claude/skills/options-scan-report/SKILL.md` and the `AGENTS.md` link** →
       `tests/invariants/test_skills.py::test_sk1_skill_is_discoverable_and_well_formed`,
       `::test_sk2_every_command_and_flag_the_skill_names_exists`,
-      `::test_sk3_preflight_and_verification_steps`,
+      `::test_sk3_preflight_steps`,
+      `::test_sk6_verification_and_summary_steps`,
       `::test_sk4_exit_codes_are_mapped`,
       `::test_sk5_guardrails`
 - [ ] **12. Docs**: `docs/INSTALLATION.md` (the command, the file layout, local scheduling on
