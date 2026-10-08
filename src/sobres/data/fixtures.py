@@ -63,6 +63,15 @@ class FixtureYahooSource:
         info = docs.get(ticker.upper())
         return dict(info) if info else None
 
+    def dividends(self, ticker: str) -> dict[str, list[str]]:
+        """Recorded ex-dividend dates from ``<dir>/yfinance_dividends/dividends.json`` (0028)."""
+        path = self.root.parent / "yfinance_dividends" / "dividends.json"
+        docs = json.loads(path.read_text(encoding="utf-8")).get("tickers", {})
+        if ticker.upper() not in docs:
+            raise UnknownTickerError(ticker, provider="yfinance")
+        doc = docs[ticker.upper()]
+        return {"history": list(doc["history"]), "declared": list(doc["declared"])}
+
 
 class FixtureFredSource:
     """``<dir>/fred/<SERIES>.json`` — the API's JSON response body."""

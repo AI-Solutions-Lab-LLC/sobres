@@ -309,6 +309,7 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     "options.ramp": ["options", "ramp", "ALFA", "--as-of", "2026-09-01"],
     "options.recommendations": ["options", "recommendations", "--history"],
     "options.scan": ["options", "scan", "--as-of", "2026-07-24"],
+    "options.scan_report": ["options", "scan-report", "--as-of", "2026-07-28"],
     "options.score": ["options", "score", "--end", "2026-09-01"],
     "options.sweep": ["options", "sweep", "--end", "2026-09-01", "--resamples", "50"],
     "options.threshold.set": [

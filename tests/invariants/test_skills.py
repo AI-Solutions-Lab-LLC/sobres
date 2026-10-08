@@ -1,0 +1,167 @@
+"""The ``options-scan-report`` Claude Code skill (0028): discoverable, honest about the CLI,
+and held to its guardrails by text checks.
+
+Every ``sobres ...`` line in the skill's fenced blocks is resolved through the real Click
+command tree, so renaming the command or one of its flags fails here.
+"""
+
+from __future__ import annotations
+
+import re
+import shlex
+from pathlib import Path
+from typing import Any
+
+import pytest
+import typer
+import yaml
+
+from sobres.cli.main import app
+
+REPO = Path(__file__).resolve().parents[2]
+SKILL = REPO / ".claude" / "skills" / "options-scan-report" / "SKILL.md"
+FENCE = re.compile(r"```[a-z]*\n(.*?)```", re.DOTALL)
+STEP = re.compile(r"^## ", re.MULTILINE)
+
+
+def _text() -> str:
+    return SKILL.read_text(encoding="utf-8")
+
+
+def _frontmatter(text: str) -> dict[str, str]:
+    match = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
+    assert match, "the skill has no YAML frontmatter"
+    loaded = yaml.safe_load(match.group(1))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _commands(text: str) -> list[list[str]]:
+    lines = []
+    for block in FENCE.findall(text):
+        for line in block.splitlines():
+            if line.strip().startswith("sobres"):
+                lines.append(shlex.split(line.strip()))
+    return lines
+
+
+def _resolve(tokens: list[str]) -> tuple[Any, list[str]]:
+    """The Click command ``tokens`` name, and the flags given to it.
+
+    Typer vendors its own Click, so groups are recognized by ``get_command``, not by type.
+    """
+    command: Any = typer.main.get_command(app)
+    rest = tokens[1:]
+    while rest and hasattr(command, "get_command") and not rest[0].startswith("-"):
+        sub = command.get_command(None, rest[0])
+        assert sub is not None, f"`{' '.join(tokens)}`: no command {rest[0]!r}"
+        command, rest = sub, rest[1:]
+    return command, [t.split("=")[0] for t in rest if t.startswith("--")]
+
+
+def test_sk1_skill_is_discoverable_and_well_formed() -> None:
+    """Scenario: SK1 The skill is discoverable and well-formed."""
+    assert SKILL.is_file()
+    meta = _frontmatter(_text())
+    assert meta["name"] == "options-scan-report"
+    assert len(meta["description"]) < 1024
+    assert "research only" in meta["description"].lower()
+    agents = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    assert "(.claude/skills/options-scan-report/SKILL.md)" in agents
+
+
+def test_sk2_every_command_and_flag_the_skill_names_exists() -> None:
+    """Scenario: SK2 Every command the skill names exists."""
+    found = _commands(_text())
+    assert found, "the skill names no sobres command"
+    seen: set[str] = set()
+    for tokens in found:
+        command, flags = _resolve(tokens)
+        opts = {o for p in command.params for o in (*p.opts, *p.secondary_opts)}
+        for flag in flags:
+            assert flag in opts, f"`{' '.join(tokens)}`: {flag} is not an option of {command.name}"
+        seen.add(command.name or "")
+        seen.update(flags)
+    for required in ("scan-report", "--out", "--overwrite", "--format", "doctor"):
+        assert required in seen, required
+
+
+@pytest.mark.parametrize(
+    "tokens",
+    [
+        ["sobres", "options", "scan-reports", "--out", "x"],  # a renamed command
+        ["sobres", "options", "scan-report", "--outdir", "x"],  # a renamed flag
+    ],
+)
+def test_sk2_a_renamed_command_or_flag_fails(tokens: list[str]) -> None:
+    with pytest.raises(AssertionError):
+        command, flags = _resolve(tokens)
+        opts = {o for p in command.params for o in p.opts}
+        assert all(f in opts for f in flags)
+
+
+def test_sk3_preflight_steps() -> None:
+    """Scenario: SK3 Pre-flight steps are in the skill."""
+    text = _text()
+    commands = [" ".join(t) for t in _commands(text)]
+    assert commands[0] == "sobres --version" and commands[1] == "sobres doctor"
+    report = next(i for i, c in enumerate(commands) if "scan-report" in c)
+    assert report > 1
+    lowered = text.lower()
+    assert "stop on a failing" in lowered
+    for word in ("options", "massive", "yfinance"):
+        assert word in lowered.split("## step 3")[0], word
+    assert "quote that line's own fix" in lowered
+
+
+def test_sk6_verification_and_summary_steps() -> None:
+    """Scenario: SK6 Verification and summary steps are in the skill."""
+    text = _text()
+    for phrase in (
+        "exists",
+        "first two lines are the two header rows",
+        "equals the number of `rows` in\n   the JSON",
+    ):
+        assert phrase in text, phrase
+    for field in (
+        "run_date",
+        "target_date",
+        "rate.continuous",
+        "rate.observed",
+        "coverage.rows",
+        "coverage.excluded_by_reason",
+        "`Dividend`",
+        "`Insufficient History`",
+    ):
+        assert field in text, field
+    summary = text.split("## Step 6")[1].split("## Step 7")[0]
+    last = summary.strip().split("\n\n")[-1]
+    assert last.startswith('End with: "Research only: not investment advice.')
+    assert "--format json" in text and "never from the clock" in text
+
+
+def test_sk4_exit_codes_are_mapped() -> None:
+    """Scenario: SK4 Failures map to the documented exit codes."""
+    failures = _text().split("## Step 7")[1].split("## Daily automation")[0]
+    assert "**2, usage**" in failures and "--overwrite" in failures and "--as-of" in failures
+    assert "**3, configuration**" in failures
+    assert "`sobres init`" in failures and "`sobres config`" in failures
+    assert "**4, provider**" in failures and "--index" in failures and "--tickers" in failures
+    assert "**5, data or rate**" in failures
+    assert "quote the command's own" in failures and "rather than\nparaphrasing" in failures
+
+
+def test_sk5_guardrails() -> None:
+    """Scenario: SK5 Guardrails are stated and enforced by text checks."""
+    text = _text()
+    for tokens in _commands(text):
+        line = " ".join(tokens)
+        for banned in ("sobres trade", "options position", "config set", "sobres init"):
+            assert banned not in line, line
+    for step in STEP.split(text):
+        if "--overwrite" in "".join(FENCE.findall(step)):
+            assert "user asked" in step, "--overwrite appears in a step without the user's ask"
+    lowered = text.lower()
+    assert ("cron" in lowered or "launchd" in lowered) and "windows task scheduler" in lowered
+    assert "cloud routine is out of scope" in lowered
+    assert "never place" in lowered and "never edit settings" in lowered

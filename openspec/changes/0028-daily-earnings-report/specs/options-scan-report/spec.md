@@ -32,14 +32,20 @@ the report 11 sessions before D, and an AC release on D on the report 10 session
 
 ### Requirement: Only confirmed events with a known session are rows
 
-Only `confirmed` event versions with a known BMO/AMC session, as available at `R`'s close,
-SHALL become rows. Other events at the report's reaction session SHALL be counted in
-`coverage` and SHALL NOT be rows.
+Only `confirmed` event versions with a known BMO/AMC session SHALL become rows, taking the
+latest version known when the report is built, and never one known only before `R`'s
+close. Other events at the report's reaction session SHALL be counted in `coverage` and
+SHALL NOT be rows.
 
 #### Scenario: SR3 Unconfirmed and session-unknown events are counted, not listed
 - **WHEN** an event at the report's reaction session is `estimated`, `unknown` or `time_uncertain`
 - **THEN** it SHALL NOT be a row
 - **AND** `coverage.skipped_unconfirmed` or `coverage.skipped_session_unknown` SHALL count it
+
+#### Scenario: SR27 An event revised after the run date's close stays on its report
+- **WHEN** an event's only version was published after `R`'s close and before the report is built (the calendar keeps only the latest version)
+- **THEN** it SHALL be a row of the `R` report
+- **AND** `coverage.revised_after_close` SHALL name it, and the header SHALL say the release dates are as known when the report was built
 
 ### Requirement: The 0018 universe, unchanged
 

@@ -11,6 +11,36 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-10-08
+
+A daily pre-earnings sheet: `options scan-report` writes one CSV per trading day in the owners'
+layout, with the bracketing calls priced today and projected to the last close before the print.
+Upgrading from 2.4.0 needs no action and changes no existing command.
+
+### Added
+
+- `sobres options scan-report` ([0028](openspec/changes/0028-daily-earnings-report/), #187, #189).
+  Each company in the universe appears on exactly one report: the one run 11 NYSE sessions
+  before its reaction session (BO on D: 11 sessions before D; AC on D: 10 sessions before D).
+  Per company: Largest ITM and Smallest OTM calls (ATM only on an exact strike) on the earliest
+  expiry 10 or more sessions after the release, the closing mid, the Black-Scholes IV of that
+  mid, a target IV adding the median IV ramp of the name's last three earnings, and a
+  Black-Scholes target price at the last close before the release, Act/252, with the
+  risk-free proxy converted to continuous compounding. Names with too little history, an
+  ex-dividend date before expiry, unreadable dividend data, no expiry or a provider failure keep
+  their first five columns and say why in `Exclude Reason`.
+- `--out DIR` writes `<run date>-options-scan-report.csv` in the two-row header layout of the
+  owners' `Book1.csv`, atomically, and never replaces a day's file without `--overwrite`. An
+  empty day writes the headers only. `--format csv` on stdout is a flat single-header table.
+- A Black-Scholes call pricer and IV inversion (`core/options/pricing.py`) that refuses a
+  contract with a dividend before expiry (`unsupported_exercise`), and an `after_10bd` expiry rule.
+- Ex-dividend dates through a new `DividendSource` port with a keyless yfinance adapter
+  (history plus the declared next date, cached for a day), and a `yfinance dividends` doctor line.
+- A Claude Code project skill, `.claude/skills/options-scan-report/SKILL.md`, that runs the
+  report, verifies the file and summarizes the exclusions. It never trades or changes settings.
+- `docs/INSTALLATION.md` documents the file layout and a daily local schedule on macOS
+  (launchd), Linux (cron) and Windows (Task Scheduler).
+
 ### Fixed
 
 - On Python 3.14, list options such as `--tickers ADP FTNT` take several values again; the optional-type check compared `str(origin)`, which 3.14 changed (#182).
@@ -672,7 +702,8 @@ functions are the compatibility surface.
 - Distributed as `quantfolio-cli` because the `quantfolio` name on PyPI is held
   by an unrelated package. The import package and CLI are both `quantfolio`.
 
-[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v2.4.0...v2.5.0
 [2.0.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.4.0...v2.0.0
 [1.4.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/AI-Solutions-Lab-LLC/sobres/compare/v1.2.0...v1.3.0

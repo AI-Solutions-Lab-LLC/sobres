@@ -49,6 +49,7 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
         "options.ramp",
         "options.hedge_sector",
         "options.scan",
+        "options.scan_report",
         "options.backtest",
         "options.sweep",
         "options.score",
@@ -65,7 +66,7 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
     for name in names:
         assert get_command(name).example, name
     long = {n for n in names if get_command(n).long_running}
-    assert long == {"options.backtest", "options.sweep", "options.score"}
+    assert long == {"options.backtest", "options.sweep", "options.score", "options.scan_report"}
 
 
 def test_a_usage_error_shows_the_command_example(cli: Cli) -> None:

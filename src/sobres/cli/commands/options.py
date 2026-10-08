@@ -94,6 +94,7 @@ from sobres.core.options.universe import (
     CAP_MIN,
     DEFAULT_SECTORS,
     UniverseConfig,
+    UniverseResult,
     band_counts,
     exclusion_reason,
     resolve_universe,
@@ -494,9 +495,15 @@ def _history_start(training: TrainingMode, regime_start: date) -> date:
     return regime_start if training == "current-regime" else DEFAULT_HISTORY_START_PRE_REGIME
 
 
-def _universe_config(sector: str, history_start: date, market: str = "us") -> UniverseConfig:
+def _universe_config(
+    sector: str,
+    history_start: date,
+    market: str = "us",
+    cap_min: float = CAP_MIN,
+    cap_max: float | None = CAP_MAX,
+) -> UniverseConfig:
     sectors = DEFAULT_SECTORS if sector == "none" else (*DEFAULT_SECTORS, sector)
-    return UniverseConfig(CAP_MIN, CAP_MAX, sectors, history_start, us_only=market == "us")
+    return UniverseConfig(cap_min, cap_max, sectors, history_start, us_only=market == "us")
 
 
 def _lookup_failure(source: Any, ticker: str) -> str | None:
@@ -551,6 +558,32 @@ def _short(error: str, limit: int = 120) -> str:
     return line if len(line) <= limit else line[: limit - 3] + "..."
 
 
+@dataclass
+class Admitted:
+    """The universe resolved over a set of names (shared by every universe command)."""
+
+    source: Any
+    included: dict[str, UniverseMember]
+    excluded: dict[str, str]
+    reasons: dict[str, str]
+    """Names the universe source failed to look up, with the reason (0022, 0027)."""
+    resolved: UniverseResult
+
+
+def _admit(ctx: Context, names: Sequence[str], as_of: date, universe: UniverseConfig) -> Admitted:
+    """Look ``names`` up and apply the cap band, sector and listing gate (0018, 0026)."""
+    source = ctx.universe_source()
+    members, missing = source.members(list(names), as_of)
+    reasons = {t: r for t in missing if (r := _lookup_failure(source, t))}
+    if reasons and len(reasons) == len(names) and getattr(source, "last_refusal", None):
+        raise source.last_refusal  # every name failed: not a per-name problem
+    resolved = resolve_universe(members, universe)
+    excluded = dict(resolved.excluded)
+    excluded.update({t: reasons.get(t, "no_cap_or_sector") for t in missing})
+    included = {m.security_id: m for m in members if m.security_id in resolved.included}
+    return Admitted(source, included, excluded, reasons, resolved)
+
+
 def _load(
     ctx: Context,
     *,
@@ -588,15 +621,9 @@ def _load(
         )
     universe = _universe_config(sector, history_start, market)
     names = sorted({v.security_id for v in fetched})
-    source = ctx.universe_source()
-    members, missing = source.members(names, as_of if forward is not None and as_of else end)
-    reasons = {t: r for t in missing if (r := _lookup_failure(source, t))}
-    if reasons and len(reasons) == len(names) and getattr(source, "last_refusal", None):
-        raise source.last_refusal  # every name failed: not a per-name problem
-    resolved = resolve_universe(members, universe)
-    excluded = dict(resolved.excluded)
-    excluded.update({t: reasons.get(t, "no_cap_or_sector") for t in missing})
-    included = {m.security_id: m for m in members if m.security_id in resolved.included}
+    found = _admit(ctx, names, as_of if forward is not None and as_of else end, universe)
+    source, reasons, resolved = found.source, found.reasons, found.resolved
+    excluded, included = found.excluded, found.included
     if not included:
         raise InsufficientDataError(
             "the universe admits none of the names with events in this window",

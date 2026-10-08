@@ -1,7 +1,7 @@
 ---
 change: 0028-daily-earnings-report
 depends_on: [0018-pre-earnings-options-poc, 0015-risk-free-proxy, 0023-earnings-calendar-filters-and-scan-window, 0026-us-listed-universe, 0027-timeouts-and-index-universe]
-status: proposed
+status: implemented
 ---
 
 # 0028. Daily pre-earnings options report (`options scan-report`) and its Claude skill

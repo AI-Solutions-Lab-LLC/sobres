@@ -112,6 +112,33 @@ def record_yfinance(start: date, end: date) -> None:
     )
 
 
+DIVIDEND_TICKERS = ("AAPL", "MSFT", "NVDA", "JNJ", "XOM")
+
+
+def record_dividends() -> None:
+    """0028: ex-dividend history and the next declared ex-date, as yfinance reports them."""
+    from sobres.data.yfinance_provider import LiveYahooSource
+
+    out = ROOT / "yfinance_dividends"
+    out.mkdir(parents=True, exist_ok=True)
+    source = LiveYahooSource()
+    (out / "dividends.json").write_text(
+        json.dumps(
+            {
+                "recorded_at": datetime.now(UTC).isoformat(),
+                "provider": "yfinance",
+                "provider_version": version("yfinance"),
+                "source": "yfinance.Ticker.dividends and Ticker.calendar['Ex-Dividend Date']",
+                "tickers": {t: source.dividends(t) for t in DIVIDEND_TICKERS},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (out / "meta.json").write_text(_meta("yfinance_dividends"), encoding="utf-8")
+
+
 def record_fred(start: date, end: date, api_key: str) -> None:
     import httpx
 
@@ -224,16 +251,20 @@ def main(argv: list[str] | None = None) -> int:
         help="defaults to the declared FRED setting; prefer sobres init",
     )
     parser.add_argument(
-        "--only", nargs="*", choices=["yfinance", "fred", "ecb", "ken_french", "documents"]
+        "--only",
+        nargs="*",
+        choices=["yfinance", "fred", "ecb", "ken_french", "documents", "dividends"],
     )
     args = parser.parse_args(argv)
     if args.end < args.start:
         parser.error("--end must be on or after --start")
-    wanted = set(args.only or ["yfinance", "fred", "ecb", "ken_french", "documents"])
+    wanted = set(args.only or ["yfinance", "fred", "ecb", "ken_french", "documents", "dividends"])
     if "documents" in wanted:
         record_documents(args.start, args.end)
     if "yfinance" in wanted:
         record_yfinance(args.start, args.end)
+    if "dividends" in wanted:
+        record_dividends()
     if "fred" in wanted:
         key = args.fred_api_key or resolve().get("fred_api_key")
         if not key:

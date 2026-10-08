@@ -626,6 +626,27 @@ for _spec in PROVIDERS:
     )
 
 
+YFINANCE_DIVIDENDS_URL = (
+    "https://query2.finance.yahoo.com/v8/finance/chart/MSFT?range=1y&interval=3mo&events=div"
+)
+
+
+def _yfinance_dividends(ctx: Any) -> CheckResult:
+    """The ex-dividend read ``options scan-report`` needs (0028); keyless, like prices."""
+    ok, text = _probe(YFINANCE_DIVIDENDS_URL)
+    if not ok:
+        return CheckResult(
+            "warn",
+            f"yfinance dividends {text}",
+            "check your network or proxy; until it answers, options scan-report marks "
+            "names Dividend Data Unavailable",
+        )
+    return CheckResult("ok", f"yfinance dividends reachable ({text})")
+
+
+declare_check(Check("provider:yfinance-dividends", "providers", _yfinance_dividends, network=True))
+
+
 def _module_present(name: str) -> bool:
     """``find_spec`` raises when a dotted name's parent package is absent; absent is absent."""
     try:

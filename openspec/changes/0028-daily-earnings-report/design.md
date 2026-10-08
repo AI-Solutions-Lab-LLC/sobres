@@ -37,7 +37,8 @@ Events come from 0018's earnings source with 0023's ticker filter, asking for re
 `[R + 9 calendar days, R + 25 calendar days]`. Eleven sessions span 15 calendar days in an
 ordinary stretch and up to 19 around holidays, so the window has slack on both sides and
 is filtered exactly by `report_date`. Only `confirmed` versions with a known session
-qualify, using the latest version available at `R`'s close (0018 OD2). `estimated`,
+qualify, using the latest version known when the report is built, and no earlier than `R`'s
+close (see section 11). `estimated`,
 `unknown` and `time_uncertain` events are counted in the header as `skipped_unconfirmed`
 and `skipped_session_unknown`. They are not rows.
 
@@ -194,9 +195,10 @@ Price, Earnings Date and Before Open/ After Close are always filled.
 
 ```
 sobres options scan-report [--as-of DATE] [--index nasdaq100|sp500|all] [--tickers ...]
-                           [--diversifier-sector S] [--cap-min X --cap-max Y]
-                           [--regime-start DATE] [--out DIR] [--overwrite] [--refresh]
-                           [--format table|json|csv]
+                           [--diversifier-sector S] [--market us|any]
+                           [--cap-min X --cap-max Y | --no-cap-ceiling]
+                           [--regime-start DATE] [--risk-free Y] [--out DIR] [--overwrite]
+                           [--refresh] [--format table|json|csv]
 ```
 
 - Registry key `options.scan_report`, `long_running` with a progress callback.
@@ -272,3 +274,33 @@ skill lives in one place.
   forbid.
 - **One file per earnings date and session** (`2026-10-21-BO.csv`). D8 asked for one file
   per date. Grouping by reaction session already separates BO and AC.
+
+## 11. Notes from the implementation (2026-10-08)
+
+- **`--risk-free`.** SR11's exit-5 message names `--risk-free`, so the command takes it, as
+  0015's commands do: an annual simple yield used instead of the proxy and converted the
+  same way. `--no-cap-ceiling` and `--market` come with the universe flags `options universe`
+  already has.
+- **yfinance reports the declared ex-date a day early.** `Ticker.calendar["Ex-Dividend Date"]`
+  converts the vendor's midnight timestamp through UTC: MSFT's 2026-08-20 ex-date reads as
+  2026-08-19 there while `Ticker.dividends` has 2026-08-20. A declared date therefore also
+  covers the day after it (`DECLARED_SLACK_DAYS = 1`), so an ex-date on the run date is never
+  missed. A declared date before that is history, and the projection rule decides.
+- **Massive quotes carry no vendor IV.** The quote endpoint returns bid and ask only. A prior
+  event whose window held an ex-dividend date needs the vendor IV (section 5), so for such a
+  payer that event never qualifies, and a name whose ex-dates fall inside its earnings windows
+  (TXN in the first live run) reads `Insufficient History` rather than `Dividend`. That is the
+  rule as written; pricing those windows needs a dividend-aware American pricer, which is a
+  non-goal here.
+- **The prior contract** is chosen at the prior entry session from the 3 strikes either side
+  of the close on the `after_10bd` expiry, by vendor delta nearest 0.50 or, with none (Massive),
+  the strike nearest the close. A prior event is skipped without a quote read when it can only
+  be measured with a vendor IV that the first quote does not carry.
+- **Release dates as known when the report is built, not at `R`'s close.** The first live run
+  (2026-10-07 report, built 2026-10-08 10:10 New York) found ROP, a confirmed BMO 2026-10-22
+  release, with its only version stamped `available_at` 19:30 New York on 2026-10-07. Massive
+  keeps one version per event and re-stamps it on any update, so a cutoff at `R`'s close drops
+  such an event from every report, against D5 and D8. The cutoff is the later of `R`'s close
+  and the build time; rows whose version postdates `R`'s close are named in
+  `coverage.revised_after_close` (SR27). A point-in-time cutoff stays right for 0018's
+  backtest, which replays decisions; this report only describes them.
