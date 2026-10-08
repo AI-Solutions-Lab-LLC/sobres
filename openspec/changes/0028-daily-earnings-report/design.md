@@ -29,6 +29,7 @@ Worked example (no October 2026 holidays; Columbus Day trades):
 | BO Wed 2026-10-21 | 2026-10-21 | Tue 2026-10-06 |
 | AC Wed 2026-10-21 | Thu 2026-10-22 | Wed 2026-10-07 |
 | BO Thu 2026-10-22 | 2026-10-22 | Wed 2026-10-07 |
+| BO Fri 2026-10-23 | 2026-10-23 | Thu 2026-10-08 |
 | AC Fri 2026-10-23 | Mon 2026-10-26 | Fri 2026-10-09 |
 | BO Mon 2026-11-30 (Thanksgiving week) | 2026-11-30 | Thu 2026-11-12 |
 

@@ -18,15 +18,22 @@ questions the same day.
 | D9 | Command (TODO Q6) | "Options scan". Follow-up: a **new `options scan-report` command**. | A new registry command beside `options scan`. It reuses scan's universe, calendar and ramp code and does not change `options scan`. |
 | D10 | Skill | Make this a Claude skill. | `.claude/skills/options-scan-report/SKILL.md`, with a registry invariant test. |
 
-## Decisions taken in this change, open to the owner's veto
+## Follow-up decisions (owner, 2026-10-08)
 
-- **Columns dropped from the TODO.** The TODO listed Company name and Industry. `Book1.csv`
-  does not, and the CSV is treated as the newer layout. JSON keeps `company` and `industry`,
-  because they cost nothing there.
-- **Target date for AC releases.** The target is the last close before the announcement:
-  D-1 for BO on D, and D for AC on D. It is the same session for every row of a report.
-- **Call Price is the closing mid.** This matches `options scan`'s `call_mid`. Bid and ask are
-  in JSON.
-- **Undeclared dividends are projected**, and dividend data that cannot be read is its own
-  exclusion (`Dividend Data Unavailable`). A name is never assumed to pay no dividend.
+| # | Topic | Decision |
+|---|---|---|
+| D11 | Company name and Industry | Follow `Book1.csv`: not in the file. JSON keeps `company` and `industry`. |
+| D12 | Call Price | The closing mid, `(bid + ask) / 2`. Bid and ask are in JSON. |
+| D13 | Undeclared dividends | Agreed: an undeclared next ex-date is projected from the last four, and unreadable dividend data is its own exclusion (`Dividend Data Unavailable`). A name is never assumed to pay no dividend. |
+| D14 | Ramp across strikes | Agreed: one historical ramp, from the near-the-money contract, added to all three strikes. |
+| D15 | Report membership, restated | AC on Fri 2026-10-23 is on the 2026-10-09 report. BO on 2026-10-23 is on the 2026-10-08 report. This matches D7 and is pinned in SR2. |
+
+## Still open
+
+- **Target date for AC releases.** As written, the target is the last close before the
+  announcement: D-1 for BO on D, and D for AC on D, so one session is shared by every row of
+  a report. The alternative is 0018's T-1, which is D-1 for both. Waiting on the owner.
+
+## Taken in this change, not raised with the owner
+
 - **Re-running a day** refuses to replace that day's file unless `--overwrite` is passed.

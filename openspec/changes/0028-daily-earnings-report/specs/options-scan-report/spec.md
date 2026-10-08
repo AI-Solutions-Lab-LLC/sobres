@@ -20,6 +20,7 @@ SHALL be counted in the header.
 #### Scenario: SR2 Holidays, weekends and the default run date
 - **WHEN** a BO release is on Monday 2026-11-30 (Thanksgiving 2026-11-26 is closed) and an AC release is on Friday 2026-10-23
 - **THEN** the BO release SHALL be on the 2026-11-12 report, and the AC release SHALL be on the 2026-10-09 report with reaction session 2026-10-26
+- **AND** a BO release on Friday 2026-10-23 SHALL be on the 2026-10-08 report, one report before the AC release on the same date
 - **AND** with no `--as-of`, a run at 10:00 New York on 2026-10-07 SHALL build the 2026-10-06 report, and a run on Saturday 2026-10-10 SHALL build the 2026-10-09 report
 - **AND** `--as-of 2026-10-10` SHALL exit 2 naming the date as not a session
 
