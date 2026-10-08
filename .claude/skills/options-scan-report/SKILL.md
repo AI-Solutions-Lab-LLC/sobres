@@ -30,10 +30,12 @@ A `warn` line is not a stop, but repeat it in the summary.
 
 ## Step 3. Run the report
 
-The output directory comes from the user; default `./options-scan-reports`.
+Run from the root of the sobres repo. Reports are saved in this repo, in
+`runs/options-scan-report/` (rule: `.claude/rules/options-scan-report-storage.md`); use
+another directory only when the user names one. Keep the JSON beside the CSV.
 
 ```bash
-sobres options scan-report --out ./options-scan-reports --format json
+sobres options scan-report --out runs/options-scan-report --format json > /tmp/scan-report.json
 ```
 
 Add `--as-of YYYY-MM-DD` only when the user names a run date. Without it the run date is
@@ -47,19 +49,37 @@ The command refuses to replace `<run date>-options-scan-report.csv` and exits 2 
 it, run:
 
 ```bash
-sobres options scan-report --out ./options-scan-reports --format json --overwrite
+sobres options scan-report --out runs/options-scan-report --format json --overwrite > /tmp/scan-report.json
 ```
 
 ## Step 5. Verify the file
 
 Check, and report any failure:
 
-1. The file named in the JSON `file` field exists.
+1. The file named in the JSON `file` field exists (read the JSON at `/tmp/scan-report.json`).
 2. Its first two lines are the two header rows: line 1 starts with `,,,,,ATM ` and line 2
    starts with `Ticker,Market Cap,Last Closing Price` and ends with `Exclude Reason`.
 3. The number of data rows (lines after the two headers) equals the number of `rows` in
    the JSON. An empty report has the two header rows only, and `empty` is true.
 4. Every data row has 21 fields.
+
+## Step 5a. Save the report in this repo
+
+Move the JSON beside the CSV, then commit and push both. Take the date from the JSON:
+
+```bash
+R=$(python3 -c "import json; print(json.load(open('/tmp/scan-report.json'))['run_date'])")
+mv /tmp/scan-report.json "runs/options-scan-report/$R-options-scan-report.json"
+git add runs/options-scan-report/
+git commit -m "chore(reports): options scan-report $R"
+git push
+```
+
+Never commit to `main`. On `main`, first `git switch reports/options-scan-report` (create it
+from `main` with `git switch -c` the first time), commit there, push with
+`git push -u origin reports/options-scan-report`, and tell the user. A run with non-default
+flags gets a suffix naming them (`-no-cap-ceiling`). The hook
+`.claude/hooks/scan-report-save.sh` reminds you if anything is left unsaved.
 
 ## Step 6. Summarize
 

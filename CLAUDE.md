@@ -28,6 +28,10 @@ Do not implement a behavior that has no scenario. Add the scenario first.
 
 No PR size limit. A spec or large body of work is done and tested locally on one branch, then submitted as one PR (one `Closes #N` per issue). Sub-issues and OpenSpec tasks track the pieces. No mid-work CI waits. Stacks are opt-in. See `.claude/rules/one-pr-per-spec.md`.
 
+## Daily scan reports
+
+Every `sobres options scan-report` run from this repo is saved under `runs/options-scan-report/` (CSV and JSON) and committed and pushed. Rule: `.claude/rules/options-scan-report-storage.md`; the `options-scan-report` skill and the `scan-report-save.sh` hook carry it out.
+
 ## The one architectural rule
 
 ```

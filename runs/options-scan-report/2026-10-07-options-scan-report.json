@@ -1,0 +1,217 @@
+{
+  "provenance": {
+    "provider": null,
+    "field": null,
+    "return_kind": null,
+    "currency": null,
+    "start": null,
+    "end": null,
+    "cache": null,
+    "fetched_at": null,
+    "flags": [],
+    "notes": []
+  },
+  "rows": [
+    {
+      "Ticker": "ROP",
+      "Market Cap": 35526180864,
+      "Last Closing Price": 358.57000732421875,
+      "Earnings Date": "2026-10-22",
+      "Before Open/ After Close": "BO",
+      "ATM Call Description": null,
+      "ATM Call Price": null,
+      "ATM Call IV": null,
+      "ATM Target IV": null,
+      "ATM Target Call Price": null,
+      "Largest ITM Call Description": "ROP 2026-11-20 350 C",
+      "Largest ITM Call Price": 20.35,
+      "Largest ITM Call IV": 0.2904387156886961,
+      "Largest ITM Target IV": 0.31965635165650963,
+      "Largest ITM Target Call Price": 18.794053474269248,
+      "Smallest OTM Call Description": "ROP 2026-11-20 360 C",
+      "Smallest OTM Call Price": 16.75,
+      "Smallest OTM Call IV": 0.32483613511814774,
+      "Smallest OTM Target IV": 0.35405377108596126,
+      "Smallest OTM Target Call Price": 14.882272261519233,
+      "Exclude Reason": null
+    }
+  ],
+  "columns": [
+    "Ticker",
+    "Market Cap",
+    "Last Closing Price",
+    "Earnings Date",
+    "Before Open/ After Close",
+    "ATM Call Description",
+    "ATM Call Price",
+    "ATM Call IV",
+    "ATM Target IV",
+    "ATM Target Call Price",
+    "Largest ITM Call Description",
+    "Largest ITM Call Price",
+    "Largest ITM Call IV",
+    "Largest ITM Target IV",
+    "Largest ITM Target Call Price",
+    "Smallest OTM Call Description",
+    "Smallest OTM Call Price",
+    "Smallest OTM Call IV",
+    "Smallest OTM Target IV",
+    "Smallest OTM Target Call Price",
+    "Exclude Reason"
+  ],
+  "parameters": {
+    "run_date": "2026-10-07",
+    "target_date": "2026-10-21",
+    "reaction_session": "2026-10-22",
+    "release_window": [
+      "2026-10-16",
+      "2026-11-01"
+    ],
+    "diversifier_sector": "none",
+    "market": "us",
+    "index": "nasdaq100",
+    "regime_start": "2025-01-20",
+    "calendar_version": "nyse-rules-1",
+    "expiry_rule": "after_10bd",
+    "day_count": "Act/252"
+  },
+  "label": "research",
+  "notes": [
+    "target price holds the spot at the run date's close and starts from the closing mid; the ramp is added in IV points to every strike",
+    "release dates are as known when the report was built, not at the run date's close: the calendar keeps only each event's latest version",
+    "index nasdaq100: 101 Nasdaq-100 constituents as of 2026-10-03 (https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies); membership is as of that date, not point-in-time, so names that left the index earlier are not considered",
+    "universe inputs flagged: cap-as-of-today, sector-as-of-today",
+    "published or revised after the run date's close: ROP"
+  ],
+  "run_date": "2026-10-07",
+  "target_date": "2026-10-21",
+  "reaction_session": "2026-10-22",
+  "releases": [
+    "BO 2026-10-22"
+  ],
+  "rate": {
+    "source": "FRED DTB3",
+    "observed": "2026-10-06",
+    "annual": 0.04138373,
+    "continuous": 0.04055034,
+    "convention": "continuous = ln(1 + annual)"
+  },
+  "coverage": {
+    "rows": 1,
+    "excluded_rows": 0,
+    "excluded_by_reason": {},
+    "skipped_unconfirmed": 0,
+    "skipped_session_unknown": 0,
+    "skipped_names": {},
+    "revised_after_close": [
+      "ROP"
+    ],
+    "universe_excluded": {
+      "sector_excluded": 4,
+      "cap_above_band": 2
+    },
+    "universe_excluded_names": {
+      "CMCSA": "sector_excluded",
+      "CSX": "sector_excluded",
+      "HON": "sector_excluded",
+      "LRCX": "cap_above_band",
+      "TSLA": "sector_excluded",
+      "TXN": "cap_above_band"
+    }
+  },
+  "details": [
+    {
+      "ticker": "ROP",
+      "company": null,
+      "industry": null,
+      "sector": "Information Technology",
+      "expiry": "2026-11-20",
+      "dividend_basis": null,
+      "projected_ex_date": "2027-01-03",
+      "groups": {
+        "ATM": {
+          "strike": null,
+          "contract_id": null,
+          "bid": null,
+          "ask": null,
+          "vendor_iv": null
+        },
+        "Largest ITM": {
+          "strike": 350.0,
+          "contract_id": "O:ROP261120C00350000",
+          "bid": 17.0,
+          "ask": 23.7,
+          "vendor_iv": null
+        },
+        "Smallest OTM": {
+          "strike": 360.0,
+          "contract_id": "O:ROP261120C00360000",
+          "bid": 13.1,
+          "ask": 20.4,
+          "vendor_iv": null
+        }
+      },
+      "ramp": {
+        "status": "ok",
+        "events": [
+          {
+            "release": "2025-10-23",
+            "session": "BMO",
+            "entry": "2025-10-08",
+            "target": "2025-10-22",
+            "contract_id": "O:ROP251121C00520000",
+            "iv_entry": 0.22374626520170954,
+            "iv_target": 0.25296390116952305,
+            "ramp": 2.921763596781352,
+            "iv_source": "inverted",
+            "note": null
+          },
+          {
+            "release": "2026-01-27",
+            "session": "BMO",
+            "entry": "2026-01-09",
+            "target": "2026-01-26",
+            "contract_id": "O:ROP260220C00430000",
+            "iv_entry": 0.2282533364128136,
+            "iv_target": 0.27854102232479666,
+            "ramp": 5.0287685911983075,
+            "iv_source": "inverted",
+            "note": null
+          },
+          {
+            "release": "2026-04-23",
+            "session": "BMO",
+            "entry": "2026-04-08",
+            "target": "2026-04-22",
+            "contract_id": "O:ROP260515C00360000",
+            "iv_entry": 0.34293997159607326,
+            "iv_target": 0.36177989763402507,
+            "ramp": 1.8839926037951815,
+            "iv_source": "inverted",
+            "note": null
+          },
+          {
+            "release": "2026-07-23",
+            "session": "BMO",
+            "entry": "2026-07-08",
+            "target": "2026-07-22",
+            "contract_id": "O:ROP260821C00350000",
+            "iv_entry": null,
+            "iv_target": null,
+            "ramp": null,
+            "iv_source": null,
+            "note": "dividend in window and no vendor IV"
+          }
+        ],
+        "ramps": [
+          2.921763596781352,
+          5.0287685911983075,
+          1.8839926037951815
+        ],
+        "median": 2.921763596781352
+      }
+    }
+  ],
+  "file": "runs/options-scan-report/2026-10-07-options-scan-report.csv",
+  "empty": false
+}

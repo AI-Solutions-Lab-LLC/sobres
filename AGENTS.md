@@ -70,7 +70,7 @@ Save reports under `docs/reviews/pr-<number>/` with:
 
 ## Daily pre-earnings options report
 
-Use [`.claude/skills/options-scan-report/SKILL.md`](.claude/skills/options-scan-report/SKILL.md) to run, verify and summarize `sobres options scan-report` (0028). It is research only: it never trades, records positions, edits settings or replaces a day's file unless asked.
+Use [`.claude/skills/options-scan-report/SKILL.md`](.claude/skills/options-scan-report/SKILL.md) to run, verify and summarize `sobres options scan-report` (0028). It is research only: it never trades, records positions, edits settings or replaces a day's file unless asked. Reports run from this repo are saved and committed under `runs/options-scan-report/` (`.claude/rules/options-scan-report-storage.md`).
 
 ## Pull requests close an issue
 

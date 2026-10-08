@@ -18,7 +18,14 @@ same day adds `-2`.
 - problems hit during the run, each linked to its issue or PR
 - what to do next and when to run again
 
+## Daily scan reports
+
+`options-scan-report/` holds every `sobres options scan-report` sheet run from this repo: the
+CSV in the owners' layout and its JSON, one pair per run date
+(`<date>-options-scan-report.csv` and `.json`). Commit each run. Rule:
+`.claude/rules/options-scan-report-storage.md`.
+
 ## Not here
 
-- raw JSON or CSV output (it is large; regenerate it from the command line)
+- raw JSON or CSV output of other commands (it is large; regenerate it from the command line)
 - API keys, account numbers or real position sizes

@@ -1,0 +1,4 @@
+,,,,,ATM ,,,,,Largest ITM ,,,,,Smallest OTM,,,,,
+Ticker,Market Cap,Last Closing Price,Earnings Date,Before Open/ After Close,Call Description,Call Price,Call IV,Target IV,Target Call Price,Call Description,Call Price,Call IV,Target IV,Target Call Price,Call Description,Call Price,Call IV,Target IV,Target Call Price,Exclude Reason
+LRCX,408039424000,329.51,2026-10-21,AC,,,,,,LRCX 2026-11-06 325 C,24.13,0.5505,0.6273,20.53,LRCX 2026-11-06 330 C,22.03,0.5595,0.6363,18.31,
+TXN,261499338752,288.98,2026-10-21,AC,,,,,,,,,,,,,,,,Insufficient History

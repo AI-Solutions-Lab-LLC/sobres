@@ -7,8 +7,12 @@ command tree, so renaming the command or one of its flags fails here.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -165,3 +169,62 @@ def test_sk5_guardrails() -> None:
     assert ("cron" in lowered or "launchd" in lowered) and "windows task scheduler" in lowered
     assert "cloud routine is out of scope" in lowered
     assert "never place" in lowered and "never edit settings" in lowered
+
+
+# --- where the reports are kept (.claude/rules/options-scan-report-storage.md) -------------
+
+REPORTS = REPO / "runs" / "options-scan-report"
+HOOK = REPO / ".claude" / "hooks" / "scan-report-save.sh"
+
+
+def test_the_skill_saves_reports_in_this_repo() -> None:
+    text = _text()
+    assert "--out runs/options-scan-report" in text
+    assert "git push" in text and "reports/options-scan-report" in text
+    assert "## Step 5a. Save the report in this repo" in text
+    rule = REPO / ".claude" / "rules" / "options-scan-report-storage.md"
+    assert rule.is_file() and "runs/options-scan-report/" in rule.read_text(encoding="utf-8")
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    commands = [h["command"] for e in settings["hooks"]["PostToolUse"] for h in e["hooks"]]
+    assert any("scan-report-save.sh" in c for c in commands)
+
+
+def test_saved_reports_pair_a_book1_csv_with_its_json() -> None:
+    csvs = sorted(REPORTS.glob("*-options-scan-report*.csv"))
+    assert csvs, "no saved report"
+    for path in csvs:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        assert lines[0].startswith(",,,,,ATM ") and lines[1].endswith("Exclude Reason")
+        doc = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        assert doc["file"] == path.relative_to(REPO).as_posix()
+        assert len([x for x in lines[2:] if x]) == len(doc["rows"])
+        assert path.name.startswith(doc["run_date"])
+
+
+def _hook(command: str, root: Path) -> str:
+    event = {"tool_name": "Bash", "tool_input": {"command": command}}
+    done = subprocess.run(
+        ["bash", str(HOOK)],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)},
+        check=True,
+    )
+    return done.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the hook is a bash script run by Claude Code")
+def test_the_hook_reminds_only_after_an_unsaved_scan_report(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert _hook("ls -la", tmp_path) == ""
+    assert _hook("sobres options scan-report --help", tmp_path) == ""
+    assert _hook("sobres options scan-report --out runs/options-scan-report", tmp_path) == ""
+    elsewhere = json.loads(_hook("sobres options scan-report --out ~/x", tmp_path))
+    text = elsewhere["hookSpecificOutput"]["additionalContext"]
+    assert "not runs/options-scan-report/" in text and "commit" in text
+    folder = tmp_path / "runs" / "options-scan-report"
+    folder.mkdir(parents=True)
+    (folder / "2026-10-07-options-scan-report.csv").write_text("x\n", encoding="utf-8")
+    pending = _hook("sobres options scan-report --out runs/options-scan-report", tmp_path)
+    assert "not committed yet: runs/options-scan-report/2026-10-07" in pending
