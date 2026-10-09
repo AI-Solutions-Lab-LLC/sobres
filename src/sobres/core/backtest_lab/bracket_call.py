@@ -8,8 +8,9 @@ counted back from ``S``:
 * the **entry fill** is the close of ``S - entry_offset`` (as-is 10, the session after the
   report date), never the report date itself (design 3: fills follow the cutoff);
 * the **cutoff** of the entry decision is the session before the entry fill;
-* the **scheduled exit** is the close of ``S - exit_offset`` (as-is 1, the 0028 target date),
-  earlier on a close-evaluated take-profit or stop.
+* the **scheduled exit** is the close of ``S - exit_offset`` (as-is 1, the 0028 target date).
+  A take-profit or stop seen at a close fills at the next close (never the close that
+  revealed it), and never later than the scheduled exit.
 
 The 0028 Black-Scholes target price is computed at the report date for each leg:
 target IV = the leg's IV at the report-date mid + median ramp / 100, valued at the target
@@ -103,8 +104,10 @@ PARAMS: tuple[ParamSpec, ...] = (
               choices=("none", "bs_target", "+50%", "+100%")),
     ParamSpec("stop_loss", "categorical", "none", "Close-evaluated stop on the exit mark.",
               choices=("none", "-30%", "-50%")),
-    ParamSpec("min_ramp_points", "float", 0.0, "Enter only when the median ramp of the last "
-              "three events is at least this many IV points.", low=0.0, high=5.0, step=1.0),
+    ParamSpec("min_ramp_points", "categorical", "none", "Enter only when the median ramp of the "
+              "last three events is at least this many IV points. none: no ramp gate, as the "
+              "0028 report (it keeps negative ramps).",
+              choices=("none", "0.0", "1.0", "2.0", "3.0", "4.0", "5.0")),
     ParamSpec("max_rel_spread", "categorical", "none", "Skip a leg whose cutoff spread over "
               "mid is wider than this.", choices=("none", "0.10", "0.25")),
     ParamSpec("dividend_policy", "categorical", "exclude", "exclude: skip names with an "
@@ -192,6 +195,7 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
     if take == "bs_target":
         level = target
     days = [d for d in event.sessions if entry_day < d <= exit_day]
+    pending: str | None = None  # a trigger seen at a close fills at a later close (design 3)
     for day in days:
         view = view.advance(day)
         q = view.get("quote", day)
@@ -203,13 +207,7 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
                 )  # fmt: skip
             continue
         mark = _exit_price(q, fill)
-        rule = None
-        if level is not None and mark >= level:
-            rule = "take_profit"
-        elif stop is not None and mark <= stop * entry:
-            rule = "stop"
-        elif day == exit_day:
-            rule = "scheduled"
+        rule = pending or ("scheduled" if day == exit_day else None)
         if rule is not None:
             pnl, fees, debit = option_trade_pnl(entry, mark)
             return base(
@@ -217,6 +215,10 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
                 exit_price=mark, fees=fees, net_pnl=pnl, return_on_debit=pnl / debit,
                 exit_rule=rule, debit=debit,
             )  # fmt: skip
+        if level is not None and mark >= level:
+            pending = "take_profit"
+        elif stop is not None and mark <= stop * entry:
+            pending = "stop"
     return base(status="unresolved", reason="no_exit_quote", entry_date=entry_day,
                 entry_price=entry)  # fmt: skip
 
@@ -237,7 +239,8 @@ def simulate(event: BracketEvent, params: Params) -> EventOutcome:
             return excluded("dividend")
     if event.median_ramp is None:
         return excluded("insufficient_history")
-    if event.median_ramp < float(params["min_ramp_points"]):
+    gate = params["min_ramp_points"]
+    if gate != "none" and event.median_ramp < float(gate):
         return excluded("ramp_below_minimum")
     wanted = {"bracket": ("ITM", "OTM"), "itm": ("ITM",), "otm": ("OTM",)}[str(params["leg"])]
     legs = [leg for leg in event.legs if leg.group in wanted]

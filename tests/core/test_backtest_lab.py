@@ -199,10 +199,18 @@ def test_bh14_bracket_event_return_is_debit_weighted() -> None:
 def test_take_profit_and_stop_are_close_evaluated() -> None:
     sessions = _sessions(date(2026, 10, 22))
     path = {d: (2.00, 2.10) for d in sessions}
-    path[sessions[3]] = (0.90, 1.00)  # bid 0.90 <= 0.50 * 2.10? no; <= 0.70 * 2.10 = 1.47 yes
+    path[sessions[3]] = (0.90, 1.00)  # bid 0.90 <= 0.70 * 2.10 = 1.47: the stop is seen here
+    path[sessions[4]] = (0.80, 0.90)  # ... and fills at the next close, never the same one
     out = bc.simulate(_event(path), _as_is(leg="itm", stop_loss="-30%"))  # type: ignore[arg-type]
     t = out.trades[0]
-    assert t.exit_rule == "stop" and t.exit_date == sessions[3] and t.exit_price == 0.90
+    assert t.exit_rule == "stop" and t.exit_date == sessions[4] and t.exit_price == 0.80
+
+
+def test_as_is_keeps_negative_ramps_like_the_daily_report() -> None:
+    out = bc.simulate(_event(median_ramp=-1.5), _as_is())  # type: ignore[arg-type]
+    assert out.status == "resolved"
+    gated = bc.simulate(_event(median_ramp=-1.5), _as_is(min_ramp_points="0.0"))  # type: ignore[arg-type]
+    assert gated.reason == "ramp_below_minimum"
 
 
 def test_dividend_and_history_exclusions() -> None:

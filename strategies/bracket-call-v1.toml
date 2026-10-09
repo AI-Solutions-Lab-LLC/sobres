@@ -51,21 +51,19 @@ description = "Cost assumption: ask in and bid out (honest default), mid, or mid
 kind = "categorical"
 as_is = "none"
 choices = ["none", "bs_target", "+50%", "+100%"]
-description = "Close-evaluated early exit; bs_target sells once the bid reaches the 0028 Black-Scholes target price."
+description = "Early exit seen at a close and filled at the next close; bs_target sells once the bid reaches the 0028 Black-Scholes target price."
 
 [parameters.stop_loss]
 kind = "categorical"
 as_is = "none"
 choices = ["none", "-30%", "-50%"]
-description = "Close-evaluated stop on the exit mark."
+description = "Stop seen at a close on the exit mark, filled at the next close."
 
 [parameters.min_ramp_points]
-kind = "float"
-as_is = 0.0
-low = 0.0
-high = 5.0
-step = 1.0
-description = "Enter only when the median IV ramp of the last three events is at least this many IV points."
+kind = "categorical"
+as_is = "none"
+choices = ["none", "0.0", "1.0", "2.0", "3.0", "4.0", "5.0"]
+description = "Enter only when the median IV ramp of the last three events is at least this many IV points; none keeps negative ramps, as the 0028 report does."
 
 [parameters.max_rel_spread]
 kind = "categorical"
