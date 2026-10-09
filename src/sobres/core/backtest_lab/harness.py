@@ -19,7 +19,13 @@ import numpy as np
 from sobres.core.backtest_lab import bracket_call, buy_and_hold
 from sobres.core.backtest_lab.optimize import Optimizer
 from sobres.core.backtest_lab.overfit import OverfitReport, overfit_report
-from sobres.core.backtest_lab.params import Params, ParamSpec, StrategyDefinition, params_key
+from sobres.core.backtest_lab.params import (
+    Params,
+    ParamSpec,
+    StrategyDefinition,
+    Value,
+    params_key,
+)
 from sobres.core.backtest_lab.power import PowerReport, icc, power_report
 from sobres.core.backtest_lab.stats import Summary, bootstrap_means, summarize
 from sobres.core.backtest_lab.trades import EventOutcome
@@ -36,6 +42,18 @@ class Kind:
     span: Callable[[Any], tuple[date, date]]
     season: Callable[[Any], str]
     event_id: Callable[[Any], str]
+    honest: tuple[tuple[str, Value], ...] = ()
+    """Cost parameters a trial must keep at these values to be ranked best (design 4)."""
+
+
+def rankable(trial: Trial, kind: Kind) -> bool:
+    return all(str(trial.params.get(k, v)) == str(v) for k, v in kind.honest)
+
+
+def best_trial(trials: Sequence[Trial], kind: Kind) -> Trial | None:
+    """Highest objective among trials at the honest cost values; ties go to the earlier one."""
+    scored = [t for t in trials if t.objective is not None and rankable(t, kind)]
+    return max(scored, key=lambda t: (t.objective, -t.number)) if scored else None
 
 
 KINDS: dict[str, Kind] = {
@@ -47,6 +65,7 @@ KINDS: dict[str, Kind] = {
         lambda e: (e.sessions[0], e.sessions[-1]),
         lambda e: e.season,
         lambda e: e.event_id,
+        (("fill", "ask_bid"),),
     ),
     buy_and_hold.NAME: Kind(
         buy_and_hold.NAME,
@@ -182,6 +201,7 @@ def run(
     min_trades: int = 200,
     resamples: int = 10_000,
     progress: Callable[[float, str], None] | None = None,
+    vary_costs: bool = False,
 ) -> RunResult:
     kind = kind_of(definition)
     parts = split(events, kind, holdout_seasons)
@@ -193,6 +213,8 @@ def run(
         proposed = optimizer.ask()
         if proposed is None:
             break
+        if not vary_costs:
+            proposed = {**proposed, **dict(kind.honest)}
         params = definition.coerce(proposed)
         key = params_key(params)
         if key in seen:
@@ -206,8 +228,22 @@ def run(
         if progress is not None:
             progress((number + 1) / trials, f"trial {len(done) - 1}")
     baseline = done[0]
-    scored = [t for t in done if t.objective is not None]
-    best = max(scored, key=lambda t: (t.objective, -t.number)) if scored else None
+    for name, honest in kind.honest:
+        # the as-is strategy at every other cost assumption: what the spread costs
+        for value in definition.spec(name).grid():
+            if str(value) == str(honest):
+                continue
+            params = definition.coerce({**baseline.params, name: value})
+            if params_key(params) in seen:
+                continue
+            seen.add(params_key(params))
+            trial = evaluate(
+                kind, parts.selection, params, seed=seed, resamples=resamples,
+                number=len(done), objective=objective, min_trades=min_trades,
+            )  # fmt: skip
+            trial.state = "cost_sensitivity"
+            done.append(trial)
+    best = best_trial(done, kind)
     power = pilot_power(baseline.outcomes)
     overfit = None
     if best is not None and len(done) > 1:
@@ -221,6 +257,7 @@ def run(
             str(t.number): {o.event_id: float(o.return_on_debit) for o in t.outcomes
                             if o.status == "resolved" and o.return_on_debit is not None}
             for t in done
+            if rankable(t, kind)
         }  # fmt: skip
         overfit = overfit_report(returns, [e for e, _ in order], season_of_event,
                                  str(best.number), seed=seed)  # fmt: skip

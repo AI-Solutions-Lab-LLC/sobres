@@ -60,9 +60,11 @@ def test_bh33_fixture_run_persists_run_trials_trades(
     doc = _run(cli, tmp_path, "--optimizer", "grid", "--trials", "5")
     store = make_context().storage.backtests
     run = store.get_run(doc["run_id"])
-    assert run is not None and run.n_trials == 5 and run.holdout_seasons == ("2026Q3",)
+    # five searched trials plus the as-is strategy at the two cheaper fills
+    assert run is not None and run.n_trials == 7 and run.holdout_seasons == ("2026Q3",)
     trials = store.trials(run.id)
-    assert len(trials) == 5 and all(len(t.params) == 10 for t in trials)
+    assert len(trials) == 7 and all(len(t.params) == 10 for t in trials)
+    assert sum(t.state == "cost_sensitivity" for t in trials) == 2
     assert trials[0].params == store.get_strategy("bracket-call-v1").params  # type: ignore[union-attr]
     trades = store.trades(trials[0].id)
     assert trades and {t.trial_id for t in trades} == {trials[0].id}

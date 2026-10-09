@@ -89,12 +89,12 @@ def summary_table(s: Summary, title: str) -> list[str]:
 
 
 def _params_table(trials: Sequence[Trial], names: Sequence[str], limit: int) -> list[str]:
-    head = ["#", *names, "n", "mean", "p25", "p50", "p75", "p95", "objective"]
+    head = ["#", "state", *names, "n", "mean", "p25", "p50", "p75", "p95", "objective"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     ranked = sorted(trials, key=lambda t: (t.objective is None, -(t.objective or 0), t.number))
     for t in ranked[:limit]:
         s = t.summary
-        cells = [str(t.number), *(str(t.params[n]) for n in names), str(s.n_resolved),
+        cells = [str(t.number), t.state, *(str(t.params[n]) for n in names), str(s.n_resolved),
                  _pct(s.mean), *(_pct(s.quantiles.get(k)) for k in ("p25", "p50", "p75", "p95")),
                  _num(t.objective, 4)]  # fmt: skip
         out.append("| " + " | ".join(cells) + " |")
@@ -205,7 +205,11 @@ def build(
     if len(result.trials) <= 1:
         lines += ["Baseline only (`--optimizer none`).", ""]
     else:
-        lines += [f"{len(result.trials)} trials, ranked by `{result.objective}`. Top 10:", ""]
+        lines += [
+            f"{len(result.trials)} trials, ranked by `{result.objective}`. Top 10, every "
+            "cost assumption shown for sensitivity:",
+            "",
+        ]
         lines += _params_table(result.trials, names, 10)
         if result.best is not None:
             lines += [
@@ -222,7 +226,8 @@ def build(
     else:
         lines += [
             "| Measure | Value | Pass if |", "|---|---|---|",
-            f"| Reality-check p over {of.trials} trials | {_num(of.reality_check_p, 4)} | < 0.05 |",
+            f"| Reality-check p over {of.trials} trials at the honest cost | "
+            f"{_num(of.reality_check_p, 4)} | < 0.05 |",
             f"| Deflated Sharpe ratio | {_num(of.dsr, 3)} (SR {_num(of.sr_best, 4)}, "
             f"SR0 {_num(of.sr0, 4)}) | > 0.95 |",
             f"| Probability of backtest overfitting ({of.cscv_combinations} CSCV splits) | "

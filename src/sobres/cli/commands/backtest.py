@@ -37,10 +37,12 @@ from sobres.core.backtest_lab.harness import (
     RunResult,
     Split,
     Trial,
+    best_trial,
     holdout_summary,
     kind_of,
     objective_of,
     pilot_power,
+    rankable,
     run,
     split,
     verdict,
@@ -719,6 +721,12 @@ class BacktestRunParams(Params):
             "database; from the sobres repo pass runs/backtest."
         ),
     )
+    vary_costs: bool = Field(
+        default=False,
+        description="Let the search change cost assumptions (fill). Default off: every searched "
+        "trial pays ask in and bid out; the as-is strategy is also scored at each other fill "
+        "to show what the spread costs, and only ask/bid trials can be ranked best.",
+    )
     keep_trades: Literal["all", "best"] = Field(
         default="all",
         description=("Trades stored per trial. Default all, needed to regenerate the report."),
@@ -936,8 +944,7 @@ def _rebuild(
     trials.sort(key=lambda t: t.number)
     if not trials:
         raise UsageError(f"run {run_rec.id} has no stored trials")
-    scored = [t for t in trials if t.objective is not None]
-    best = max(scored, key=lambda t: (t.objective, -t.number)) if scored else None
+    best = best_trial(trials, kind_of(d))
     parts = Split(
         (),
         (),
@@ -964,6 +971,7 @@ def _rebuild(
                 if o.status == "resolved" and o.return_on_debit is not None
             }
             for t in trials
+            if rankable(t, kind_of(d))
         }
         overfit = overfit_report(
             returns, [e for e, _ in order], seasons, str(best.number), seed=run_rec.seed
@@ -1094,6 +1102,7 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
         holdout_seasons=p.holdout_seasons,
         min_trades=p.min_trades,
         resamples=p.resamples,
+        vary_costs=p.vary_costs,
     )
     key = (
         f"{d.spec_sha256}:{fp}:{p.seed}:{p.optimizer}:{p.trials}:{p.objective}:"
@@ -1214,7 +1223,11 @@ def backtest_holdout(p: HoldoutParams, ctx: Context) -> BacktestTable:
     trials = {
         t.number: t for t in ctx.storage.backtests.trials(run_rec.id) if t.split == "selection"
     }
-    number = p.trial if p.trial is not None else run_rec.summary.get("best_trial")
+    if p.trial is not None:
+        number: int | None = p.trial
+    else:
+        ranked = _rebuild(ctx, run_rec)[0].best
+        number = None if ranked is None else ranked.number
     if number is None or number not in trials:
         raise UsageError(f"no trial {number} in run {run_rec.id}")
     args = dict(run_rec.summary.get("window_args", {}))

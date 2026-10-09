@@ -309,7 +309,11 @@ def test_bh24_trial_zero_is_as_is() -> None:
     result = run(d, _many(), opt, trials=5, seed=3, holdout_seasons=1, min_trades=5,
                  resamples=200)  # fmt: skip
     assert result.trials[0].params == d.as_is()
-    assert len({tuple(sorted(t.params.items())) for t in result.trials}) == 5
+    searched = [t for t in result.trials if t.state != "cost_sensitivity"]
+    assert len({tuple(sorted(t.params.items())) for t in searched}) == 5
+    assert all(t.params["fill"] == "ask_bid" for t in searched)
+    sensitivity = [t for t in result.trials if t.state == "cost_sensitivity"]
+    assert {t.params["fill"] for t in sensitivity} == {"mid", "mid_quarter_spread"}
 
 
 def test_bh25_optimizer_never_sees_holdout_events() -> None:
@@ -367,3 +371,12 @@ def test_max_drawdown_is_in_dollars() -> None:
     # cumulative 100, 50, 150, -50: peak 150 to -50 is a 200-dollar fall
     assert max_drawdown([100, -50, 100, -200]) == 200.0
     assert max_drawdown([10, 20]) == 0.0
+
+
+def test_a_flattering_fill_is_never_the_best_trial() -> None:
+    d = parse_strategy_file(BRACKET_FILE)
+    opt = RandomOptimizer(d.params, d.as_is(), seed=11)
+    result = run(d, _many(), opt, trials=40, seed=4, holdout_seasons=1, min_trades=5,
+                 resamples=200, vary_costs=True)  # fmt: skip
+    assert any(t.params["fill"] != "ask_bid" for t in result.trials)
+    assert result.best is not None and result.best.params["fill"] == "ask_bid"
