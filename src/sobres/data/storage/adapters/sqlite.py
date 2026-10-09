@@ -33,6 +33,7 @@ from sobres.core.errors import (
 )
 from sobres.data.storage.adapters import schema
 from sobres.data.storage.adapters.migrations import CURRENT_VERSION, MIGRATIONS
+from sobres.data.storage.adapters.sqlite_backtest import _Backtests
 from sobres.data.storage.adapters.sqlite_options import (
     _JobLeases,
     _Models,
@@ -138,6 +139,7 @@ class SqliteStorage:
         self.recommendations = _Recommendations(self)
         self.paper_positions = _PaperPositions(self)
         self.job_leases = _JobLeases(self)
+        self.backtests = _Backtests(self)
         if options.check_integrity and not self.integrity_check():
             raise CorruptDatabaseError(
                 f"database {self.location} failed its integrity check",

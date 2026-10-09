@@ -367,6 +367,102 @@ class PaperPositionRecord:
         return gross - self.commission
 
 
+# --------------------------------------------------------------------- 0030 backtests
+
+
+@dataclass(frozen=True)
+class BacktestStrategyRecord:
+    """A named strategy as stored in ``backtesting_strategies``: file, hash, parameters."""
+
+    id: str
+    name: str
+    version: int
+    kind: str
+    instrument: str
+    title: str
+    description: str
+    spec_text: str
+    spec_sha256: str
+    params: tuple[tuple[str, str], ...]
+    """Up to ten ``(name, as-is value)`` pairs, stored as ``param_N_name`` / ``param_N_value``."""
+    param_space: dict[str, Any] = field(default_factory=dict)
+    created_at: datetime | None = None
+    retired_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class BacktestRunRecord:
+    id: str
+    strategy_id: str
+    status: str
+    started_at: datetime
+    window_start: date
+    window_end: date
+    seed: int
+    optimizer: str
+    objective: str
+    n_trials: int
+    data_fingerprint: str
+    sobres_version: str
+    git_sha: str
+    selection_seasons: tuple[str, ...] = ()
+    holdout_seasons: tuple[str, ...] = ()
+    universe: dict[str, Any] = field(default_factory=dict)
+    flags: tuple[str, ...] = ()
+    summary: dict[str, Any] = field(default_factory=dict)
+    finished_at: datetime | None = None
+    report_path: str | None = None
+    report_sha256: str | None = None
+    holdout_opened_at: datetime | None = None
+    holdout_trial_id: str | None = None
+    holdout_contaminated: bool = False
+
+
+TRIAL_METRICS: tuple[str, ...] = (
+    "mean_return", "sd_return", "p05", "p25", "p50", "p75", "p95", "ci_low", "ci_high",
+    "p_value", "win_rate", "sharpe", "max_drawdown", "cvar05", "expected_pnl", "objective",
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class BacktestTrialRecord:
+    id: str
+    run_id: str
+    number: int
+    split: str
+    state: str
+    params: tuple[tuple[str, str], ...]
+    n_events: int
+    n_trades: int
+    values: dict[str, float | None] = field(default_factory=dict)
+    """The ``TRIAL_METRICS`` columns; a missing key is stored as NULL."""
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class BacktestTradeRecord:
+    id: str
+    trial_id: str
+    event_id: str
+    ticker: str
+    release_date: date
+    season: str
+    leg: str
+    contract: str
+    cutoff_date: date
+    status: str
+    fees: float = 0.0
+    entry_date: date | None = None
+    exit_date: date | None = None
+    entry_price: float | None = None
+    exit_price: float | None = None
+    net_pnl: float | None = None
+    return_on_debit: float | None = None
+    exit_rule: str | None = None
+    reason: str | None = None
+    bs_target_price: float | None = None
+
+
 @dataclass(frozen=True)
 class LeaseRecord:
     """A worker's time-limited claim on a job."""
@@ -694,6 +790,49 @@ class JobLeaseRepository(Protocol):
     def lease(self, job_id: str) -> LeaseRecord | None: ...
 
 
+class BacktestRepository(Protocol):
+    """Named strategies, their runs, optimizer trials and simulated trades (0030)."""
+
+    def add_strategy(self, record: BacktestStrategyRecord) -> BacktestStrategyRecord:
+        """Insert; ``StorageConflictError`` when ``(name, version)`` exists."""
+        ...
+
+    def get_strategy(self, name: str, version: int | None = None) -> BacktestStrategyRecord | None:
+        """That version, or the latest version when ``version`` is None."""
+        ...
+
+    def strategy_by_id(self, strategy_id: str) -> BacktestStrategyRecord | None: ...
+
+    def list_strategies(self, *, include_retired: bool = False) -> list[BacktestStrategyRecord]: ...
+
+    def retire_strategy(self, name: str) -> int:
+        """Mark every version of ``name`` retired; returns versions changed."""
+        ...
+
+    def save_run(
+        self,
+        run: BacktestRunRecord,
+        trials: Sequence[BacktestTrialRecord],
+        trades: Sequence[BacktestTradeRecord],
+    ) -> None:
+        """Insert a run with its trials and trades in one transaction."""
+        ...
+
+    def update_run(self, run: BacktestRunRecord) -> None: ...
+
+    def add_trials(
+        self, trials: Sequence[BacktestTrialRecord], trades: Sequence[BacktestTradeRecord]
+    ) -> None: ...
+
+    def get_run(self, run_id: str) -> BacktestRunRecord | None: ...
+
+    def list_runs(self, strategy_id: str | None = None) -> list[BacktestRunRecord]: ...
+
+    def trials(self, run_id: str) -> list[BacktestTrialRecord]: ...
+
+    def trades(self, trial_id: str) -> list[BacktestTradeRecord]: ...
+
+
 class Storage(Protocol):
     """One opened backend. Repositories hang off it; transactions wrap them."""
 
@@ -743,6 +882,9 @@ class Storage(Protocol):
 
     @property
     def job_leases(self) -> JobLeaseRepository: ...
+
+    @property
+    def backtests(self) -> BacktestRepository: ...
 
     def transaction(self) -> AbstractContextManager[None]:
         """A unit of work: every operation inside commits or rolls back together."""
