@@ -78,6 +78,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtest/holdout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test one trial on the held-out seasons, once.
+         * @description Test one trial on the held-out seasons, once.
+         */
+        post: operations["backtest_holdout_api_v1_backtest_holdout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate a run's markdown report from the stored rows.
+         * @description Regenerate a run's markdown report from the stored rows.
+         */
+        post: operations["backtest_report_api_v1_backtest_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a stored strategy over history: baseline, optional search, markdown report.
+         * @description Replay a stored strategy over history: baseline, optional search, markdown report.
+         */
+        post: operations["backtest_run_api_v1_backtest_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List backtest runs.
+         * @description List backtest runs.
+         */
+        post: operations["backtest_runs_api_v1_backtest_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/sample_size": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Events needed for a given edge, from a run's baseline.
+         * @description Events needed for a given edge, from a run's baseline.
+         */
+        post: operations["backtest_sample_size_api_v1_backtest_sample_size_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store a named strategy (file, hash, up to ten parameters) before it is tested.
+         * @description Store a named strategy (file, hash, up to ten parameters) before it is tested.
+         */
+        post: operations["backtest_strategy_add_api_v1_backtest_strategy_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List stored strategies.
+         * @description List stored strategies.
+         */
+        post: operations["backtest_strategy_list_api_v1_backtest_strategy_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a strategy; its runs stay readable.
+         * @description Retire a strategy; its runs stay readable.
+         */
+        post: operations["backtest_strategy_retire_api_v1_backtest_strategy_retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show one strategy, its file and parameters.
+         * @description Show one strategy, its file and parameters.
+         */
+        post: operations["backtest_strategy_show_api_v1_backtest_strategy_show_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every simulated trade of one trial.
+         * @description Every simulated trade of one trial.
+         */
+        post: operations["backtest_trades_api_v1_backtest_trades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cache/clear": {
         parameters: {
             query?: never;
@@ -2164,6 +2364,142 @@ export interface components {
              */
             tickers?: string[] | null;
         };
+        /** BacktestRunParams */
+        BacktestRunParams: {
+            /**
+             * Cap Max
+             * @description Market-cap ceiling. Default 200e9.
+             * @default 200000000000
+             */
+            cap_max: number | null;
+            /**
+             * Cap Min
+             * @description Market-cap floor. Default 5e9.
+             * @default 5000000000
+             */
+            cap_min: number;
+            /**
+             * End
+             * @description Last release date. Default: today.
+             */
+            end?: string | null;
+            /**
+             * Holdout Seasons
+             * @description Latest seasons kept from the search. Default 2.
+             * @default 2
+             */
+            holdout_seasons: number;
+            /**
+             * Index
+             * @description Index the universe starts from. Default sp500: about 500 names across every sector, so a few years give well over 500 events. Membership is today's list.
+             * @default sp500
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
+             * Keep Trades
+             * @description Trades stored per trial. Default all, needed to regenerate the report.
+             * @default all
+             * @enum {string}
+             */
+            keep_trades: "all" | "best";
+            /**
+             * Market
+             * @description Listing venues. Default us.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
+             * Max Events
+             * @description Use only the first N events.
+             */
+            max_events?: number | null;
+            /**
+             * Max Requests
+             * @description Provider request cap.
+             */
+            max_requests?: number | null;
+            /**
+             * Min Trades
+             * @description Resolved events a trial needs to be ranked. Default 200.
+             * @default 200
+             */
+            min_trades: number;
+            /**
+             * Name
+             * @description Stored strategy name (add it first).
+             */
+            name: string;
+            /**
+             * Objective
+             * @description What the search maximizes. Default mean_return_lcb: the 10th percentile of the bootstrap mean return, so a lucky few trades do not win.
+             * @default mean_return_lcb
+             */
+            objective: string;
+            /**
+             * Optimizer
+             * @description Search. Default none: the strategy as stored, one trial. optuna needs pip install "sobres[backtest]".
+             * @default none
+             * @enum {string}
+             */
+            optimizer: "none" | "grid" | "random" | "optuna";
+            /**
+             * Out
+             * @description Directory for the markdown report. Default: the artifacts folder beside the database; from the sobres repo pass runs/backtest.
+             */
+            out?: string | null;
+            /**
+             * Resamples
+             * @description Bootstrap draws. Default 10000.
+             * @default 10000
+             */
+            resamples: number;
+            /**
+             * Risk Free
+             * @description Annual risk-free override.
+             */
+            risk_free?: number | null;
+            /**
+             * Sectors
+             * @description GICS sectors, comma separated. Default all.
+             * @default all
+             */
+            sectors: string;
+            /**
+             * Seed
+             * @description Seed. Default 20261008.
+             * @default 20261008
+             */
+            seed: number;
+            /**
+             * Start
+             * @description First release date. Default: three years before --end, about twelve earnings seasons, enough for ten selection seasons and two held out.
+             */
+            start?: string | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers.
+             */
+            tickers?: string[] | null;
+            /**
+             * Trials
+             * @description Trials for a search. Default 100.
+             * @default 100
+             */
+            trials: number;
+            /**
+             * Version
+             * @description Strategy version. Default latest.
+             */
+            version?: number | null;
+            /**
+             * Workers
+             * @description Parallel loaders. Default 8.
+             * @default 8
+             */
+            workers: number;
+        };
         /** CacheClearParams */
         CacheClearParams: {
             /**
@@ -3237,6 +3573,36 @@ export interface components {
              * @description Only this symbol's fills.
              */
             symbol?: string | null;
+        };
+        /** HoldoutParams */
+        HoldoutParams: {
+            /**
+             * Out
+             * @description Directory for the regenerated report.
+             */
+            out?: string | null;
+            /**
+             * Reopen
+             * @description Open the held-out seasons again. Every artifact is then stamped holdout-contaminated. Default off: they open once.
+             * @default false
+             */
+            reopen: boolean;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+            /**
+             * Trial
+             * @description Trial to test. Default: the best.
+             */
+            trial?: number | null;
+            /**
+             * Workers
+             * @description Parallel loaders. Default 8.
+             * @default 8
+             */
+            workers: number;
         };
         /** HouseParams */
         HouseParams: {
@@ -4906,6 +5272,19 @@ export interface components {
              */
             pair: string;
         };
+        /** ReportParams */
+        ReportParams: {
+            /**
+             * Out
+             * @description Directory. Default: the run's folder.
+             */
+            out?: string | null;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+        };
         /** RetireParams */
         RetireParams: {
             /**
@@ -5129,6 +5508,39 @@ export interface components {
              */
             id: string;
         };
+        /** RunsParams */
+        RunsParams: {
+            /**
+             * Name
+             * @description Strategy name. Default: all.
+             */
+            name?: string | null;
+        };
+        /** SampleSizeParams */
+        SampleSizeParams: {
+            /**
+             * Alpha
+             * @description One-sided level. Default 0.05.
+             * @default 0.05
+             */
+            alpha: number;
+            /**
+             * Delta
+             * @description Edges (mean return on debit) to size for. Default 0.02 0.05 0.10.
+             */
+            delta?: number[];
+            /**
+             * Power
+             * @description Power. Default 0.80.
+             * @default 0.8
+             */
+            power: number;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+        };
         /** ServeParams */
         ServeParams: {
             /**
@@ -5197,6 +5609,51 @@ export interface components {
              */
             ticker: string;
         };
+        /** StrategyAddParams */
+        StrategyAddParams: {
+            /**
+             * File
+             * Format: path
+             * @description Strategy file (TOML) to store. See strategies/.
+             */
+            file: string;
+            /**
+             * New Version
+             * @description Store an edited file as the next version of an existing name. Default off: a changed file under a stored name is refused, so old results keep their file.
+             * @default false
+             */
+            new_version: boolean;
+        };
+        /** StrategyListParams */
+        StrategyListParams: {
+            /**
+             * Include Retired
+             * @description Also list retired strategies.
+             * @default false
+             */
+            include_retired: boolean;
+        };
+        /** StrategyNameParams */
+        StrategyNameParams: {
+            /**
+             * Name
+             * @description Strategy name.
+             */
+            name: string;
+            /**
+             * Version
+             * @description Version. Default: the latest.
+             */
+            version?: number | null;
+        };
+        /** StrategyRetireParams */
+        StrategyRetireParams: {
+            /**
+             * Name
+             * @description Strategy name. Every version is retired.
+             */
+            name: string;
+        };
         /** TokenRotateParams */
         TokenRotateParams: {
             /**
@@ -5204,6 +5661,27 @@ export interface components {
              * @description Use this token instead of a generated one (must be strong).
              */
             token?: string | null;
+        };
+        /** TradesParams */
+        TradesParams: {
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+            /**
+             * Split
+             * @description Default selection.
+             * @default selection
+             * @enum {string}
+             */
+            split: "selection" | "holdout";
+            /**
+             * Trial
+             * @description Trial number. Default 0, the as-is set.
+             * @default 0
+             */
+            trial: number;
         };
         /** UninstallParams */
         UninstallParams: {
@@ -5494,6 +5972,336 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    backtest_holdout_api_v1_backtest_holdout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldoutParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_report_api_v1_backtest_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_run_api_v1_backtest_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRunParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_runs_api_v1_backtest_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunsParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_sample_size_api_v1_backtest_sample_size_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SampleSizeParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_add_api_v1_backtest_strategy_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyAddParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_list_api_v1_backtest_strategy_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyListParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_retire_api_v1_backtest_strategy_retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyRetireParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_show_api_v1_backtest_strategy_show_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyNameParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_trades_api_v1_backtest_trades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradesParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

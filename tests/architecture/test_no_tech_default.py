@@ -27,8 +27,6 @@ def test_bh3_no_information_technology_default() -> None:
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if "Information Technology" not in line:
                 continue
-            if rel not in ALLOWED:
-                hits.append(f"{rel}:{n}: {line.strip()}")
-            elif rel in ALLOWED_LINES and line != ALLOWED_LINES[rel]:
+            if rel not in ALLOWED or (rel in ALLOWED_LINES and line != ALLOWED_LINES[rel]):
                 hits.append(f"{rel}:{n}: {line.strip()}")
     assert not hits, "a technology default or requirement is back:\n" + "\n".join(hits)

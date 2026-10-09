@@ -48,7 +48,8 @@ otel = [
 ]
 web = ["fastapi>=0.115", "uvicorn>=0.30"]
 parquet = ["pyarrow>=15"]
-all = ["sobres[data,econ,opt,otel,web,parquet]"]
+backtest = ["optuna>=4.0"]
+all = ["sobres[data,econ,opt,otel,web,parquet,backtest]"]
 dev = [
   "sobres[all]",
   "pytest>=8.2",
@@ -135,5 +136,5 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["yfinance.*", "pandas_datareader.*", "statsmodels.*", "cvxpy.*", "scipy.*", "opentelemetry.*", "uvicorn.*", "pyarrow.*"]
+module = ["yfinance.*", "pandas_datareader.*", "statsmodels.*", "cvxpy.*", "scipy.*", "opentelemetry.*", "uvicorn.*", "pyarrow.*", "optuna.*"]
 ignore_missing_imports = true

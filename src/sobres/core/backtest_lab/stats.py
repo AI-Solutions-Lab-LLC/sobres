@@ -4,7 +4,8 @@
   type 7, numpy's default).
 * Intervals and the p-value come from a seeded circular moving-block bootstrap over
   events in entry-date order (Politis and Romano 1992), reusing 0018's ``block_indices``,
-  so clusters of events in the same weeks stay together.
+  so clusters of events in the same weeks stay together. Block length ``n ** (1/3)``,
+  at most 20.
   One-sided p for H0: mean <= 0 is ``(1 + #{m*_b - m >= m}) / (B + 1)``.
 * Win rate carries a Wilson score interval (Wilson 1927):
   ``(p + z^2/2n +- z sqrt(p(1-p)/n + z^2/4n^2)) / (1 + z^2/n)``.
@@ -91,12 +92,18 @@ def wilson(wins: int, n: int, z: float = Z95) -> tuple[float, float]:
     return ((centre - half) / denom, (centre + half) / denom)
 
 
+def block_length(n: int, cap: int = DEFAULT_BLOCK) -> int:
+    """``round(n ** (1/3))`` capped at ``cap``: grows with n (Hall, Horowitz and Jing 1995)."""
+    root: float = float(n) ** (1 / 3)
+    return max(1, min(cap, round(root)))
+
+
 def bootstrap_means(
     values: npt.ArrayLike, *, seed: int, resamples: int = DEFAULT_RESAMPLES,
     block: int = DEFAULT_BLOCK,
 ) -> np.ndarray:  # fmt: skip
     x = np.asarray(values, dtype=float)
-    idx = block_indices(len(x), min(block, len(x)), resamples, seed)
+    idx = block_indices(len(x), block_length(len(x), block), resamples, seed)
     return x[idx].mean(axis=1)  # type: ignore[no-any-return]
 
 

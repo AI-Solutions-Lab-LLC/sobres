@@ -159,7 +159,8 @@ def _trial(row: Any) -> BacktestTrialRecord:
 TRADE_FIELDS = (
     "id", "trial_id", "event_id", "ticker", "release_date", "season", "leg", "contract",
     "cutoff_date", "entry_date", "exit_date", "entry_price", "exit_price", "fees", "net_pnl",
-    "return_on_debit", "exit_rule", "status", "reason", "bs_target_price",
+    "return_on_debit", "exit_rule", "status", "reason", "bs_target_price", "sector",
+    "debit",
 )  # fmt: skip
 
 

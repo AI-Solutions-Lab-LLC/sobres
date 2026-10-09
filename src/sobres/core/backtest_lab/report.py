@@ -38,6 +38,10 @@ def _pct(x: float | None, digits: int = 1) -> str:
     return "n/a" if x is None else f"{x * 100:+.{digits}f}%"
 
 
+def _share(x: float | None, digits: int = 1) -> str:
+    return "n/a" if x is None else f"{x * 100:.{digits}f}%"
+
+
 def _num(x: float | None, digits: int = 3) -> str:
     return "n/a" if x is None else f"{x:.{digits}f}"
 
@@ -57,11 +61,11 @@ def summary_table(s: Summary, title: str) -> list[str]:
         ("95% CI of the mean (block bootstrap)", f"{_pct(s.ci_low)} to {_pct(s.ci_high)}"),
         ("One-sided p, H0: mean <= 0", _num(s.p_value, 4)),
         ("t-statistic (iid, cross-check)", _num(s.t_stat, 2)),
-        ("Standard deviation", _pct(s.sd)),
+        ("Standard deviation", _share(s.sd)),
         ("p5 / p25 / p50 / p75 / p95",
          " / ".join(_pct(q.get(k)) for k in ("p05", "p25", "p50", "p75", "p95"))),
         ("Win rate (Wilson 95%)",
-         f"{_pct(s.win_rate)} ({_pct(s.win_low)} to {_pct(s.win_high)})"),
+         f"{_share(s.win_rate)} ({_share(s.win_low)} to {_share(s.win_high)})"),
         ("Expected profit per event (1 contract per leg)",
          f"{_usd(s.mean_pnl)} (sd {_usd(s.sd_pnl)})"),
         ("Profit per $1,000 of debit", _usd(s.pnl_per_1000_debit)),
@@ -73,7 +77,7 @@ def summary_table(s: Summary, title: str) -> list[str]:
         ("Sharpe per season (annualized)",
          f"{_num(s.sharpe_season, 2)} ({_num(s.sharpe_annual, 2)})"),
         ("Sortino per season", _num(s.sortino_season, 2)),
-        ("Max drawdown on $100,000, 1 contract per leg", _pct(s.max_drawdown)),
+        ("Max drawdown on $100,000, 1 contract per leg", _share(s.max_drawdown)),
         ("Worst season P&L", _usd(s.worst_season_pnl)),
         ("One-year P&L, p5 / p25 / p50 / p75 / p95 (4 seasons resampled)",
          " / ".join(_usd(s.annual_pnl_quantiles.get(k)) for k in qs)),
@@ -178,17 +182,17 @@ def build(
         lines += ["#### Black-Scholes target price (0028) against the realized exit", "",
                   f"n = {int(acc['n'])} scheduled exits; bias (exit minus target) "
                   f"{_usd(acc['bias'])}; mean absolute error {_usd(acc['mae'])}; exit at or "
-                  f"above target {_pct(acc['share_beat'])}.", ""]  # fmt: skip
+                  f"above target {_share(acc['share_beat'])}.", ""]  # fmt: skip
     pw = result.power
     lines += ["## 6. Sample size and power", ""]
     if pw is None:
         lines += ["Too few resolved events to estimate sigma.", ""]
     else:
         lines += [
-            f"From the baseline: sigma {_pct(pw.sigma)}, {pw.events_per_season:.0f} events per "
+            f"From the baseline: sigma {_share(pw.sigma)}, {pw.events_per_season:.0f} events per "
             f"season, intraclass correlation {pw.rho:.4f}, design effect {pw.design_effect:.2f}. "
             f"Resolved n = {pw.n}, effective n = {pw.n_eff:.0f}. Minimum detectable edge at "
-            f"alpha {pw.alpha} one-sided, power {pw.power:.0%}: {_pct(pw.mde)}.",
+            f"alpha {pw.alpha} one-sided, power {pw.power:.0%}: {_share(pw.mde)}.",
             "",
             "| Edge to detect | Events needed (iid) | Events needed (with design effect) | Have |",
             "|---|---|---|---|",

@@ -1,0 +1,144 @@
+"""``sobres backtest`` against the synthetic options world (0030)."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from sobres.registry import all_commands
+
+Cli = Callable[..., Any]
+ROOT = Path(__file__).resolve().parents[2]
+STRATEGY = ROOT / "strategies" / "bracket-call-v1.toml"
+RUN = ("--start", "2025-01-01", "--end", "2026-09-30", "--index", "all", "--min-trades", "2",
+       "--resamples", "300", "--holdout-seasons", "1")  # fmt: skip
+
+
+def _ok(cli: Cli, *args: str) -> dict[str, Any]:
+    result = cli(*args, "--format", "json")
+    assert result.exit_code == 0, result.stderr
+    return json.loads(result.stdout)  # type: ignore[no-any-return]
+
+
+def _add(cli: Cli) -> None:
+    _ok(cli, "backtest", "strategy", "add", str(STRATEGY))
+
+
+def _run(cli: Cli, tmp_path: Path, *extra: str) -> dict[str, Any]:
+    return _ok(cli, "backtest", "run", "bracket-call-v1", *RUN, "--out", str(tmp_path), *extra)
+
+
+def test_bh31_run_refuses_an_unnamed_strategy(cli: Cli, make_context: Callable[..., Any]) -> None:
+    """Scenario: BH31 A run needs a stored name."""
+    result = cli("backtest", "run", "my-idea")
+    assert result.exit_code == 2 and "backtest strategy add" in result.stderr
+    assert make_context().storage.backtests.list_strategies() == []
+
+
+def test_bh32_changed_file_needs_new_version(cli: Cli, tmp_path: Path) -> None:
+    """Scenario: BH32 A changed file is a new version."""
+    _add(cli)
+    edited = tmp_path / "edited.toml"
+    edited.write_text(STRATEGY.read_text(encoding="utf-8").replace("as_is = 10", "as_is = 9"),
+                      encoding="utf-8")  # fmt: skip
+    refused = cli("backtest", "strategy", "add", str(edited))
+    assert refused.exit_code == 2 and "--new-version" in refused.stderr
+    added = _ok(cli, "backtest", "strategy", "add", str(edited), "--new-version")
+    assert added["rows"][0]["version"] == 2
+    v1 = _ok(cli, "backtest", "strategy", "show", "bracket-call-v1", "--version", "1")
+    assert {r["param"]: r["as_is"] for r in v1["rows"]}["entry_offset"] == "10"
+
+
+def test_bh33_fixture_run_persists_run_trials_trades(
+    cli: Cli, tmp_path: Path, make_context: Callable[..., Any]
+) -> None:
+    """Scenario: BH33 A fixture run is stored end to end."""
+    _add(cli)
+    doc = _run(cli, tmp_path, "--optimizer", "grid", "--trials", "5")
+    store = make_context().storage.backtests
+    run = store.get_run(doc["run_id"])
+    assert run is not None and run.n_trials == 5 and run.holdout_seasons == ("2026Q3",)
+    trials = store.trials(run.id)
+    assert len(trials) == 5 and all(len(t.params) == 10 for t in trials)
+    assert trials[0].params == store.get_strategy("bracket-call-v1").params  # type: ignore[union-attr]
+    trades = store.trades(trials[0].id)
+    assert trades and {t.trial_id for t in trades} == {trials[0].id}
+    text = Path(doc["report_path"]).read_text(encoding="utf-8")
+    assert "p5 / p25 / p50 / p75 / p95" in text and "## 6. Sample size and power" in text
+
+
+def test_bh34_report_regenerates_byte_identical(cli: Cli, tmp_path: Path) -> None:
+    _add(cli)
+    doc = _run(cli, tmp_path)
+    first = Path(doc["report_path"]).read_text(encoding="utf-8")
+    again = _ok(cli, "backtest", "report", doc["run_id"])
+    assert "identical" in again["message"]
+    assert Path(doc["report_path"]).read_text(encoding="utf-8") == first
+
+
+def test_bh12_same_inputs_same_report_body(cli: Cli, tmp_path: Path) -> None:
+    """Scenario: BH12 Same inputs, same hash."""
+    _add(cli)
+    a = _run(cli, tmp_path / "a")
+    b = _run(cli, tmp_path / "b")
+    # the run id, the time and the request count (the second run reads the quote cache) differ
+    strip = re.compile(r"^\| (Run id|Created \(UTC\)|Provider requests this run) \|.*$", re.M)
+    text_a = strip.sub("", Path(a["report_path"]).read_text(encoding="utf-8"))
+    text_b = strip.sub("", Path(b["report_path"]).read_text(encoding="utf-8"))
+    assert a["run_id"] != b["run_id"] and text_a == text_b
+
+
+def test_bh35_second_opening_refused_and_reopen_stamps(
+    cli: Cli, tmp_path: Path, make_context: Callable[..., Any]
+) -> None:
+    """Scenario: BH35 Held-out seasons open once."""
+    _add(cli)
+    doc = _run(cli, tmp_path)
+    opened = _ok(cli, "backtest", "holdout", doc["run_id"], "--trial", "0")
+    assert any(r["split"] == "holdout" for r in opened["rows"])
+    again = cli("backtest", "holdout", doc["run_id"], "--trial", "0")
+    assert again.exit_code == 2 and "--reopen" in again.stderr
+    _ok(cli, "backtest", "holdout", doc["run_id"], "--trial", "0", "--reopen")
+    run = make_context().storage.backtests.get_run(doc["run_id"])
+    assert run is not None and run.holdout_contaminated
+    assert "contaminated" in Path(run.report_path or "").read_text(encoding="utf-8")
+
+
+def test_bh36_sample_size_from_pilot(cli: Cli, tmp_path: Path) -> None:
+    _add(cli)
+    doc = _run(cli, tmp_path)
+    sized = _ok(cli, "backtest", "sample-size", doc["run_id"], "--delta", "0.05")
+    row = sized["rows"][0]
+    assert row["edge"] == 0.05 and row["needed"] >= row["needed_iid"] > 0
+
+
+def test_runs_and_trades_list_what_was_stored(cli: Cli, tmp_path: Path) -> None:
+    _add(cli)
+    doc = _run(cli, tmp_path)
+    runs = _ok(cli, "backtest", "runs")
+    assert [r["run"] for r in runs["rows"]] == [doc["run_id"]]
+    trades = _ok(cli, "backtest", "trades", doc["run_id"])
+    assert trades["rows"] and {"ticker", "leg", "status", "net_pnl"} <= set(trades["rows"][0])
+
+
+def test_bh37_every_named_command_and_flag_exists() -> None:
+    """Scenario: BH37 The skill names only real commands."""
+    skill = (ROOT / ".claude" / "skills" / "backtest" / "SKILL.md").read_text(encoding="utf-8")
+    names = {c.name: c for c in all_commands()}
+    for line in re.findall(r"sobres (backtest [^\n`]+)", skill):
+        words = line.split()
+        path = []
+        for w in words:
+            if w.startswith("-") or w.startswith("<") or "/" in w or "." in w:
+                break
+            path.append(w.replace("-", "_"))
+        while path and ".".join(path) not in names:
+            path.pop()
+        assert path, line
+        command = names[".".join(path)]
+        fields = {f.replace("_", "-") for f in command.params.model_fields}
+        for flag in re.findall(r"--([a-z][a-z0-9-]+)", line):
+            assert flag in fields or flag in ("format", "help"), f"{line}: --{flag}"

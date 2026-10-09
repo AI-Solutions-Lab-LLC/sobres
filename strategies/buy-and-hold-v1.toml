@@ -1,0 +1,32 @@
+# Equity buy and hold on the same harness: proves the kit is not options-only.
+[strategy]
+name = "buy-and-hold-v1"
+version = 1
+kind = "buy-and-hold"
+instrument = "equity"
+title = "Buy on the first session of each month, hold a fixed number of sessions"
+description = "Buy shares at the close after each month's first session, sell hold_sessions later."
+
+[parameters.hold_sessions]
+kind = "int"
+as_is = 20
+low = 5
+high = 60
+step = 5
+description = "Sessions held after the entry fill."
+
+[parameters.shares]
+kind = "int"
+as_is = 10
+low = 10
+high = 10
+step = 1
+description = "Shares bought."
+
+[parameters.commission]
+kind = "float"
+as_is = 0.0
+low = 0.0
+high = 0.0
+step = 1.0
+description = "Dollars per side."

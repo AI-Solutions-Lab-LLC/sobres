@@ -18,7 +18,23 @@ from tests.conftest import SENTINEL_KEY
 
 # One runnable, offline invocation per command. A new command must add an entry
 # here or ``test_every_command_has_a_sample`` fails.
+BT_ADD = ["backtest", "strategy", "add", "strategies/bracket-call-v1.toml"]
+BT_RUN = [
+    "backtest", "run", "bracket-call-v1", "--start", "2025-06-01", "--end", "2026-09-30",
+    "--index", "all", "--tickers", "ALFA", "BRVO", "--holdout-seasons", "1", "--min-trades", "1",
+    "--resamples", "100", "--workers", "1",
+]  # fmt: skip
 SAMPLE_ARGS: dict[str, list[str]] = {
+    "backtest.strategy.add": ["backtest", "strategy", "add", "strategies/bracket-call-v1.toml"],
+    "backtest.strategy.list": ["backtest", "strategy", "list"],
+    "backtest.strategy.show": ["backtest", "strategy", "show", "bracket-call-v1"],
+    "backtest.strategy.retire": ["backtest", "strategy", "retire", "bracket-call-v1"],
+    "backtest.run": [*BT_RUN],
+    "backtest.runs": ["backtest", "runs"],
+    "backtest.report": ["backtest", "report", "{bt_run}"],
+    "backtest.sample_size": ["backtest", "sample-size", "{bt_run}"],
+    "backtest.trades": ["backtest", "trades", "{bt_run}"],
+    "backtest.holdout": ["backtest", "holdout", "{bt_run}", "--trial", "0"],
     "analyze.factors": [
         "analyze",
         "factors",
@@ -453,6 +469,19 @@ SAMPLE_ARGS: dict[str, list[str]] = {
 }
 # Commands whose sample needs state that an earlier command creates.
 PREPARE: dict[str, list[list[str]]] = {
+    **{
+        name: [BT_ADD]
+        for name in (
+            "backtest.strategy.show",
+            "backtest.strategy.retire",
+            "backtest.run",
+            "backtest.runs",
+            "backtest.report",
+            "backtest.sample_size",
+            "backtest.trades",
+            "backtest.holdout",
+        )
+    },
     "options.threshold.set": [["options", "score", "--end", "2026-09-01"]],
     "options.evaluate": [["options", "sweep", "--end", "2026-09-01", "--resamples", "50"]],
     "cache.clear": [["data", "prices", "AAPL", "--start", "2020-01-01", "--end", "2020-01-31"]],
@@ -597,6 +626,11 @@ def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
         out = cli(*RUN_SAMPLE, env_extra=ENV)
         run_id = out.stderr.split("saved run ")[1].split(" ")[0]
         args = [a.replace("{run}", run_id) for a in args]
+    if any("{bt_run}" in a for a in args):
+        out = cli(*BT_RUN, "--format", "json", env_extra=ENV)
+        assert out.exit_code == 0, out.stderr
+        bt_run = json.loads(out.stdout)["run_id"]
+        args = [a.replace("{bt_run}", bt_run) for a in args]
     if any("{tmp}" in a for a in args):
         target = tmp_path / "exports"
         if target.exists():
@@ -636,6 +670,9 @@ def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
 
 
 VOLATILE_KEYS = {
+    "run_id",
+    "report_path",
+    "report_sha256",
     "intent_id",
     "event_id",
     "artifact",
@@ -658,6 +695,9 @@ VOLATILE_KEYS = {
     "run",
 }
 STATEFUL = {
+    "backtest.run",
+    "backtest.holdout",
+    "backtest.strategy.retire",
     "trade.close",
     "trade.execute",
     "trade.status",

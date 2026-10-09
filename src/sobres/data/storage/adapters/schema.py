@@ -482,6 +482,8 @@ backtest_trade = Table(
     Column("status", Text, nullable=False),
     Column("reason", Text, nullable=True),
     Column("bs_target_price", Float, nullable=True),
+    Column("sector", Text, nullable=True),
+    Column("debit", Float, nullable=True),
 )
 
 CACHE_TABLES: tuple[str, ...] = ("observation", "fetch_log", "series_meta")

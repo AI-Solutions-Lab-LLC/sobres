@@ -30,6 +30,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.stats import kurtosis, norm, skew
 
+from sobres.core.backtest_lab.stats import block_length
 from sobres.core.options.evaluation import block_indices
 
 EULER = 0.5772156649015329
@@ -55,7 +56,7 @@ def reality_check(
     means = matrix.mean(axis=0)
     t_stat = float(means.max())
     centered = matrix - means[None, :]
-    idx = block_indices(n, min(block, n), resamples, seed)
+    idx = block_indices(n, block_length(n, block), resamples, seed)
     draws = centered[idx].mean(axis=1).max(axis=1)
     return float((1 + np.sum(draws >= t_stat)) / (resamples + 1))
 

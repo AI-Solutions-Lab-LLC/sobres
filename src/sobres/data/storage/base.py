@@ -461,6 +461,8 @@ class BacktestTradeRecord:
     exit_rule: str | None = None
     reason: str | None = None
     bs_target_price: float | None = None
+    sector: str | None = None
+    debit: float | None = None
 
 
 @dataclass(frozen=True)
