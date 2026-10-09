@@ -37,15 +37,21 @@ pure harness under `src/sobres/core/backtest_lab/`; the Optuna adapter
 
 S&P 500 as of today, every sector, $5B-$200B, 2023-10-01 to 2026-09-30, 440 names, 5,193
 confirmed events, 10 selection quarters and 2 held out (not opened). About 112,000 Massive
-quote requests on the first pass. Reports: `runs/backtest/2026-09-30-bracket-call-v1-*.md`.
-These ran before the BH41 and BH43 fixes; rerun with version 2 of the strategy file.
+quote requests on the first pass; the v2 rerun made almost none (quote cache).
 
-| | Resolved events | Mean return on debit (95% CI) | p25 / p50 / p75 / p95 |
-|---|---|---|---|
-| As-is, ask in, bid out (`-58a4c826`) | 2,281 | -11.4% (-15.2% to -7.6%) | -49.3% / -19.5% / +17.8% / +78.7% |
-| As-is at mid, cost sensitivity (`-a367b8a9`) | 2,290 | +7.4% | -35.7% / -0.4% / +39.9% / +111.8% |
-| Best of 142 Optuna trials at ask and bid (`-a367b8a9`) | 598 | +0.1% (-5.6% to +5.9%) | -37.5% / -3.2% / +45.2% / +78.1% |
+Strategy file v2 (`min_ramp_points = none`, triggers filled at the next close), run
+`c7cb7f89a5c4`, report `runs/backtest/2026-09-30-bracket-call-v1-c7cb7f89.md`:
 
-Pilot sigma 53.4%, intraclass correlation 0.032 over 10 quarters, design effect 8.2: about
-5,800 events for a 5% edge. The earlier search report `-94332e5d` let the fill vary and is
-kept only as the evidence for BH50.
+| | Resolved events | Mean return on debit (95% CI) | p25 / p50 / p75 / p95 | Per event |
+|---|---|---|---|---|
+| As-is, ask in, bid out | 2,476 | -12.5% (-16.3% to -8.7%) | -50.8% / -20.1% / +16.4% / +78.3% | -$207.42 |
+| As-is at mid, cost sensitivity | 2,476 | +6.6% | -37.6% / -2.0% / +39.5% / +112.2% | |
+| Best of 145 Optuna trials at ask and bid (#99) | 791 | -2.5% (-6.4% to +1.5%) | -25.7% / -5.4% / +16.8% / +62.0% | -$50.87 |
+
+Reality-check p 1.00, deflated Sharpe 0.00, PBO 0.37. Pilot sigma 53.5%, intraclass
+correlation 0.036, design effect 9.8: 6,931 events for a 5% edge (1,733 for 10%); minimum detectable
+edge at n = 2,476 is 8.4%. The spread is worth about 19 points per event.
+
+Superseded reports, kept as history: `-58a4c826` and `-a367b8a9` (v1: zero ramp gate and
+same-close triggers; the +50% take-profit edge there came from filling at the close that
+revealed it) and `-94332e5d` (fill allowed to vary; the evidence for BH50).
