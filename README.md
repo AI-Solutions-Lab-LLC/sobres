@@ -69,6 +69,7 @@ the milestone plans in [`openspec/changes/`](openspec/changes/).
 | [0011](openspec/changes/0011-rebrand-sobres/) | Rebrand | One name everywhere: `sobres` | ✅ Done (PyPI name reserved on first publish, #21) |
 | [0016](openspec/changes/0016-broker-execution/) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | ✅ Done (real-money verification is the owner's step, #22) |
 | [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | ✅ Implemented, except the real-history run (B6), which waits on the Massive data subscriptions |
+| [0030](openspec/changes/0030-backtesting-harness/) | Backtesting harness | Named strategies stored in SQLite with up to ten parameters, deterministic leakage-guarded replays, p5 to p95 outcomes, sample size and power, Optuna search with overfitting checks, markdown reports; every GICS sector in the options universe | ✅ Implemented; the first real run of the current strategy is in `runs/backtest/` |
 | [0019](openspec/changes/0019-sec-filings-intelligence/) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, local point-in-time retrieval (sqlite-vec), an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
 
 sobres is local-first: it runs on your machine or on a server you control. The whole tool also runs from one container — see [docs/DEPLOYING.md](docs/DEPLOYING.md):
@@ -226,6 +227,33 @@ was removed with this revision; `--model arima` explains the replacement.
 `econ evaluate` scores VAR and BVAR on identical dates and never picks a winner
 for you. Elastic-net and boosted-tree forecasters and the FRED macro preset are
 [deferred](openspec/changes/0009-econometrics-forecasting/tasks.md).
+
+## Quickstart: backtest a named strategy
+
+Every strategy gets a name and a file before it is tested. The file holds a description and
+up to ten parameters, each with the value tested first (`as_is`) and a search space. The
+current options strategy, the daily scan-report trade, ships as
+`strategies/bracket-call-v1.toml`.
+
+```bash
+sobres backtest strategy add strategies/bracket-call-v1.toml
+sobres backtest run bracket-call-v1 --start 2023-10-01 --index sp500 --out runs/backtest
+sobres backtest sample-size <run> --delta 0.02 0.05 0.10
+pip install "sobres[backtest]"                     # Optuna, for --optimizer optuna
+sobres backtest run bracket-call-v1 --optimizer optuna --trials 200 --out runs/backtest
+sobres backtest holdout <run> --trial <n>          # the last two seasons, opened once
+```
+
+Strategies, runs, trials (with `param_1_name` / `param_1_value` through `param_10_*`) and
+every simulated trade are stored in the SQLite database (`backtesting_strategies`,
+`backtest_run`, `backtest_trial`, `backtest_trade`). The markdown report gives the mean
+return on debit with its interval and p-value, the p5 / p25 / p50 / p75 / p95 outcomes,
+expected profit per event and per season, the events needed for a given edge, and, for a
+search, White's reality check, the deflated Sharpe ratio and the probability of backtest
+overfitting. Strategies read data only through a point-in-time view, fills follow the
+decision close, and the optimizer never sees the held-out seasons
+([0030](openspec/changes/0030-backtesting-harness/)). Option quotes are cached after the
+first run, so a rerun or a search does not download them again.
 
 ## Quickstart: invest a saved portfolio (paper first)
 

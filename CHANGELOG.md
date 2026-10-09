@@ -11,6 +11,40 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-10-08
+
+A backtesting kit for named strategies, and an options universe open to every sector.
+Upgrading migrates the database to schema 5 (four new tables) on first use, with a backup.
+
+### Added
+
+- `sobres backtest` ([0030](openspec/changes/0030-backtesting-harness/), #192): `strategy add|list|show|retire`,
+  `run`, `holdout`, `sample-size`, `report`, `runs`, `trades`. A strategy is a TOML file with a
+  name, a description and up to ten parameters; it is stored in `backtesting_strategies` with
+  its text, sha256 and `param_N_name` / `param_N_value` columns before any run. Runs replay
+  past earnings events deterministically through a point-in-time view (a read after the
+  decision close raises), fill strictly after the cutoff, hold the last two seasons out of any
+  search and open them once. Reports are markdown: mean, sd, p5 / p25 / p50 / p75 / p95 of
+  return on debit with block-bootstrap intervals and a one-sided p-value, Wilson win rate,
+  expected profit, CVaR, drawdown, season and one-year outcome quantiles, the sample size
+  needed for a 2%, 5% and 10% edge with the within-season design effect, and for a search
+  White's reality check, the deflated Sharpe ratio and the probability of backtest overfitting.
+- `bracket-call` (the 0028 scan-report trade) and `buy-and-hold` built-in strategy kinds, with
+  `strategies/bracket-call-v1.toml` as the current strategy.
+- Grid, seeded random and Optuna TPE search; Optuna is the new `backtest` extra
+  (`pip install "sobres[backtest]"`), listed by `sobres doctor`.
+- Close quotes from the options provider are cached in the database (#179): a rerun or a
+  search reads them back instead of requesting them again. `sobres cache clear` removes them.
+- The `backtest` Claude Code skill (`.claude/skills/backtest/SKILL.md`).
+
+### Changed
+
+- The options universe admits every GICS sector by default (`options universe`, `scan`,
+  `backtest`, `sweep`, `score`, `publish`, `scan-report`). `--sectors` filters it.
+  `--diversifier-sector` and `scan-report --all-sectors` still parse but change nothing and
+  log a deprecation warning. `options hedge-sector` stays as a report and no longer gates
+  the universe. Pass `--sectors "Information Technology"` for the old universe.
+
 ## [2.5.0] - 2026-10-08
 
 A daily pre-earnings sheet: `options scan-report` writes one CSV per trading day in the owners'

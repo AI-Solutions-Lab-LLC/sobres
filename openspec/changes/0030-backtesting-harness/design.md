@@ -7,23 +7,23 @@ spec delta refer to.
 
 ```text
 src/sobres/core/backtest_lab/      pure: no I/O, no clock, no logging
-  strategy.py     Strategy protocol, ParamSpec, Decision types
+  params.py       ParamSpec, StrategyDefinition, strategy-file parser
   view.py         PointInTimeView, LookaheadError
-  engine.py       session replay, fill models, trade ledger
-  strategies/
-    bracket_call.py       the 0028 trade (first strategy under test)
-    iv_ramp_long_call.py  adapter over core/options/strategy.py (0018 v1)
-    buy_and_hold.py       equity, proves the contract is not options-only
+  trades.py       TradeRecord, EventOutcome, the 0018 cost model
+  bracket_call.py the 0028 trade (first strategy under test)
+  buy_and_hold.py equity, proves the contract is not options-only
+  harness.py      kinds, split and embargo, the run, verdict
   stats.py        distributions, bootstrap, risk metrics
   power.py        sample size, design effect, minimum detectable edge
   overfit.py      reality check (reuses core/options/evaluation.py), DSR, PBO
   optimize.py     Optimizer protocol, GridOptimizer, RandomOptimizer
   report.py       markdown assembly from typed results
 src/sobres/solvers/optuna_tpe.py   Optuna adapter, the only file importing optuna
-src/sobres/data/backtest_inputs.py loads EventInputs + quotes for a window (reuses 0018 _load)
+src/sobres/data/options/quote_cache.py  close-quote cache in the observation store (#179)
 src/sobres/data/storage/base.py    + 4 repository protocols
 src/sobres/data/storage/adapters/sqlite_backtest.py
-src/sobres/cli/commands/backtest.py registry declarations only
+src/sobres/cli/commands/backtest.py registry declarations and the input loader (reuses the
+                                   0028 scan-report fetch helpers and _prior_ramp)
 strategies/*.toml                  checked-in strategy files
 runs/backtest/                     markdown reports from repo runs
 .claude/skills/backtest/SKILL.md
@@ -83,10 +83,13 @@ would do with a report read after the close.
 
 Per confirmed event with a known session and reaction session `S` (0028 definition):
 
-- cutoff `c = S - entry_offset` sessions (as-is 11, the report date)
-- entry fill at the close of `c + 1` session
-- legs: `leg` parameter (as-is `bracket` = largest ITM and smallest OTM; or `itm`, `otm`, `atm`)
-- expiry `after_10bd` (as-is) or `after_14d`
+- the bracket is always chosen on the report date `S-11` (the daily report's own choice);
+  `entry_offset` (as-is 10) is the entry fill session `S - entry_offset`, and the decision
+  cutoff is the session before it. Later entries (6..9) hold the report-date bracket, which
+  uses only earlier information. Entries before the report date would need other contracts
+  loaded and are out of v1.
+- legs: `leg` parameter (as-is `bracket` = largest ITM and smallest OTM; or `itm`, `otm`)
+- expiry `after_10bd` (the 0028 rule; fixed in v1)
 - exit at the close of `S - exit_offset` (as-is 1, the 0028 target date), or earlier on a
   take-profit at the Black-Scholes target price or a stop
 - universe: all sectors, `--index` (default `sp500` for backtests), $5B to $200B at the cutoff,
@@ -96,16 +99,16 @@ Parameters (ten, the maximum):
 
 | # | name | kind | as-is | search space |
 |---|---|---|---|---|
-| 1 | `leg` | categorical | `bracket` | bracket, itm, otm, atm |
-| 2 | `entry_offset` | int | 11 | 6..15 |
+| 1 | `leg` | categorical | `bracket` | bracket, itm, otm |
+| 2 | `entry_offset` | int | 10 | 6..10 |
 | 3 | `exit_offset` | int | 1 | 1..3 |
-| 4 | `expiry_rule` | categorical | `after_10bd` | after_10bd, after_14d |
-| 5 | `fill` | categorical | `ask_bid` | ask_bid, mid, mid_quarter_spread |
-| 6 | `take_profit` | categorical | `none` | none, bs_target, +50%, +100% |
-| 7 | `stop_loss` | categorical | `none` | none, -30%, -50% |
-| 8 | `min_ramp_points` | float | 0.0 | 0.0..5.0 step 0.5 |
-| 9 | `max_rel_spread` | categorical | `none` | none, 0.10, 0.25 |
-| 10 | `dividend_policy` | categorical | `exclude` | exclude, include |
+| 4 | `fill` | categorical | `ask_bid` | ask_bid, mid, mid_quarter_spread |
+| 5 | `take_profit` | categorical | `none` | none, bs_target, +50%, +100% |
+| 6 | `stop_loss` | categorical | `none` | none, -30%, -50% |
+| 7 | `min_ramp_points` | float | 0.0 | 0.0..5.0 step 1.0 |
+| 8 | `max_rel_spread` | categorical | `none` | none, 0.10, 0.25 |
+| 9 | `dividend_policy` | categorical | `exclude` | exclude, include |
+| 10 | `expiry_rule` | categorical | `after_10bd` | after_10bd (fixed in v1) |
 
 `fill` is a cost assumption, not a strategy choice. The optimizer may vary it to show
 sensitivity, but the report ranks trials on `ask_bid` only (the honest default).
@@ -125,8 +128,11 @@ Sample-size targets count events.
 
 - Location and spread: mean, sd, median.
 - Quantiles p5, p25, p50, p75, p95, numpy `linear` method (Hyndman and Fan 1996, type 7).
-- Intervals: season-block bootstrap (circular moving blocks, Politis and Romano 1992, reusing
-  `block_indices` from 0018) for the mean and each quantile, B = 10,000, fixed seed.
+- Intervals: circular moving-block bootstrap over events in entry-date order (Politis and
+  Romano 1992, reusing `block_indices` from 0018), block length `n ** (1/3)` capped at 20
+  (Hall, Horowitz and Jing 1995), B = 10,000, fixed seed. Season-level clustering is handled
+  by the design effect in section 6 rather than by resampling whole seasons, because 10
+  seasons are too few clusters for a stable season bootstrap.
 - `p` for H0: mean <= 0, one-sided, from the same bootstrap after centering:
   `p = (1 + #{mean*_b - mean >= mean}) / (B + 1)`. A season-clustered t-statistic is printed
   beside it as a cross-check.
@@ -198,7 +204,7 @@ class Optimizer(Protocol):
 ```
 
 - `GridOptimizer`: full product of declared choices (int/float ranges by `step`).
-- `RandomOptimizer(seed)`: numpy `default_rng(seed)`.
+- `RandomOptimizer(seed)`: Python `random.Random(seed)` over each parameter's grid.
 - `OptunaTPE(seed)` in `solvers/optuna_tpe.py`: `TPESampler(seed=seed)`, in-memory study,
   `n_jobs=1`, ask/tell interface. Trial 0 is the as-is parameter set via
   `study.enqueue_trial`. Optional extra `backtest = ["optuna>=4.0"]`; doctor check names
@@ -243,6 +249,9 @@ JSON as text.
 `spec_text`, `spec_sha256`, `param_1_name`, `param_1_value`, ... `param_10_name`,
 `param_10_value`, `param_space_json`, `created_at`, `retired_at`. Unique `(name, version)`.
 
+Determinism (BH12): the same inputs and seed give the same report apart from the run id,
+creation time and provider request count lines (a second run reads the quote cache).
+
 `backtest_run`: `id`, `strategy_id`, `started_at`, `finished_at`, `status`, `window_start`,
 `window_end`, `selection_seasons_json`, `holdout_seasons_json`, `universe_json`,
 `flags_json`, `data_fingerprint`, `seed`, `optimizer`, `objective`, `n_trials`,
@@ -260,15 +269,21 @@ JSON as text.
 Trades are stored for every trial by default (about 1,500 rows per trial);
 `--keep-trades best` keeps baseline, best and held-out only.
 
-Ports (`data/storage/base.py`): `BacktestStrategyRepository` (add, get by name/version,
-list, retire), `BacktestRunRepository`, `BacktestTrialRepository`,
-`BacktestTradeRepository`, phrased in domain terms. All four join the conformance suite.
+Port (`data/storage/base.py`): one `BacktestRepository` over the four tables (add, get,
+list and retire strategies; save, update, get and list runs; add and read trials and
+trades), phrased in domain terms, in the shared conformance suite (`BacktestConformance`).
+An event excluded before any leg is traded is stored as one `backtest_trade` row with
+leg `-` and its reason, so `backtest report` can rebuild every count from stored rows.
+`backtest_trade` also stores `sector` and `debit`.
+
+Run ids are 12 hex characters: sha256 of the strategy hash, data fingerprint, seed,
+optimizer, trials, objective, held-out seasons and the strategy's run count.
 
 ## 11. Commands
 
 | Command | Does |
 |---|---|
-| `backtest strategy add --file F [--new-version]` | validate and store a strategy file |
+| `backtest strategy add F [--new-version]` | validate and store a strategy file |
 | `backtest strategy list` / `show NAME [--version N]` / `retire NAME` | browse |
 | `backtest run NAME [--start --end --index --sectors --holdout-seasons 2 --optimizer none\|grid\|random\|optuna --trials 100 --objective --seed --min-trades 200 --max-requests --out DIR --keep-trades]` | baseline + search, writes report |
 | `backtest holdout RUN [--trial N] [--reopen]` | open the held-out seasons once |

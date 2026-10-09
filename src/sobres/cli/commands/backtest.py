@@ -243,7 +243,7 @@ def _get_strategy(ctx: Context, name: str, version: int | None) -> BacktestStrat
     if record is None:
         raise UsageError(
             f"no strategy named {name!r}" + (f" version {version}" if version else ""),
-            hint="add it first: sobres backtest strategy add --file strategies/<name>.toml",
+            hint="add it first: sobres backtest strategy add strategies/<name>.toml",
         )
     return record
 

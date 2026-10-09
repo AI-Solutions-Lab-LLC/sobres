@@ -11,7 +11,7 @@ column pairs holding the as-is values. A strategy SHALL declare at most ten para
 
 #### Scenario: BH31 A run needs a stored name
 - **WHEN** `backtest run my-idea` runs and no strategy named `my-idea` exists
-- **THEN** it SHALL exit 2 with a message naming `backtest strategy add --file`
+- **THEN** it SHALL exit 2 with a message naming `backtest strategy add`
 - **AND** no `backtest_run` row SHALL be written
 
 #### Scenario: BH6 Eleven parameters are refused
@@ -44,12 +44,13 @@ strictly after the cutoff it was decided on.
 
 ### Requirement: Deterministic runs
 
-The same strategy version, inputs fingerprint, seed and sobres version SHALL produce a
-byte-identical trade ledger and report. The seed SHALL be printed even when generated.
+The same strategy version, inputs fingerprint, seed and sobres version SHALL produce the
+same trades and the same report, apart from the run id, creation time and provider request
+count lines. The seed SHALL be printed in every report.
 
 #### Scenario: BH12 Same inputs, same hash
-- **WHEN** a fixture run executes twice with seed 7, once with logging at DEBUG
-- **THEN** the ledger hash and the report sha256 SHALL match
+- **WHEN** a fixture run executes twice with the same seed
+- **THEN** the data fingerprints SHALL match and the reports SHALL be identical apart from the run id, time and request-count lines
 
 #### Scenario: BH28 Optuna is reproducible
 - **WHEN** the Optuna optimizer runs 20 trials twice with the same seed
