@@ -2807,7 +2807,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -2891,6 +2891,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -3461,7 +3467,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -3565,6 +3571,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -3824,7 +3836,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -3928,6 +3940,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -4039,7 +4057,7 @@
         "properties": {
           "all_sectors": {
             "default": false,
-            "description": "Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter.",
             "title": "All Sectors",
             "type": "boolean"
           },
@@ -4072,7 +4090,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4141,6 +4159,12 @@
             "description": "Annual simple risk-free rate to use instead of the proxy. Default none: FRED DTB3 with a FRED key, else Ken French RF (keyless), the latest observation on or before the run date. Converted once to continuous compounding as ln(1 + y).",
             "title": "Risk Free"
           },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
+          },
           "tickers": {
             "anyOf": [
               {
@@ -4167,7 +4191,7 @@
         "properties": {
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4217,6 +4241,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "start": {
             "anyOf": [
@@ -4294,7 +4324,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4369,6 +4399,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "seed": {
             "default": 20260928,
@@ -4526,7 +4562,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4556,6 +4592,12 @@
             "description": "Admit any market cap above --cap-min. Default off.",
             "title": "No Cap Ceiling",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "tickers": {
             "anyOf": [

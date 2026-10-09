@@ -3549,7 +3549,7 @@ export interface components {
             allow_large_sleeve: boolean;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -3616,6 +3616,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
@@ -3952,7 +3958,7 @@ export interface components {
             as_of?: string | null;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4023,6 +4029,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
@@ -4166,7 +4178,7 @@ export interface components {
             as_of?: string | null;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4238,6 +4250,12 @@ export interface components {
              */
             save_run: boolean;
             /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
+            /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
              * @default fixed-cap
@@ -4295,7 +4313,7 @@ export interface components {
         OptionsScanReportParams: {
             /**
              * All Sectors
-             * @description Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter.
              * @default false
              */
             all_sectors: boolean;
@@ -4318,7 +4336,7 @@ export interface components {
             cap_min: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4366,6 +4384,12 @@ export interface components {
              */
             risk_free?: number | null;
             /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
+            /**
              * Tickers
              * @description Restrict to these tickers. Default: every name the index and universe admit.
              */
@@ -4375,7 +4399,7 @@ export interface components {
         OptionsScoreParams: {
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4411,6 +4435,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Start
              * @description First release date to include. Default: the regime start under current-regime, March 2022 under pre-regime, because the ramp needs three earlier events.
@@ -4458,7 +4488,7 @@ export interface components {
             block_length: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4518,6 +4548,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Seed
              * @description Bootstrap seed. Default 20260928, fixed before any run so results reproduce.
@@ -4605,7 +4641,7 @@ export interface components {
             cap_min: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4629,6 +4665,12 @@ export interface components {
              * @default false
              */
             no_cap_ceiling: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Tickers
              * @description Names to resolve. Default: every name with earnings inside --window-days.
