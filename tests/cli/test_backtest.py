@@ -142,3 +142,25 @@ def test_bh37_every_named_command_and_flag_exists() -> None:
         fields = {f.replace("_", "-") for f in command.params.model_fields}
         for flag in re.findall(r"--([a-z][a-z0-9-]+)", line):
             assert flag in fields or flag in ("format", "help"), f"{line}: --{flag}"
+
+
+def test_a_provider_failure_marks_the_event_and_the_run_continues(
+    cli: Cli, tmp_path: Path, monkeypatch: Any
+) -> None:
+    from sobres.cli.commands import backtest as bt
+    from sobres.core.errors import ProviderError
+
+    calls = {"n": 0}
+    real = bt._bracket_event
+
+    def flaky(*a: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ProviderError("timeout", provider="fake")
+        return real(*a, **kw)
+
+    monkeypatch.setattr(bt, "_bracket_event", flaky)
+    _add(cli)
+    doc = _ok(cli, "backtest", "run", "bracket-call-v1", *RUN, "--workers", "1",
+              "--out", str(tmp_path))  # fmt: skip
+    assert "excluded:provider_error" in Path(doc["report_path"]).read_text(encoding="utf-8")

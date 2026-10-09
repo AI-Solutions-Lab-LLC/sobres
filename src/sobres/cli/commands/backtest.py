@@ -560,9 +560,10 @@ def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) ->
                 ramps=ramps,
                 history_start=history_start,
             )
-        except (ProviderError, InsufficientDataError) as exc:
+        except (SobresError, ValueError, KeyError) as exc:
+            reason = "provider_error" if isinstance(exc, ProviderError) else "load_error"
             ctx.log.warning(
-                "backtest.event_failed", event=f"{t}-{e.fiscal_quarter}", error=str(exc)[:200]
+                "backtest.event_failed", event_id=f"{t}-{e.fiscal_quarter}", error=str(exc)[:200]
             )
             reaction = reaction_session(calendar, e)
             sessions = tuple(calendar.session_before(reaction, k) for k in range(11, 0, -1))
@@ -575,7 +576,7 @@ def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) ->
                 reaction,
                 sessions,
                 {},
-                exclusion="provider_error",
+                exclusion=reason,
                 sector=admitted.included[t].sector,
             )
         with lock:
