@@ -2489,6 +2489,12 @@ export interface components {
              */
             trials: number;
             /**
+             * Vary Costs
+             * @description Let the search change cost assumptions (fill). Default off: every searched trial pays ask in and bid out; the as-is strategy is also scored at each other fill to show what the spread costs, and only ask/bid trials can be ranked best.
+             * @default false
+             */
+            vary_costs: boolean;
+            /**
              * Version
              * @description Strategy version. Default latest.
              */

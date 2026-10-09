@@ -69,11 +69,15 @@ proving tests pass. Test files sit directly under `tests/core`, `tests/data`, `t
 
 ## Wave D: the first real tests (network, owner's machine)
 
-- [ ] **D1. Baseline run of the current strategy**: `backtest run bracket-call-v1 --index sp500
-      --start 2023-10-01 --end 2026-09-30`. Done when at least 500 resolved events are recorded
-      and the report is committed to `runs/backtest/` with a vault-root copy.
-- [ ] **D2. Sample-size check** on D1's sigma and intraclass correlation.
-- [ ] **D3. Optuna search**, then `backtest holdout` once on the chosen trial.
+- [x] **D1. Baseline run of the current strategy**: 2,281 resolved events (4,562 legs) over
+      10 selection seasons; mean -11.4% (95% CI -15.2% to -7.6%).
+      `runs/backtest/2026-09-30-bracket-call-v1-58a4c826.md`
+- [x] **D2. Sample-size check**: sigma 53.4%, rho 0.032, design effect 8.19; 5,785 events
+      needed for a 5% edge, 1,447 for 10%; minimum detectable edge at n = 2,281 is 8.0%.
+- [x] **D3a. Optuna search** at ask and bid (142 trials): best +0.1% (CI -5.6% to +5.9%),
+      reality-check p 0.97. `runs/backtest/2026-09-30-bracket-call-v1-a367b8a9.md`. An earlier
+      search that let the fill vary is kept as `-94332e5d.md`; it is why costs are now fixed.
+- [ ] **D3b. `backtest holdout` once**, on the trial the owner picks. Not opened yet.
 - [ ] **D4. Same events under `iv-ramp-long-call`** (needs B5b).
 
 ## Wave E: release

@@ -1,7 +1,7 @@
 ---
 change: 0030-backtesting-harness
 depends_on: [0018-pre-earnings-options-poc, 0028-daily-earnings-report, 0027-timeouts-and-index-universe, 0025-bounded-massive-options-reads]
-status: proposed
+status: implemented
 ---
 
 # 0030. Deterministic backtesting harness: named strategies, statistical reports, SQLite persistence
@@ -19,21 +19,27 @@ says how much money it would have made, how sure we can be, and whether we teste
 trades to know.
 
 ```bash
-$ sobres backtest strategy add --file strategies/bracket-call-v1.toml
-added strategy bracket-call-v1 (version 1, options, 10 parameters, spec sha256 3f1c...)
-
-$ sobres backtest run bracket-call-v1 --start 2023-10-01 --index sp500 --trials 200
-window 2023-10-01..2026-09-30, 12 earnings seasons, 2 held out (2026Q2, 2026Q3)
-universe sp500, all sectors, $5B-$200B: 403 names, 4,212 events, 1,486 eligible
-baseline (as-is parameters): 1,312 resolved trades, mean return on debit +3.1%,
-  sd 71.4%, p25 -38.2%, p50 -4.0%, p75 +29.5%, p95 +118.0%, one-sided p = 0.071
-sample size: 1,312 resolved, about 2,050 needed to detect +5% at alpha 0.05, power 0.80
-optimizer optuna-tpe seed 20261008: 200 trials on 10 selection seasons
-best trial 137 ... reality-check p = 0.41, deflated Sharpe 0.38, PBO 0.57: overfit, not evidence
-wrote runs/backtest/2026-10-08-bracket-call-v1.md (run 01J9...)
+$ sobres backtest strategy add strategies/bracket-call-v1.toml
+$ sobres backtest run bracket-call-v1 --start 2023-10-01 --end 2026-09-30 --index sp500 \
+      --optimizer optuna --trials 200 --out runs/backtest
 ```
 
-(Numbers above are illustrative. The first real run is task D1.)
+First real run (2026-10-08, task D1-D3; reports in `runs/backtest/`): 440 S&P 500 names in
+every sector, 5,193 confirmed events from 2023Q4 to 2026Q3, 10 selection seasons and 2 held
+out, about 112,000 Massive quote requests on the first pass and none on reruns.
+
+| | Resolved events | Mean return on debit (95% CI) | p25 / p50 / p75 / p95 | Expected profit per event |
+|---|---|---|---|---|
+| As-is strategy, ask in and bid out | 2,281 | -11.4% (-15.2% to -7.6%) | -49.3% / -19.5% / +17.8% / +78.7% | -$190.56 |
+| As-is strategy at mid (cost sensitivity) | 2,290 | +7.4% | -35.7% / -0.4% / +39.9% / +111.8% | |
+| Best of 142 Optuna trials at ask and bid | 598 | +0.1% (-5.6% to +5.9%) | -37.5% / -3.2% / +45.2% / +78.1% | +$1.50 |
+
+The as-is trade loses about 11% of its debit per event once it pays the spread; the spread
+alone is worth about 19 points. The best searched setting breaks even and fails the
+reality check (p = 0.97) and the deflated Sharpe test. With sigma 53% and intraclass
+correlation 0.03 (design effect 8.2), detecting a 5% edge takes about 5,800 events.
+
+
 
 Every strategy has a **name before it is tested**. The name, a long description, the full
 strategy file and up to ten named parameters with their values live in a new SQLite table,
