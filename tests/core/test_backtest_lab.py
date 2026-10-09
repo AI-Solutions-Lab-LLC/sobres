@@ -359,3 +359,11 @@ def test_bh27_verdict_names_each_failing_condition() -> None:
     assert v.label == "research/inconclusive"
     assert "held-out seasons not opened" in v.failing
     assert any(f.startswith("underpowered") for f in v.failing)
+
+
+def test_max_drawdown_is_in_dollars() -> None:
+    from sobres.core.backtest_lab.stats import max_drawdown
+
+    # cumulative 100, 50, 150, -50: peak 150 to -50 is a 200-dollar fall
+    assert max_drawdown([100, -50, 100, -200]) == 200.0
+    assert max_drawdown([10, 20]) == 0.0

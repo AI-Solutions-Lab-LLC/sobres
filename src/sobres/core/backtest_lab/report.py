@@ -77,7 +77,7 @@ def summary_table(s: Summary, title: str) -> list[str]:
         ("Sharpe per season (annualized)",
          f"{_num(s.sharpe_season, 2)} ({_num(s.sharpe_annual, 2)})"),
         ("Sortino per season", _num(s.sortino_season, 2)),
-        ("Max drawdown on $100,000, 1 contract per leg", _share(s.max_drawdown)),
+        ("Max drawdown of cumulative P&L, 1 contract per leg", _usd(s.max_drawdown)),
         ("Worst season P&L", _usd(s.worst_season_pnl)),
         ("One-year P&L, p5 / p25 / p50 / p75 / p95 (4 seasons resampled)",
          " / ".join(_usd(s.annual_pnl_quantiles.get(k)) for k in qs)),

@@ -112,12 +112,14 @@ def p_value_positive(values: npt.ArrayLike, means: np.ndarray) -> float:
     return float((1 + np.sum(means - m >= m)) / (len(means) + 1))
 
 
-def max_drawdown(pnl_path: npt.ArrayLike, start_equity: float) -> float:
-    """Largest peak-to-trough fall of ``start_equity + cumsum(pnl)``, as a fraction."""
-    equity = start_equity + np.cumsum(np.asarray(pnl_path, dtype=float))
-    equity = np.concatenate([[start_equity], equity])
-    peaks = np.maximum.accumulate(equity)
-    return float(np.max((peaks - equity) / peaks))
+def max_drawdown(pnl_path: npt.ArrayLike) -> float:
+    """Largest peak-to-trough fall of cumulative P&L, in dollars (0 when it never falls).
+
+    Dollars, not a fraction of a stake: with one contract per leg the cumulative loss can
+    exceed any notional account, and a percentage of it would mean nothing.
+    """
+    equity = np.concatenate([[0.0], np.cumsum(np.asarray(pnl_path, dtype=float))])
+    return float(np.max(np.maximum.accumulate(equity) - equity))
 
 
 def summarize(
@@ -200,7 +202,7 @@ def summarize(
         sharpe_season=sharpe,
         sortino_season=sortino,
         sharpe_annual=annual,
-        max_drawdown=max_drawdown(pnl, start_equity),
+        max_drawdown=max_drawdown(pnl),
         worst_season_pnl=float(season_values.min()),
         annual_pnl_quantiles=quantiles(annual_draws),
         lcb10=float(np.quantile(means, 0.10)),
