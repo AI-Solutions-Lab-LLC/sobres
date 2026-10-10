@@ -39,8 +39,12 @@ class OptunaTPE:
         optuna.logging.set_verbosity(optuna.logging.WARNING)
         self._optuna: Any = optuna
         self._params = tuple(params)
-        sampler = optuna.samplers.TPESampler(seed=seed)
-        self._study: Any = optuna.create_study(direction="maximize", sampler=sampler)
+        sampler = optuna.samplers.TPESampler(
+            seed=seed, n_startup_trials=20, multivariate=False, group=False
+        )
+        self._study: Any = optuna.create_study(
+            direction="maximize", sampler=sampler, pruner=optuna.pruners.NopPruner()
+        )
         self._study.enqueue_trial(dict(as_is))
         self._open: dict[str, Any] = {}
 

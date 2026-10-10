@@ -45,6 +45,7 @@ def test_second_run_makes_no_quote_requests(storage: Storage) -> None:
     assert inner.asked == [("A", "NOQUOTE")]  # the empty answer is cached too
     q1, q2 = first.observations[0].quote, second.observations[0].quote
     assert (q2.bid, q2.ask, q2.bid_size, q2.delta, q2.iv) == (q1.bid, q1.ask, 5, 0.5, 0.3)
+    assert q2.quoted_at == q1.quoted_at and q2.ingested_at == q1.ingested_at
     assert len(second.observations) == 1 and second.requests_spent == 0
 
 

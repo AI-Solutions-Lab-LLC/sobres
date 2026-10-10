@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sobres.core.backtest_lab.harness import RunResult, Trial, Verdict
+from sobres.core.backtest_lab.power import power_report
 from sobres.core.backtest_lab.stats import Summary, segment
 from sobres.core.backtest_lab.trades import EventOutcome
 
@@ -54,35 +55,53 @@ def summary_table(s: Summary, title: str) -> list[str]:
     q = s.quantiles
     qs = ("p05", "p25", "p50", "p75", "p95")
     rows = [
-        ("Events / resolved / unresolved / excluded",
-         f"{s.n_events} / {s.n_resolved} / {s.n_unresolved} / {s.n_excluded}"),
+        ("Inference", s.inference_note),
+        ("Portfolio metrics", s.portfolio_note),
+        (
+            "Unweighted mean / weight effective n",
+            f"{_pct(s.unweighted_mean)} / {_num(s.weight_effective_n, 1)}",
+        ),
+        (
+            "Events / resolved / unresolved / excluded",
+            f"{s.n_events} / {s.n_resolved} / {s.n_unresolved} / {s.n_excluded}",
+        ),
         ("Trades (legs) resolved", str(s.n_trades)),
-        ("Mean return on debit (n = resolved)", _pct(s.mean)),
-        ("95% CI of the mean (block bootstrap)", f"{_pct(s.ci_low)} to {_pct(s.ci_high)}"),
+        ("Weighted mean return on debit (n = resolved)", _pct(s.mean)),
+        ("Exploratory 95% CI (whole quarters, block=2)", f"{_pct(s.ci_low)} to {_pct(s.ci_high)}"),
         ("One-sided p, H0: mean <= 0", _num(s.p_value, 4)),
-        ("t-statistic (iid, cross-check)", _num(s.t_stat, 2)),
+        ("t-statistic (unavailable: dependent event sample)", _num(s.t_stat, 2)),
         ("Standard deviation", _share(s.sd)),
-        ("p5 / p25 / p50 / p75 / p95",
-         " / ".join(_pct(q.get(k)) for k in ("p05", "p25", "p50", "p75", "p95"))),
-        ("Win rate (Wilson 95%)",
-         f"{_share(s.win_rate)} ({_share(s.win_low)} to {_share(s.win_high)})"),
-        ("Expected profit per event (1 contract per leg)",
-         f"{_usd(s.mean_pnl)} (sd {_usd(s.sd_pnl)})"),
+        (
+            "p5 / p25 / p50 / p75 / p95",
+            " / ".join(_pct(q.get(k)) for k in ("p05", "p25", "p50", "p75", "p95")),
+        ),
+        (
+            "Unweighted win rate (iid Wilson 95%, descriptive)",
+            f"{_share(s.win_rate)} ({_share(s.win_low)} to {_share(s.win_high)})",
+        ),
+        (
+            "Expected profit per event (1 contract per leg)",
+            f"{_usd(s.mean_pnl)} (sd {_usd(s.sd_pnl)})",
+        ),
         ("Profit per $1,000 of debit", _usd(s.pnl_per_1000_debit)),
-        ("Total simulated P&L", _usd(s.total_pnl)),
+        ("Sum of individual trade P&L (not an account return)", _usd(s.total_pnl)),
         ("Profit factor", _num(s.profit_factor, 2)),
         ("CVaR 5% (mean of worst 5% of events)", _pct(s.cvar05)),
         ("Worst / best event", f"{_pct(s.worst)} / {_pct(s.best)}"),
         ("Seasons / mean P&L per season", f"{s.season_count} / {_usd(s.season_mean_pnl)}"),
-        ("Sharpe per season (annualized)",
-         f"{_num(s.sharpe_season, 2)} ({_num(s.sharpe_annual, 2)})"),
+        (
+            "Sharpe per season (annualized)",
+            f"{_num(s.sharpe_season, 2)} ({_num(s.sharpe_annual, 2)})",
+        ),
         ("Sortino per season", _num(s.sortino_season, 2)),
-        ("Max drawdown of cumulative P&L, 1 contract per leg", _usd(s.max_drawdown)),
+        ("Funded portfolio max drawdown (unavailable)", _usd(s.max_drawdown)),
         ("Worst season P&L", _usd(s.worst_season_pnl)),
-        ("One-year P&L, p5 / p25 / p50 / p75 / p95 (4 seasons resampled)",
-         " / ".join(_usd(s.annual_pnl_quantiles.get(k)) for k in qs)),
+        (
+            "One-year P&L, p5 / p25 / p50 / p75 / p95 (4 seasons resampled)",
+            " / ".join(_usd(s.annual_pnl_quantiles.get(k)) for k in qs),
+        ),
         ("Mean if every unresolved event lost its whole debit", _pct(s.unresolved_full_loss_mean)),
-    ]  # fmt: skip
+    ]
     out = [f"### {title}", "", "| Measure | Value |", "|---|---|"]
     out += [f"| {a} | {b} |" for a, b in rows]
     return [*out, ""]
@@ -94,9 +113,15 @@ def _params_table(trials: Sequence[Trial], names: Sequence[str], limit: int) -> 
     ranked = sorted(trials, key=lambda t: (t.objective is None, -(t.objective or 0), t.number))
     for t in ranked[:limit]:
         s = t.summary
-        cells = [str(t.number), t.state, *(str(t.params[n]) for n in names), str(s.n_resolved),
-                 _pct(s.mean), *(_pct(s.quantiles.get(k)) for k in ("p25", "p50", "p75", "p95")),
-                 _num(t.objective, 4)]  # fmt: skip
+        cells = [
+            str(t.number),
+            t.state,
+            *(str(t.params[n]) for n in names),
+            str(s.n_resolved),
+            _pct(s.mean),
+            *(_pct(s.quantiles.get(k)) for k in ("p25", "p50", "p75", "p95")),
+            _num(t.objective, 4),
+        ]
         out.append("| " + " | ".join(cells) + " |")
     return out
 
@@ -106,15 +131,24 @@ def _segments(outcomes: Sequence[EventOutcome], key: str, title: str) -> list[st
     if not rows:
         return []
     out = [f"#### {title}", "", "| Group | n | Mean | Median |", "|---|---|---|---|"]
-    out += [f"| {g} | {int(v['n'])} | {_pct(v['mean'])} | {_pct(v['median'])} |"
-            for g, v in rows.items()]  # fmt: skip
+    out += [
+        f"| {g} | {int(v['n'])} | {_pct(v['mean'])} | {_pct(v['median'])} |"
+        for g, v in rows.items()
+    ]
     return [*out, ""]
 
 
 def target_accuracy(outcomes: Sequence[EventOutcome]) -> dict[str, float] | None:
-    pairs = [(t.target_price, t.exit_price) for o in outcomes if o.status == "resolved"
-             for t in o.trades if t.status == "resolved" and t.target_price is not None
-             and t.exit_price is not None and t.exit_rule == "scheduled"]  # fmt: skip
+    pairs = [
+        (t.target_price, t.exit_price)
+        for o in outcomes
+        if o.status == "resolved"
+        for t in o.trades
+        if t.status == "resolved"
+        and t.target_price is not None
+        and t.exit_price is not None
+        and t.exit_rule == "scheduled"
+    ]
     if not pairs:
         return None
     errors = [exit_ - target for target, exit_ in pairs]
@@ -159,7 +193,7 @@ def build(
         f"{result.objective} |",
         f"| Seed | {result.seed} |",
         f"| sobres / git | {header.sobres_version} / `{header.git_sha}` |",
-    ]  # fmt: skip
+    ]
     if header.requests is not None:
         lines.append(f"| Provider requests this run | {header.requests:,} |")
     lines += ["", "## 2. Verdict", "", f"**{verdict.label}**", ""]
@@ -179,10 +213,14 @@ def build(
     lines += _segments(result.baseline.outcomes, "sector", "By sector")
     acc = target_accuracy(result.baseline.outcomes)
     if acc is not None:
-        lines += ["#### Black-Scholes target price (0028) against the realized exit", "",
-                  f"n = {int(acc['n'])} scheduled exits; bias (exit minus target) "
-                  f"{_usd(acc['bias'])}; mean absolute error {_usd(acc['mae'])}; exit at or "
-                  f"above target {_share(acc['share_beat'])}.", ""]  # fmt: skip
+        lines += [
+            "#### Black-Scholes target price (0028) against the realized exit",
+            "",
+            f"n = {int(acc['n'])} scheduled exits; bias (exit minus target) "
+            f"{_usd(acc['bias'])}; mean absolute error {_usd(acc['mae'])}; exit at or "
+            f"above target {_share(acc['share_beat'])}.",
+            "",
+        ]
     pw = result.power
     lines += ["## 6. Sample size and power", ""]
     if pw is None:
@@ -197,10 +235,29 @@ def build(
             "| Edge to detect | Events needed (iid) | Events needed (with design effect) | Have |",
             "|---|---|---|---|",
         ]
-        lines += [f"| {_pct(r.delta, 0)} | {r.n_iid:,} | {r.n_required:,} | {pw.n:,} |"
-                  for r in pw.rows]  # fmt: skip
-        lines += ["", "underpowered at a 5% edge" if pw.underpowered() else
-                  "enough events for a 5% edge", ""]  # fmt: skip
+        lines += [
+            f"| {_pct(r.delta, 0)} | {r.n_iid:,} | {r.n_required:,} | {pw.n:,} |" for r in pw.rows
+        ]
+        lines += [
+            "",
+            "underpowered at a 5% edge" if pw.underpowered() else "enough events for a 5% edge",
+            "",
+        ]
+    if pw is not None:
+        lines += [
+            "Planning sensitivity (unequal-cluster m* = sum(n_q²)/N; fitted ICC is unstable "
+            "with few quarters). These event-count approximations do not make a two-quarter "
+            "holdout adequately powered.",
+            "",
+            "| Assumed ICC | Design effect | Events for 5% edge |",
+            "|---|---|---|",
+        ]
+        for rho in (0.0, 0.005, 0.01, 0.02):
+            sensitivity = power_report(pw.sigma, rho, pw.events_per_season, pw.n)
+            lines.append(
+                f"| {rho} | {sensitivity.design_effect:.2f} | {sensitivity.required(0.05)} |"
+            )
+        lines.append("")
     lines += ["## 7. Search", ""]
     if len(result.trials) <= 1:
         lines += ["Baseline only (`--optimizer none`).", ""]
@@ -222,17 +279,26 @@ def build(
     of = result.overfit
     lines += ["## 8. Overfitting diagnostics", ""]
     if of is None:
-        lines += ["Not computed (one trial).", ""]
+        lines += [
+            (
+                "Unavailable: aligned funded portfolio returns are not stored. Event "
+                "rows cannot supply confirmatory RC, DSR or PBO. Adaptive searches "
+                "remain descriptive."
+            ),
+            "",
+        ]
     else:
         lines += [
-            "| Measure | Value | Pass if |", "|---|---|---|",
+            "| Measure | Value | Pass if |",
+            "|---|---|---|",
             f"| Reality-check p over {of.trials} trials at the honest cost | "
             f"{_num(of.reality_check_p, 4)} | < 0.05 |",
             f"| Deflated Sharpe ratio | {_num(of.dsr, 3)} (SR {_num(of.sr_best, 4)}, "
             f"SR0 {_num(of.sr0, 4)}) | > 0.95 |",
             f"| Probability of backtest overfitting ({of.cscv_combinations} CSCV splits) | "
-            f"{_num(of.pbo, 3)} | < 0.5 |", "",
-        ]  # fmt: skip
+            f"{_num(of.pbo, 3)} | < 0.5 |",
+            "",
+        ]
     lines += ["## 9. Held-out seasons", ""]
     if holdout is None:
         lines += ["Not opened. Run `sobres backtest holdout <run>` once to open them.", ""]

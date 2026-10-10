@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import subprocess
 import threading
+import uuid
 from collections import Counter
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -42,7 +43,6 @@ from sobres.core.backtest_lab.harness import (
     kind_of,
     objective_of,
     pilot_power,
-    rankable,
     run,
     split,
     verdict,
@@ -54,11 +54,12 @@ from sobres.core.backtest_lab.optimize import (
     Optimizer,
     RandomOptimizer,
 )
-from sobres.core.backtest_lab.overfit import overfit_report
 from sobres.core.backtest_lab.params import StrategyDefinition, parse_strategy_file, sha256_text
 from sobres.core.backtest_lab.power import power_report
 from sobres.core.backtest_lab.report import Header, build
-from sobres.core.backtest_lab.stats import summarize
+from sobres.core.backtest_lab.sampling import Candidate, sample
+from sobres.core.backtest_lab.sequential import infeasible
+from sobres.core.backtest_lab.stats import Summary, summarize
 from sobres.core.backtest_lab.trades import EventOutcome, TradeRecord, combine
 from sobres.core.errors import InsufficientDataError, ProviderError, SobresError, UsageError
 from sobres.core.options.calendar import (
@@ -137,10 +138,10 @@ CAVEATS: tuple[str, ...] = (
     "Market cap and sector are today's values (cap-as-of-today, sector-as-of-today).",
     "Earnings dates are the calendar's latest version of each event, not the version known "
     "at the cutoff; only confirmed events with a known BMO/AMC session are used.",
-    "Fills are end-of-day close quotes (last NBBO at or before 16:00 New York); no intraday "
+    "Fills use historical close quotes. Legacy cached timestamps cannot be verified; no intraday "
     "fills, no queue position, one contract per leg.",
     "Unresolved events (no quote on a needed session) are not in the means; the report also "
-    "gives the mean if each lost its whole debit.",
+    "gives a bound retaining realized legs and losing the debit of unresolved funded legs.",
 )
 
 
@@ -154,7 +155,7 @@ class StrategyTable(RecordsResult):
 
 
 def _definition(record: BacktestStrategyRecord) -> StrategyDefinition:
-    return parse_strategy_file(record.spec_text)
+    return replace(parse_strategy_file(record.spec_text), version=record.version)
 
 
 def _strategy_row(r: BacktestStrategyRecord) -> dict[str, Any]:
@@ -300,6 +301,9 @@ class Loaded:
     notes: list[str] = field(default_factory=list)
     requests: int = 0
     cache_hits: int = 0
+    sample_rows: list[dict[str, Any]] = field(default_factory=list)
+    checkpoints: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "complete"
 
 
 def _jsonable(value: Any) -> Any:
@@ -309,15 +313,31 @@ def _jsonable(value: Any) -> Any:
         return {str(k): _jsonable(v) for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))}
     if isinstance(value, list | tuple):
         return [_jsonable(v) for v in value]
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).isoformat()
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, float):
-        return round(value, 10)
+        if not math.isfinite(value):
+            raise ValueError("nonfinite analysis value")
+        return value
     return value
 
 
 def fingerprint(events: Sequence[Any]) -> str:
-    text = json.dumps([_jsonable(e) for e in events], sort_keys=True, separators=(",", ":"))
+    def analytic(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: analytic(v) for k, v in value.items() if k != "source"}
+        if isinstance(value, list):
+            return [analytic(v) for v in value]
+        return value
+
+    text = json.dumps(
+        analytic([_jsonable(e) for e in events]),
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -469,7 +489,19 @@ def _bracket_event(
             raise ProviderError(batch.checkpoint.reason, provider=str(options.name))
         for o in batch.observations:
             q = o.quote
-            quotes[ids[q.contract_id]][day] = bc.Quote(float(q.bid), float(q.ask), q.iv)
+            known_timestamp = "legacy-cache-timestamp-unknown" not in q.source
+            lag = (calendar.close_at(day) - q.quoted_at).total_seconds()
+            if known_timestamp and not 0 <= lag <= 15 * 60:
+                continue
+            quotes[ids[q.contract_id]][day] = bc.Quote(
+                float(q.bid),
+                float(q.ask),
+                q.iv,
+                q.quoted_at if known_timestamp else None,
+                q.bid_size,
+                q.ask_size,
+                q.source,
+            )
     legs = tuple(
         bc.Leg(label, c.vendor_id, float(c.strike), quotes[label])
         for label, c in sorted(contracts.items())
@@ -485,8 +517,10 @@ def _bracket_event(
     )
 
 
-def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) -> Loaded:
-    history_start = start - timedelta(days=400)  # three prior events and their ramp windows
+def _load_bracket(
+    ctx: Context, p: BacktestRunParams, start: date, end: date, *, open_holdout: bool = False
+) -> Loaded:
+    history_start = start - timedelta(days=548)  # three prior events and their ramp windows
     calendar = nyse_calendar(range(history_start.year - 1, end.year + 2))
     last = last_closed_session(calendar, ctx.clock())
     earnings = ctx.earnings_source()
@@ -521,17 +555,63 @@ def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) ->
         (e for e in in_window if e.security_id in admitted.included),
         key=lambda e: (release_date(e), e.security_id),
     )
-    if p.max_events is not None:
-        events = events[: p.max_events]
+
+    def event_id(e: EarningsEventVersion) -> str:
+        return f"{e.security_id}-{e.fiscal_quarter}"
+
+    def season(e: EarningsEventVersion) -> str:
+        r = release_date(e)
+        return f"{r.year}Q{(r.month - 1) // 3 + 1}"
+
+    plan = sample(
+        [
+            Candidate(
+                event_id(e),
+                season(e),
+                admitted.included[e.security_id].sector,
+                admitted.included[e.security_id].market_cap,
+            )
+            for e in events
+        ],
+        per_quarter=p.sample_per_quarter,
+        seed=p.seed,
+    )
+    chosen = {r.event_id for r in plan if r.selected}
+    events = [e for e in events if event_id(e) in chosen]
+    seasons = sorted({season(e) for e in events})
+    held_seasons = set(seasons[-p.holdout_seasons :]) if p.holdout_seasons else set()
+    placeholders = []
+    for e in events:
+        if (season(e) in held_seasons) != open_holdout:
+            reaction = reaction_session(calendar, e)
+            placeholders.append(
+                bc.BracketEvent(
+                    event_id(e),
+                    e.security_id,
+                    release_date(e),
+                    season(e),
+                    reaction,
+                    tuple(calendar.session_before(reaction, k) for k in range(11, 0, -1)),
+                    {},
+                    exclusion="not_opened",
+                    sector=admitted.included[e.security_id].sector,
+                )
+            )
+    events = [e for e in events if (season(e) in held_seasons) == open_holdout]
+    # Only request closes through the selection boundary. Outcomes in unopened quarters
+    # are represented by their predeclared calendar, never loaded for optimization.
+    fetch_end = max((release_date(e) for e in events), default=start)
     tickers = sorted({e.security_id for e in events})
     ctx.log.info("backtest.load", events=len(events), names=len(tickers))
-    closes = _closes(ctx, tickers, history_start - timedelta(days=30), end)
+    closes = _closes(ctx, tickers, history_start - timedelta(days=30), fetch_end)
     dividends = ctx.dividend_source()
     schedules: dict[str, DividendSchedule | None] = {}
     for t in tickers:
         try:
             schedules[t] = dividends.ex_dividends(
-                t, history_start - timedelta(days=DIVIDEND_HISTORY_DAYS), end + timedelta(days=60)
+                t,
+                history_start - timedelta(days=DIVIDEND_HISTORY_DAYS),
+                fetch_end + timedelta(days=60),
             )
         except ProviderError as exc:
             ctx.log.warning("backtest.dividends_unavailable", ticker=t, error=str(exc))
@@ -594,12 +674,67 @@ def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) ->
                 ctx.report_progress(done[0] / max(1, len(events)), f"loaded {done[0]} events")
         return built
 
-    if p.workers > 1 and len(events) > 1:
-        with ThreadPoolExecutor(max_workers=p.workers) as pool:
-            built = list(pool.map(one, events))
-    else:
-        built = [one(e) for e in events]
-    flags = sorted(admitted.resolved.flags | {"index-as-of-today", "earnings-latest-version"})
+    built: list[bc.BracketEvent] = []
+    checks: list[dict[str, Any]] = []
+    stopped: str | None = None
+    definition = _definition(_get_strategy(ctx, p.name, p.version))
+    for quarter in sorted({season(e) for e in events}):
+        batch = [e for e in events if season(e) == quarter]
+        for e in batch:
+            if stopped:
+                reaction = reaction_session(calendar, e)
+                built.append(
+                    bc.BracketEvent(
+                        event_id(e),
+                        e.security_id,
+                        release_date(e),
+                        season(e),
+                        reaction,
+                        tuple(calendar.session_before(reaction, k) for k in range(11, 0, -1)),
+                        {},
+                        exclusion=stopped,
+                        sector=admitted.included[e.security_id].sector,
+                    )
+                )
+            else:
+                built.append(one(e))
+                if not budget.can_spend():
+                    stopped = "request_budget_exhausted"
+        if stopped:
+            continue
+        resolved = sum(bc.simulate(e, definition.as_is()).status == "resolved" for e in built)
+        remaining = len(events) - len(built)
+        decision = "continue"
+        if (
+            p.monitor != "off"
+            and p.optimizer == "none"
+            and infeasible(resolved, remaining, p.min_trades)
+        ):
+            stopped = decision = "feasibility_futility"
+        checks.append(
+            dict(
+                quarter=quarter,
+                completed=len(built),
+                resolved=resolved,
+                remaining=remaining,
+                requests=budget.spent,
+                decision=decision,
+            )
+        )
+        ctx.report_progress(
+            len(built) / max(1, len(events)),
+            f"{quarter}: {resolved} resolved; {remaining} candidates left; {decision}",
+        )
+    built.extend(placeholders)
+    flags = sorted(
+        admitted.resolved.flags
+        | {
+            "index-as-of-today",
+            "earnings-latest-version",
+            "retrospective",
+            "legacy-quote-timestamps-unverified",
+        }
+    )
     notes = [members_of.note()] if members_of is not None else []
     return Loaded(
         built,
@@ -618,6 +753,9 @@ def _load_bracket(ctx: Context, p: BacktestRunParams, start: date, end: date) ->
         notes,
         budget.spent,
         options.hits,
+        [asdict(r) for r in plan if (r.quarter in held_seasons) == open_holdout],
+        checks,
+        stopped or "complete",
     )
 
 
@@ -677,6 +815,13 @@ _START = (
 class BacktestRunParams(Params):
     name: str = positional(description="Stored strategy name (add it first).")
     version: int | None = Field(default=None, description="Strategy version. Default latest.")
+    replay_run: str | None = Field(
+        default=None,
+        description=(
+            "Replay a retained selection snapshot without provider calls; "
+            "the source frame, weights and split remain frozen."
+        ),
+    )
     start: date | None = Field(default=None, description=_START)
     end: date | None = Field(default=None, description="Last release date. Default: today.")
     index: Literal["nasdaq100", "sp500", "all"] = Field(
@@ -697,7 +842,11 @@ class BacktestRunParams(Params):
         description="Search. Default none: the strategy as stored, one trial. optuna needs "
         'pip install "sobres[backtest]".',
     )
-    trials: int = Field(default=100, ge=1, description="Trials for a search. Default 100.")
+    trials: int = Field(
+        default=1,
+        ge=1,
+        description="Trial attempts including baseline. Default 1; pass a budget for a search.",
+    )
     objective: str = Field(
         default="mean_return_lcb",
         description=(
@@ -710,9 +859,50 @@ class BacktestRunParams(Params):
         default=200, ge=1, description="Resolved events a trial needs to be ranked. Default 200."
     )
     resamples: int = Field(default=10_000, ge=100, description="Bootstrap draws. Default 10000.")
-    max_requests: int | None = Field(default=None, description="Provider request cap.")
-    max_events: int | None = Field(default=None, ge=1, description="Use only the first N events.")
-    workers: int = Field(default=8, ge=1, le=32, description="Parallel loaders. Default 8.")
+    max_requests: int = Field(
+        default=1000,
+        ge=0,
+        description=(
+            "Option quote request cap, including warm-up and retries. Metadata "
+            "calls are not yet metered."
+        ),
+    )
+    data_mode: Literal["strict", "retrospective"] = Field(
+        default="strict",
+        description=(
+            "Strict requires historical constituent/cap/sector and earnings "
+            "vintages. Current providers need explicit retrospective mode."
+        ),
+    )
+    sample_per_quarter: int = Field(
+        default=150,
+        ge=0,
+        description=(
+            "Outcome-blind candidates per quarter. Zero: census; no replacement for missing data."
+        ),
+    )
+    monitor: Literal["off", "futility", "both"] = Field(
+        default="futility",
+        description=(
+            "Quarterly progress and deterministic feasibility stopping. Statistical "
+            "e-process requires a validated portfolio series; never uses event "
+            "returns."
+        ),
+    )
+    max_events: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Deprecated: rejected because the first N events is a biased sample. "
+            "Use --sample-per-quarter."
+        ),
+    )
+    workers: int = Field(
+        default=1,
+        ge=1,
+        le=1,
+        description="Sequential loading preserves hard quote-budget and checkpoint order.",
+    )
     risk_free: float | None = Field(default=None, description="Annual risk-free override.")
     out: Path | None = Field(
         default=None,
@@ -736,6 +926,12 @@ class BacktestRunParams(Params):
     def _check(self) -> BacktestRunParams:
         if self.objective not in OBJECTIVES:
             raise ValueError(f"--objective must be one of {', '.join(OBJECTIVES)}")
+        if self.max_events is not None:
+            raise ValueError("--max-events is biased; use --sample-per-quarter")
+        if self.optimizer == "none" and "trials" in self.model_fields_set and self.trials > 1:
+            raise ValueError("--optimizer none accepts only one trial")
+        if self.keep_trades != "all":
+            raise ValueError("all trades are required for reproducible report bundles")
         parse_sectors(self.sectors)
         if self.start and self.end and self.start > self.end:
             raise ValueError("--start is after --end")
@@ -743,21 +939,46 @@ class BacktestRunParams(Params):
 
 
 def _window(p: BacktestRunParams, ctx: Context) -> tuple[date, date]:
-    end = p.end or ctx.today()
-    start = p.start or date(end.year - DEFAULT_YEARS, end.month, 1)
+    today = ctx.today()
+    quarter_start = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
+    end = p.end or (quarter_start - timedelta(days=1))
+    start = p.start or date(end.year - DEFAULT_YEARS + (end.month == 12), end.month % 12 + 1, 1)
     return start, end
 
 
 def _optimizer(p: BacktestRunParams, d: StrategyDefinition) -> Optimizer:
+    fixed = dict(kind_of(d).honest) if not p.vary_costs else {}
+    specs = tuple(
+        (
+            replace(
+                s,
+                kind="categorical",
+                default=fixed[s.name],
+                choices=(fixed[s.name],),
+                low=None,
+                high=None,
+                step=None,
+            )
+            if s.name in fixed
+            else s
+        )
+        for s in d.params
+    )
+    as_is = {**d.as_is(), **fixed}
     if p.optimizer == "grid":
-        return GridOptimizer(d.params, d.as_is())
+        size = math.prod(len(s.grid()) for s in specs)
+        if p.trials < size:
+            raise UsageError(
+                f"grid has {size} candidates; --trials cannot truncate it; use random or optuna"
+            )
+        return GridOptimizer(specs, as_is)
     if p.optimizer == "random":
-        return RandomOptimizer(d.params, d.as_is(), p.seed)
+        return RandomOptimizer(specs, as_is, p.seed)
     if p.optimizer == "optuna":
         from sobres.solvers.optuna_tpe import OptunaTPE
 
-        return OptunaTPE(d.params, d.as_is(), p.seed)
-    return FixedOptimizer(d.as_is())
+        return OptunaTPE(specs, as_is, p.seed)
+    return FixedOptimizer(as_is)
 
 
 def _git_sha() -> str:
@@ -934,8 +1155,16 @@ def _rebuild(
     for tr in stored:
         outcomes = _outcomes(ctx.storage.backtests.trades(tr.id))
         params = d.coerce(dict(tr.params))
-        summary = summarize(outcomes, seed=run_rec.seed, resamples=resamples)
-        obj = objective_of(summary, run_rec.objective, int(run_rec.summary.get("min_trades", 1)))
+        summary = (
+            Summary(**tr.metrics)
+            if run_rec.summary.get("analysis_version") == 2
+            else summarize(outcomes, seed=run_rec.seed, resamples=resamples)
+        )
+        obj = (
+            tr.values.get("objective")
+            if run_rec.summary.get("analysis_version") == 2
+            else objective_of(summary, run_rec.objective, int(run_rec.summary.get("min_trades", 1)))
+        )
         trial = Trial(tr.number, params, outcomes, summary, obj, tr.state)
         if tr.split == "holdout":
             holdout = (trial, summary)
@@ -953,29 +1182,6 @@ def _rebuild(
         tuple(run_rec.summary.get("purged", [])),
     )
     overfit = None
-    if best is not None and len(trials) > 1:
-        order = sorted(
-            {
-                o.event_id: (o.entry_date or date.min)
-                for t in trials
-                for o in t.outcomes
-                if o.status == "resolved"
-            }.items(),
-            key=lambda kv: (kv[1], kv[0]),
-        )
-        seasons = {o.event_id: o.season for t in trials for o in t.outcomes}
-        returns = {
-            str(t.number): {
-                o.event_id: float(o.return_on_debit)
-                for o in t.outcomes
-                if o.status == "resolved" and o.return_on_debit is not None
-            }
-            for t in trials
-            if rankable(t, kind_of(d))
-        }
-        overfit = overfit_report(
-            returns, [e for e, _ in order], seasons, str(best.number), seed=run_rec.seed
-        )
     result = RunResult(
         d,
         parts,
@@ -1018,22 +1224,72 @@ def _render(ctx: Context, run_rec: BacktestRunRecord) -> str:
         ],
     )
     v = verdict(result, None if holdout is None else holdout[1])
-    return build(result, header, v, holdout=holdout, leakage=LEAKAGE)
+    v = replace(v, failing=(*v.failing, *(f"data limitation: {f}" for f in run_rec.flags)))
+    text = build(result, header, v, holdout=holdout, leakage=())
+    return (
+        text
+        + "\n## 12. Sampling and monitoring\n\n"
+        + (
+            f"Data mode: {run_rec.summary.get('data_mode', 'legacy-retrospective')}. "
+            "See [sample.md](sample.md) for candidate inclusion probabilities and weights. "
+            "Weighting represents the sampled frame, not historical index members "
+            "missing from it.\n\n"
+            "Statistical early stopping is unavailable without a validated quarterly portfolio "
+            "series; event means and ordinary p-values never trigger it. Deterministic feasibility "
+            "and quote-budget stops remain active. Stopped runs are incomplete and unranked.\n\n"
+            f"Run status: `{run_rec.status}`.\n\n"
+        )
+        + "```json\n"
+        + json.dumps(run_rec.summary.get("checkpoints", []), indent=2)
+        + "\n```\n\n## 13. Reproduce and query\n\n"
+        + f"`sobres backtest report {run_rec.id}` restores the stored revision bytes. "
+        + "[SQL queries](queries.sql); [trials](trials.md); [bundle index](README.md).\n"
+    )
 
 
 def _report_dir(ctx: Context, out: Path | None) -> Path:
-    return out if out is not None else ctx.options_artifacts_dir().parent / "backtest"
+    return out if out is not None else Path("runs/backtest")
 
 
 def _write_report(
     ctx: Context, run_rec: BacktestRunRecord, out: Path | None, name: str
 ) -> BacktestRunRecord:
-    text = _render(ctx, run_rec)
+    from sobres.data.backtest_artifacts import write_bundle
+
+    saved = run_rec.summary.get("report_revisions", [])
+    if saved and saved[-1]["holdout_trial_id"] == run_rec.holdout_trial_id:
+        revision = saved[-1]
+    else:
+        text = _render(ctx, run_rec)
+        revision = {
+            "number": len(saved) + 1,
+            "text": text,
+            "holdout_trial_id": run_rec.holdout_trial_id,
+        }
+        saved = [*saved, revision]
     folder = _report_dir(ctx, out)
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{run_rec.window_end.isoformat()}-{name}-{run_rec.id[:8]}.md"
-    path.write_text(text, encoding="utf-8")
-    updated = replace(run_rec, report_path=str(path), report_sha256=sha256_text(text))
+    if folder.name.endswith(f"--{run_rec.id}"):
+        folder = folder.parent
+    record = ctx.storage.backtests.strategy_by_id(run_rec.strategy_id)
+    assert record is not None
+    folder = folder / f"{run_rec.started_at:%Y-%m-%d}--{name}--v{record.version}--{run_rec.id}"
+    path = folder / f"report-r{revision['number']:03d}.md"
+    updated = replace(
+        run_rec,
+        report_path=str(path),
+        report_sha256=sha256_text(revision["text"]),
+        summary={**run_rec.summary, "report_revisions": saved, "artifact_pending": True},
+    )
+    # Commit canonical bytes before filesystem output. A failed write can be repaired.
+    ctx.storage.backtests.update_run(updated)
+    try:
+        write_bundle(folder, updated, ctx.storage.backtests)
+    except OSError as exc:
+        raise UsageError(
+            "report saved in SQLite; artifact write failed",
+            hint=f"rerun sobres backtest report {run_rec.id} --out <writable-folder>",
+        ) from exc
+    updated = replace(updated, summary={**updated.summary, "artifact_pending": False})
     ctx.storage.backtests.update_run(updated)
     return updated
 
@@ -1051,7 +1307,9 @@ def _table(
             {
                 "split": t.split,
                 "trial": t.number,
-                "n": t.n_events,
+                "n": int(t.metrics.get("n_resolved", t.n_events)),
+                "candidates": t.n_events,
+                "state": t.state,
                 **{k: x for k, x in t.params},
                 "mean": v.get("mean_return"),
                 "p25": v.get("p25"),
@@ -1068,7 +1326,12 @@ def _table(
         report_path=run_rec.report_path,
         verdict=label,
         failing=list(failing),
-        summary={k: v for k, v in run_rec.summary.items() if k not in ("requests", "cache_hits")},
+        summary={
+            k: v
+            for k, v in run_rec.summary.items()
+            if k
+            not in ("requests", "cache_hits", "input_snapshot", "report_revisions", "sample_rows")
+        },
     )
     table.provenance.notes = [f"verdict {label}", *failing]
     return table
@@ -1084,18 +1347,91 @@ def _table(
 )
 def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
     record = _get_strategy(ctx, p.name, p.version)
+    if record.retired_at is not None:
+        raise UsageError("retired strategies cannot start new runs")
     d = _definition(record)
     kind = kind_of(d)
+    if kind.name == bc.NAME and p.data_mode == "strict":
+        raise UsageError(
+            (
+                "strict backtesting unavailable: historical index membership, "
+                "cap/sector and earnings revision vintages are not supplied by the "
+                "current loader"
+            ),
+            hint="use --data-mode retrospective for exploratory results with explicit bias flags",
+        )
+    optimizer = _optimizer(p, d)  # validate the search budget before provider requests
     start, end = _window(p, ctx)
-    loaded = (_load_bracket if kind.name == bc.NAME else _load_equity)(ctx, p, start, end)
+    frozen_split = None
+    source_run = None
+    if p.replay_run:
+        from sobres.data.backtest_snapshot import bracket_event
+
+        source_run = _get_run(ctx, p.replay_run)
+        if source_run.strategy_id != record.id or kind.name != bc.NAME:
+            raise UsageError("replay requires the same stored bracket strategy version")
+        snapshot = source_run.summary.get("input_snapshot")
+        if not snapshot:
+            raise UsageError(
+                "run has no retained input snapshot; legacy trade rows "
+                "cannot recreate quote history"
+            )
+        if p.start or p.end:
+            raise UsageError("replay uses the source window; omit --start and --end")
+        start, end = source_run.window_start, source_run.window_end
+        loaded = Loaded(
+            [bracket_event(row) for row in snapshot],
+            source_run.universe,
+            [
+                *source_run.flags,
+                "replay-selection-only",
+                "retrospective",
+                "snapshot-quote-provenance-requires-audit",
+            ],
+            [f"Replay of retained selection inputs: {source_run.id}"],
+            sample_rows=source_run.summary.get("sample_rows", []),
+            checkpoints=source_run.summary.get("checkpoints", []),
+            status=source_run.status,
+        )
+        selected = tuple(
+            e for e in loaded.events if e.event_id not in source_run.summary.get("purged", [])
+        )
+        frozen_split = Split(
+            selected,
+            (),
+            source_run.selection_seasons,
+            source_run.holdout_seasons,
+            tuple(source_run.summary.get("purged", [])),
+        )
+    else:
+        loaded = (_load_bracket if kind.name == bc.NAME else _load_equity)(ctx, p, start, end)
     if not loaded.events:
         raise InsufficientDataError("no events to test", hint="widen --start or the universe")
     fp = fingerprint(loaded.events)
-    parts = split(loaded.events, kind, p.holdout_seasons)
+    statuses = {
+        o.event_id: f"{o.status}:{o.reason or ''}"
+        for o in (kind.simulate(e, d.as_is()) for e in loaded.events)
+    }
+    loaded.sample_rows = [
+        {**r, "outcome": statuses.get(r["event_id"], "not_sampled")} for r in loaded.sample_rows
+    ]
+    selected_rows = [r for r in loaded.sample_rows if r["selected"]]
+    if selected_rows:
+        resolved_mass = sum(
+            r["weight"] for r in selected_rows if r["outcome"].startswith("resolved")
+        )
+        total_mass = sum(r["weight"] for r in selected_rows)
+        if resolved_mass / total_mass < 0.9:
+            loaded.flags.append("coverage_imbalance")
+        loaded.notes.append(
+            f"Resolved weighted frame coverage {resolved_mass / total_mass:.1%}; "
+            "resolved-only means may have nonresponse bias."
+        )
+    parts = frozen_split or split(loaded.events, kind, p.holdout_seasons)
     result = run(
         d,
         loaded.events,
-        _optimizer(p, d),
+        optimizer,
         trials=1 if p.optimizer == "none" else p.trials,
         seed=p.seed,
         objective=p.objective,
@@ -1103,12 +1439,23 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
         min_trades=p.min_trades,
         resamples=p.resamples,
         vary_costs=p.vary_costs,
+        weights={r["event_id"]: r["weight"] for r in loaded.sample_rows if r["selected"]},
+        frozen_split=frozen_split,
     )
-    key = (
-        f"{d.spec_sha256}:{fp}:{p.seed}:{p.optimizer}:{p.trials}:{p.objective}:"
-        f"{p.holdout_seasons}:{len(ctx.storage.backtests.list_runs(record.id)) + 1}"
-    )
-    run_id = hashlib.sha256(key.encode()).hexdigest()[:12]
+    if loaded.status != "complete":
+        for trial in result.trials:
+            trial.objective = None
+            trial.state = loaded.status
+            trial.summary = replace(
+                trial.summary,
+                ci_low=None,
+                ci_high=None,
+                p_value=None,
+                lcb10=None,
+                inference_note="Stopped run: partial descriptive results only.",
+            )
+        result.best = None
+    run_id = uuid.uuid4().hex[:12]
     best_number = None if result.best is None else result.best.number
     trial_recs, trade_recs = [], []
     for t in result.trials:
@@ -1120,7 +1467,7 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
     run_rec = BacktestRunRecord(
         id=run_id,
         strategy_id=record.id,
-        status="complete",
+        status=loaded.status,
         started_at=datetime.now(UTC),
         window_start=start,
         window_end=end,
@@ -1136,17 +1483,38 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
         universe=loaded.universe,
         flags=tuple(loaded.flags),
         summary={
+            "analysis_version": 2,
+            "replay_source": None if source_run is None else source_run.id,
+            "data_mode": p.data_mode,
+            "sample_rows": loaded.sample_rows,
+            "checkpoints": loaded.checkpoints,
+            "input_snapshot": [
+                _jsonable(e) for e in loaded.events if kind.season(e) not in parts.holdout_seasons
+            ],
+            "analysis_sha256": fingerprint(
+                [
+                    d.spec_sha256,
+                    fp,
+                    p.seed,
+                    p.optimizer,
+                    p.trials,
+                    p.objective,
+                    p.resamples,
+                    loaded.sample_rows,
+                ]
+            ),
             "requests": loaded.requests,
             "cache_hits": loaded.cache_hits,
             "notes": loaded.notes,
             "purged": list(parts.purged),
             "resamples": p.resamples,
             "min_trades": p.min_trades,
-            "holdout_events": len(parts.holdout),
             "best_trial": best_number,
-            "power": None
-            if pw is None
-            else {"sigma": pw.sigma, "rho": pw.rho, "m": pw.events_per_season, "n": pw.n},
+            "power": (
+                None
+                if pw is None
+                else {"sigma": pw.sigma, "rho": pw.rho, "m": pw.events_per_season, "n": pw.n}
+            ),
             "window_args": {
                 "index": p.index,
                 "sectors": p.sectors,
@@ -1154,7 +1522,10 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
                 "cap_min": p.cap_min,
                 "cap_max": p.cap_max,
                 "tickers": p.tickers,
-                "max_events": p.max_events,
+                "sample_per_quarter": p.sample_per_quarter,
+                "data_mode": p.data_mode,
+                "max_requests": p.max_requests,
+                "holdout_seasons": p.holdout_seasons,
                 "risk_free": p.risk_free,
             },
         },
@@ -1163,6 +1534,7 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
     ctx.storage.backtests.save_run(run_rec, trial_recs, trade_recs)
     run_rec = _write_report(ctx, run_rec, p.out, d.name)
     v = verdict(result, None)
+    v = replace(v, failing=(*v.failing, *(f"data limitation: {f}" for f in run_rec.flags)))
     return _table(run_rec, trial_recs, v.failing, v.label)
 
 
@@ -1195,7 +1567,12 @@ class HoldoutParams(RunIdParams):
         ),
     )
     out: Path | None = Field(default=None, description="Directory for the regenerated report.")
-    workers: int = Field(default=8, ge=1, le=32, description="Parallel loaders. Default 8.")
+    workers: int = Field(
+        default=1,
+        ge=1,
+        le=1,
+        description="Sequential loading preserves hard quote-budget and checkpoint order.",
+    )
 
 
 @register(
@@ -1214,6 +1591,8 @@ def backtest_holdout(p: HoldoutParams, ctx: Context) -> BacktestTable:
             f"{run_rec.holdout_opened_at:%Y-%m-%d}",
             hint="pass --reopen to test again; the run is then stamped holdout-contaminated",
         )
+    if "replay-selection-only" in run_rec.flags:
+        raise UsageError("replay is selection-only; reserve the original experiment for holdout")
     if not run_rec.holdout_seasons:
         raise UsageError(f"run {run_rec.id} has no held-out seasons")
     record = ctx.storage.backtests.strategy_by_id(run_rec.strategy_id)
@@ -1230,16 +1609,23 @@ def backtest_holdout(p: HoldoutParams, ctx: Context) -> BacktestTable:
         number = None if ranked is None else ranked.number
     if number is None or number not in trials:
         raise UsageError(f"no trial {number} in run {run_rec.id}")
+    trial_id = f"{run_rec.id}:holdout:{number}:{uuid.uuid4().hex[:8]}"
+    run_rec = ctx.storage.backtests.reserve_holdout(run_rec.id, trial_id, reopen=p.reopen)
     args = dict(run_rec.summary.get("window_args", {}))
     rp = BacktestRunParams(
         name=record.name,
         start=run_rec.window_start,
         end=run_rec.window_end,
-        workers=p.workers,
+        workers=1,
+        monitor="off",
+        seed=run_rec.seed,
+        data_mode=args.pop("data_mode", "retrospective"),
         **{k: v for k, v in args.items() if v is not None},
     )
-    loaded = (_load_bracket if kind.name == bc.NAME else _load_equity)(
-        ctx, rp, run_rec.window_start, run_rec.window_end
+    loaded = (
+        _load_bracket(ctx, rp, run_rec.window_start, run_rec.window_end, open_holdout=True)
+        if kind.name == bc.NAME
+        else _load_equity(ctx, rp, run_rec.window_start, run_rec.window_end)
     )
     held = [e for e in loaded.events if kind.season(e) in run_rec.holdout_seasons]
     outcomes, summary = holdout_summary(
@@ -1252,9 +1638,9 @@ def backtest_holdout(p: HoldoutParams, ctx: Context) -> BacktestTable:
     trial = Trial(number, d.coerce(dict(trials[number].params)), outcomes, summary, None)
     rec = replace(
         _trial_record(run_rec.id, trial, d, "holdout"),
-        id=f"{run_rec.id}:holdout:{number}:{datetime.now(UTC):%Y%m%d%H%M%S}",
+        id=trial_id,
     )
-    reopened = run_rec.holdout_opened_at is not None
+    reopened = p.reopen
     if reopened:
         old = [t.id for t in ctx.storage.backtests.trials(run_rec.id) if t.split == "holdout"]
         del old  # earlier openings stay stored as history
@@ -1274,6 +1660,7 @@ def backtest_holdout(p: HoldoutParams, ctx: Context) -> BacktestTable:
     )
     result, _, holdout = _rebuild(ctx, run_rec)
     v = verdict(result, None if holdout is None else holdout[1])
+    v = replace(v, failing=(*v.failing, *(f"data limitation: {f}" for f in run_rec.flags)))
     return _table(run_rec, ctx.storage.backtests.trials(run_rec.id), v.failing, v.label)
 
 

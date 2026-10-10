@@ -1,6 +1,8 @@
 """Close-quote cache for historical option quotes (0030 A1, issue #179).
 
-A closed session's NBBO never changes, so each ``(contract, session)`` is fetched once and
+Vendor history can be revised. This cache retains the first observed vintage until cleared;
+normalized run snapshots preserve the vintage used for analysis.
+For historical sessions, each ``(contract, session)`` is fetched once and
 kept as observations in the one database (no second store): datasets ``option_bid``,
 ``option_ask``, ``option_bid_size``, ``option_ask_size``, ``option_underlying``,
 ``option_iv`` and ``option_delta`` under the source's provider name, the contract id as
@@ -31,7 +33,17 @@ from sobres.data.options.base import (
 from sobres.data.storage.base import Observation, ObservationQuery, ObservationStore
 
 NEW_YORK = ZoneInfo("America/New_York")
-FIELDS = ("bid", "ask", "bid_size", "ask_size", "underlying", "iv", "delta")
+FIELDS = (
+    "bid",
+    "ask",
+    "bid_size",
+    "ask_size",
+    "underlying",
+    "iv",
+    "delta",
+    "quoted_at",
+    "ingested_at",
+)
 MISSING = "option_missing"
 
 
@@ -87,11 +99,23 @@ class CachedOptionsSource:
             bid, ask = value("option_bid"), value("option_ask")
             if bid is None or ask is None:
                 continue  # not cached
+            quote_stamp, ingest_stamp = value("option_quoted_at"), value("option_ingested_at")
+            quoted_at = (
+                datetime.fromtimestamp(quote_stamp, UTC) if quote_stamp is not None else stamp
+            )
+            ingested_at = (
+                datetime.fromtimestamp(ingest_stamp, UTC) if ingest_stamp is not None else stamp
+            )
+            source = (
+                f"{self.name} (cached)"
+                if quote_stamp is not None
+                else f"{self.name} (legacy-cache-timestamp-unknown)"
+            )
             out[cid] = OptionQuote(
                 cid, session, bid, ask, int(value("option_bid_size") or 0),
                 int(value("option_ask_size") or 0), float(value("option_underlying") or 0.0),
-                stamp, stamp, delta=value("option_delta"), iv=value("option_iv"),
-                source=f"{self.name} (cached)",
+                quoted_at, ingested_at, delta=value("option_delta"), iv=value("option_iv"),
+                source=source,
             )  # fmt: skip
         return out
 
@@ -103,7 +127,8 @@ class CachedOptionsSource:
             values = {
                 "bid": q.bid, "ask": q.ask, "bid_size": float(q.bid_size),
                 "ask_size": float(q.ask_size), "underlying": q.underlying_price, "iv": q.iv,
-                "delta": q.delta,
+                "delta": q.delta, "quoted_at": q.quoted_at.timestamp(),
+                "ingested_at": q.ingested_at.timestamp(),
             }  # fmt: skip
             for f, v in values.items():
                 if v is not None:

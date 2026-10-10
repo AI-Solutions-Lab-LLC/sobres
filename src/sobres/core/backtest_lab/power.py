@@ -28,6 +28,8 @@ from dataclasses import dataclass
 
 from scipy.stats import norm
 
+from sobres.core.errors import UsageError
+
 DEFAULT_EDGES = (0.02, 0.05, 0.10)
 
 
@@ -97,6 +99,20 @@ def power_report(
     power: float = 0.80,
     edges: Sequence[float] = DEFAULT_EDGES,
 ) -> PowerReport:
+    if (
+        not math.isfinite(sigma)
+        or sigma < 0
+        or not 0 <= rho <= 1
+        or events_per_season < 1
+        or n <= 0
+        or not 0 < alpha < 1
+        or not 0 < power < 1
+        or not edges
+        or any(not math.isfinite(d) or d <= 0 for d in edges)
+    ):
+        raise UsageError(
+            "power inputs require finite sigma >= 0, positive n/edges and valid probabilities"
+        )
     de = design_effect(events_per_season, rho)
     rows = tuple(
         PowerRow(d, math.ceil(n_iid(sigma, d, alpha, power)),

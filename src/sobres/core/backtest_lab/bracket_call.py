@@ -21,9 +21,10 @@ Every read goes through a :class:`PointInTimeView`, advanced one session at a ti
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from sobres.core.backtest_lab.params import Params, ParamSpec
 from sobres.core.backtest_lab.trades import EventOutcome, TradeRecord, combine, option_trade_pnl
@@ -41,6 +42,10 @@ class Quote:
     bid: float
     ask: float
     iv: float | None = None
+    quoted_at: datetime | None = None
+    bid_size: int | None = None
+    ask_size: int | None = None
+    source: str = ""
 
     @property
     def mid(self) -> float:
@@ -48,7 +53,14 @@ class Quote:
 
     @property
     def valid(self) -> bool:
-        return self.bid > 0 and self.ask >= self.bid
+        return (
+            math.isfinite(self.bid)
+            and math.isfinite(self.ask)
+            and self.bid > 0
+            and self.ask >= self.bid
+            and (self.bid_size is None or self.bid_size > 0)
+            and (self.ask_size is None or self.ask_size > 0)
+        )
 
 
 @dataclass(frozen=True)
@@ -91,31 +103,84 @@ class BracketEvent:
 
 
 PARAMS: tuple[ParamSpec, ...] = (
-    ParamSpec("leg", "categorical", "bracket", "Calls bought: both bracket legs, or one.",
-              choices=("bracket", "itm", "otm")),
-    ParamSpec("entry_offset", "int", 10, "Entry fill, sessions before the reaction session.",
-              low=6, high=10, step=1),
-    ParamSpec("exit_offset", "int", 1, "Scheduled exit, sessions before the reaction session.",
-              low=1, high=3, step=1),
-    ParamSpec("fill", "categorical", "ask_bid", "Cost assumption: ask in and bid out, mid, or "
-              "mid plus or minus a quarter of the spread.",
-              choices=("ask_bid", "mid", "mid_quarter_spread")),
-    ParamSpec("take_profit", "categorical", "none", "Close-evaluated early exit.",
-              choices=("none", "bs_target", "+50%", "+100%")),
-    ParamSpec("stop_loss", "categorical", "none", "Close-evaluated stop on the exit mark.",
-              choices=("none", "-30%", "-50%")),
-    ParamSpec("min_ramp_points", "categorical", "none", "Enter only when the median ramp of the "
-              "last three events is at least this many IV points. none: no ramp gate, as the "
-              "0028 report (it keeps negative ramps).",
-              choices=("none", "0.0", "1.0", "2.0", "3.0", "4.0", "5.0")),
-    ParamSpec("max_rel_spread", "categorical", "none", "Skip a leg whose cutoff spread over "
-              "mid is wider than this.", choices=("none", "0.10", "0.25")),
-    ParamSpec("dividend_policy", "categorical", "exclude", "exclude: skip names with an "
-              "ex-dividend date before expiry (0028). include: trade them, no target price.",
-              choices=("exclude", "include")),
-    ParamSpec("expiry_rule", "categorical", "after_10bd", "Expiry rule of the bracket (fixed "
-              "in v1: other rules need other contracts loaded).", choices=("after_10bd",)),
-)  # fmt: skip
+    ParamSpec(
+        "leg",
+        "categorical",
+        "bracket",
+        "Calls bought: both bracket legs, or one.",
+        choices=("bracket", "itm", "otm"),
+    ),
+    ParamSpec(
+        "entry_offset",
+        "int",
+        10,
+        "Entry fill, sessions before the reaction session.",
+        low=6,
+        high=10,
+        step=1,
+    ),
+    ParamSpec(
+        "exit_offset",
+        "int",
+        1,
+        "Scheduled exit, sessions before the reaction session.",
+        low=1,
+        high=3,
+        step=1,
+    ),
+    ParamSpec(
+        "fill",
+        "categorical",
+        "ask_bid",
+        "Cost assumption: ask in and bid out, mid, or mid plus or minus a quarter of the spread.",
+        choices=("ask_bid", "mid", "mid_quarter_spread"),
+    ),
+    ParamSpec(
+        "take_profit",
+        "categorical",
+        "none",
+        "Close-evaluated early exit.",
+        choices=("none", "bs_target", "+50%", "+100%"),
+    ),
+    ParamSpec(
+        "stop_loss",
+        "categorical",
+        "none",
+        "Close-evaluated stop on the exit mark.",
+        choices=("none", "-30%", "-50%"),
+    ),
+    ParamSpec(
+        "min_ramp_points",
+        "categorical",
+        "none",
+        "Enter only when the median ramp of the "
+        "last three events is at least this many IV points. none: no ramp gate, as the "
+        "0028 report (it keeps negative ramps).",
+        choices=("none", "0.0", "1.0", "2.0", "3.0", "4.0", "5.0"),
+    ),
+    ParamSpec(
+        "max_rel_spread",
+        "categorical",
+        "none",
+        "Skip a leg whose cutoff spread over mid is wider than this.",
+        choices=("none", "0.10", "0.25"),
+    ),
+    ParamSpec(
+        "dividend_policy",
+        "categorical",
+        "exclude",
+        "exclude: skip names with an "
+        "ex-dividend date before expiry (0028). include: trade them, no target price.",
+        choices=("exclude", "include"),
+    ),
+    ParamSpec(
+        "expiry_rule",
+        "categorical",
+        "after_10bd",
+        "Expiry rule of the bracket (fixed in v1: other rules need other contracts loaded).",
+        choices=("after_10bd",),
+    ),
+)
 
 
 def _entry_price(q: Quote, fill: str) -> float:
@@ -163,13 +228,24 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
 
     def base(**kw: object) -> TradeRecord:
         fields: dict[str, object] = {
-            "event_id": event.event_id, "ticker": event.ticker, "release": event.release,
-            "season": event.season, "leg": leg.group, "instrument_id": leg.contract_id,
-            "cutoff": cutoff or event.sessions[0], "entry_date": None, "exit_date": None,
-            "entry_price": None, "exit_price": None, "fees": 0.0, "net_pnl": None,
-            "return_on_debit": None, "exit_rule": None, "status": "excluded",
+            "event_id": event.event_id,
+            "ticker": event.ticker,
+            "release": event.release,
+            "season": event.season,
+            "leg": leg.group,
+            "instrument_id": leg.contract_id,
+            "cutoff": cutoff or event.sessions[0],
+            "entry_date": None,
+            "exit_date": None,
+            "entry_price": None,
+            "exit_price": None,
+            "fees": 0.0,
+            "net_pnl": None,
+            "return_on_debit": None,
+            "exit_rule": None,
+            "status": "excluded",
             "target_price": target,
-        }  # fmt: skip
+        }
         fields.update(kw)
         return TradeRecord(**fields)  # type: ignore[arg-type]
 
@@ -186,7 +262,7 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
     view = view.advance(entry_day)
     q_in = view.get("quote", entry_day)
     if q_in is None or not q_in.valid:
-        return base(status="unresolved", reason="no_entry_quote")
+        return base(reason="no_entry_quote")
     fill = str(p["fill"])
     entry = _entry_price(q_in, fill)
     stop = {"none": None, "-30%": 0.70, "-50%": 0.50}[str(p["stop_loss"])]
@@ -200,35 +276,61 @@ def _trade(event: BracketEvent, leg: Leg, p: Params, target: float | None) -> Tr
         view = view.advance(day)
         q = view.get("quote", day)
         if q is None or not q.valid:
-            if day == exit_day:
+            if day == exit_day or pending is not None:
                 return base(
-                    status="unresolved", reason="no_exit_quote", entry_date=entry_day,
+                    status="unresolved",
+                    reason="no_exit_quote",
+                    entry_date=entry_day,
                     entry_price=entry,
-                )  # fmt: skip
+                    debit=100 * entry + 0.65,
+                    fees=0.65,
+                )
             continue
         mark = _exit_price(q, fill)
         rule = pending or ("scheduled" if day == exit_day else None)
         if rule is not None:
             pnl, fees, debit = option_trade_pnl(entry, mark)
             return base(
-                status="resolved", entry_date=entry_day, exit_date=day, entry_price=entry,
-                exit_price=mark, fees=fees, net_pnl=pnl, return_on_debit=pnl / debit,
-                exit_rule=rule, debit=debit,
-            )  # fmt: skip
+                status="resolved",
+                entry_date=entry_day,
+                exit_date=day,
+                entry_price=entry,
+                exit_price=mark,
+                fees=fees,
+                net_pnl=pnl,
+                return_on_debit=pnl / debit,
+                exit_rule=rule,
+                debit=debit,
+            )
         if level is not None and mark >= level:
             pending = "take_profit"
         elif stop is not None and mark <= stop * entry:
             pending = "stop"
-    return base(status="unresolved", reason="no_exit_quote", entry_date=entry_day,
-                entry_price=entry)  # fmt: skip
+    return base(
+        status="unresolved",
+        reason="no_exit_quote",
+        entry_date=entry_day,
+        entry_price=entry,
+        debit=100 * entry + 0.65,
+        fees=0.65,
+    )
 
 
 def simulate(event: BracketEvent, params: Params) -> EventOutcome:
     """Replay one event under ``params``. Pure: same event and params, same outcome."""
 
     def excluded(reason: str) -> EventOutcome:
-        return EventOutcome(event.event_id, event.ticker, event.release, event.season, None,
-                            "excluded", reason, (), event.sector)  # fmt: skip
+        return EventOutcome(
+            event.event_id,
+            event.ticker,
+            event.release,
+            event.season,
+            None,
+            "excluded",
+            reason,
+            (),
+            event.sector,
+        )
 
     if event.exclusion is not None:
         return excluded(event.exclusion)
@@ -244,11 +346,16 @@ def simulate(event: BracketEvent, params: Params) -> EventOutcome:
         return excluded("ramp_below_minimum")
     wanted = {"bracket": ("ITM", "OTM"), "itm": ("ITM",), "otm": ("OTM",)}[str(params["leg"])]
     legs = [leg for leg in event.legs if leg.group in wanted]
-    if not legs:
+    if len(legs) != len(wanted):
         return excluded("no_strike")
+    if params["dividend_policy"] == "include" and params["take_profit"] == "bs_target":
+        return excluded("invalid_dividend_target_combination")
     trades = [_trade(event, leg, params, target_price(event, leg)) for leg in legs]
-    return combine(event.event_id, event.ticker, event.release, event.season, trades,
-                   event.sector)  # fmt: skip
+    # Both legs must be fillable before any debit is paid. Never turn a bracket into
+    # an accidental one-leg trade when its partner lacks an entry quote.
+    if len(trades) > 1 and any(t.entry_date is None for t in trades):
+        return excluded("atomic_entry_unavailable")
+    return combine(event.event_id, event.ticker, event.release, event.season, trades, event.sector)
 
 
 def simulate_all(events: Sequence[BracketEvent], params: Params) -> list[EventOutcome]:

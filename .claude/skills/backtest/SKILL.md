@@ -37,17 +37,19 @@ An edited file under a stored name is refused; store it with `--new-version`.
 Run from the sobres repo root so the report lands in `runs/backtest/`.
 
 ```bash
-sobres backtest run bracket-call-v1 --start 2023-10-01 --index sp500 --out runs/backtest --format json > /tmp/backtest.json
+sobres backtest run bracket-call-v1 --start 2023-10-01 --data-mode retrospective --sample-per-quarter 150 --index sp500 --out runs/backtest --format json > /tmp/backtest.json
 ```
 
 The first run of a window downloads option quotes (one request per contract and session;
 later runs read them from the cache). Expect about 30 requests per event. Use
-`--max-events 50` for a quick look before a full run.
+`--sample-per-quarter 100` for a smaller stratified sample; budgets below the cell minima
+are refused. The default quote cap is 1,000; metadata/Yahoo calls are not yet metered.
+Strict mode refuses unavailable historical frames. Retrospective results cannot confirm an edge.
 
 A search keeps the as-is set as trial 0 and never sees the held-out seasons:
 
 ```bash
-sobres backtest run bracket-call-v1 --start 2023-10-01 --optimizer optuna --trials 200 --out runs/backtest
+sobres backtest run bracket-call-v1 --start 2023-10-01 --data-mode retrospective --optimizer optuna --trials 200 --out runs/backtest
 ```
 
 ## Step 4. Read it back
@@ -81,9 +83,14 @@ user asking.
 
 ## Step 6. Save the report where the owner reads it
 
-Copy the markdown report to the vault root as
-`jj-YYYY-MM-DD-sobres-backtest-<strategy>.md` (personal prefix), and commit the repo copy in
-`runs/backtest/` with `chore(reports): backtest <strategy> <date>`.
+Commit the complete bundle under `runs/backtest/` with
+`chore(reports): backtest <strategy> <date>`. Do not copy into an unconfigured vault.
+`backtest report <run>` repairs saved report bytes from SQLite; `backtest run <name>
+--data-mode retrospective --replay-run <run>` reuses saved selection inputs without providers.
+
+Portfolio diagnostics and significance-based early stopping are unavailable until a
+validated funded quarterly portfolio series is integrated. Feasibility and quote-budget
+stops remain operational; report these as partial/inconclusive, never successful evidence.
 
 ## Never
 

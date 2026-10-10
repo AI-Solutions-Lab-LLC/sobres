@@ -439,6 +439,16 @@
             "title": "Cap Min",
             "type": "number"
           },
+          "data_mode": {
+            "default": "strict",
+            "description": "Strict requires historical constituent/cap/sector and earnings vintages. Current providers need explicit retrospective mode.",
+            "enum": [
+              "strict",
+              "retrospective"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
           "end": {
             "anyOf": [
               {
@@ -500,20 +510,15 @@
                 "type": "null"
               }
             ],
-            "description": "Use only the first N events.",
+            "description": "Deprecated: rejected because the first N events is a biased sample. Use --sample-per-quarter.",
             "title": "Max Events"
           },
           "max_requests": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Provider request cap.",
-            "title": "Max Requests"
+            "default": 1000,
+            "description": "Option quote request cap, including warm-up and retries. Metadata calls are not yet metered.",
+            "minimum": 0.0,
+            "title": "Max Requests",
+            "type": "integer"
           },
           "min_trades": {
             "default": 200,
@@ -521,6 +526,17 @@
             "minimum": 1.0,
             "title": "Min Trades",
             "type": "integer"
+          },
+          "monitor": {
+            "default": "futility",
+            "description": "Quarterly progress and deterministic feasibility stopping. Statistical e-process requires a validated portfolio series; never uses event returns.",
+            "enum": [
+              "off",
+              "futility",
+              "both"
+            ],
+            "title": "Monitor",
+            "type": "string"
           },
           "name": {
             "description": "Stored strategy name (add it first).",
@@ -559,6 +575,18 @@
             "description": "Directory for the markdown report. Default: the artifacts folder beside the database; from the sobres repo pass runs/backtest.",
             "title": "Out"
           },
+          "replay_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replay a retained selection snapshot without provider calls; the source frame, weights and split remain frozen.",
+            "title": "Replay Run"
+          },
           "resamples": {
             "default": 10000,
             "description": "Bootstrap draws. Default 10000.",
@@ -577,6 +605,13 @@
             ],
             "description": "Annual risk-free override.",
             "title": "Risk Free"
+          },
+          "sample_per_quarter": {
+            "default": 150,
+            "description": "Outcome-blind candidates per quarter. Zero: census; no replacement for missing data.",
+            "minimum": 0.0,
+            "title": "Sample Per Quarter",
+            "type": "integer"
           },
           "sectors": {
             "default": "all",
@@ -621,8 +656,8 @@
             "title": "Tickers"
           },
           "trials": {
-            "default": 100,
-            "description": "Trials for a search. Default 100.",
+            "default": 1,
+            "description": "Trial attempts including baseline. Default 1; pass a budget for a search.",
             "minimum": 1.0,
             "title": "Trials",
             "type": "integer"
@@ -646,9 +681,9 @@
             "title": "Version"
           },
           "workers": {
-            "default": 8,
-            "description": "Parallel loaders. Default 8.",
-            "maximum": 32.0,
+            "default": 1,
+            "description": "Sequential loading preserves hard quote-budget and checkpoint order.",
+            "maximum": 1.0,
             "minimum": 1.0,
             "title": "Workers",
             "type": "integer"
@@ -2569,9 +2604,9 @@
             "title": "Trial"
           },
           "workers": {
-            "default": 8,
-            "description": "Parallel loaders. Default 8.",
-            "maximum": 32.0,
+            "default": 1,
+            "description": "Sequential loading preserves hard quote-budget and checkpoint order.",
+            "maximum": 1.0,
             "minimum": 1.0,
             "title": "Workers",
             "type": "integer"

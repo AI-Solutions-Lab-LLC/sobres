@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -18,7 +18,7 @@ import numpy as np
 
 from sobres.core.backtest_lab import bracket_call, buy_and_hold
 from sobres.core.backtest_lab.optimize import Optimizer
-from sobres.core.backtest_lab.overfit import OverfitReport, overfit_report
+from sobres.core.backtest_lab.overfit import OverfitReport
 from sobres.core.backtest_lab.params import (
     Params,
     ParamSpec,
@@ -65,7 +65,7 @@ KINDS: dict[str, Kind] = {
         lambda e: (e.sessions[0], e.sessions[-1]),
         lambda e: e.season,
         lambda e: e.event_id,
-        (("fill", "ask_bid"),),
+        (("fill", "ask_bid"), ("dividend_policy", "exclude")),
     ),
     buy_and_hold.NAME: Kind(
         buy_and_hold.NAME,
@@ -108,8 +108,9 @@ class Split:
     purged: tuple[str, ...]
 
 
-def split(events: Sequence[Any], kind: Kind, holdout_seasons: int,
-          embargo_days: int = MIN_EMBARGO_DAYS) -> Split:  # fmt: skip
+def split(
+    events: Sequence[Any], kind: Kind, holdout_seasons: int, embargo_days: int = MIN_EMBARGO_DAYS
+) -> Split:
     seasons = sorted({kind.season(e) for e in events})
     if holdout_seasons < 0 or (holdout_seasons >= len(seasons) and holdout_seasons > 0):
         raise UsageError(
@@ -127,8 +128,9 @@ def split(events: Sequence[Any], kind: Kind, holdout_seasons: int,
             purged.append(kind.event_id(e))
             continue
         selection.append(e)
-    return Split(tuple(selection), holdout, tuple(s for s in seasons if s not in held), held,
-                 tuple(purged))  # fmt: skip
+    return Split(
+        tuple(selection), holdout, tuple(s for s in seasons if s not in held), held, tuple(purged)
+    )
 
 
 @dataclass
@@ -142,7 +144,7 @@ class Trial:
 
 
 def objective_of(summary: Summary, name: str, min_trades: int) -> float | None:
-    if summary.n_resolved < min_trades:
+    if summary.n_resolved < min_trades or summary.n_unresolved or summary.season_count < 10:
         return None
     value = {
         "mean_return_lcb": summary.lcb10,
@@ -168,10 +170,20 @@ class RunResult:
     notes: list[str] = field(default_factory=list)
 
 
-def evaluate(kind: Kind, events: Sequence[Any], params: Params, *, seed: int, resamples: int,
-             number: int, objective: str, min_trades: int) -> Trial:  # fmt: skip
+def evaluate(
+    kind: Kind,
+    events: Sequence[Any],
+    params: Params,
+    *,
+    seed: int,
+    resamples: int,
+    number: int,
+    objective: str,
+    min_trades: int,
+    weights: Mapping[str, float] | None = None,
+) -> Trial:
     outcomes = [kind.simulate(e, params) for e in events]
-    summary = summarize(outcomes, seed=seed, resamples=resamples)
+    summary = summarize(outcomes, seed=seed, resamples=resamples, weights=weights)
     obj = objective_of(summary, objective, min_trades)
     state = "complete" if obj is not None else "too_few_trades"
     return Trial(number, dict(params), outcomes, summary, obj, state)
@@ -185,7 +197,7 @@ def pilot_power(outcomes: Sequence[EventOutcome], **kw: Any) -> PowerReport | No
     groups: dict[str, list[float]] = {}
     for o in resolved:
         groups.setdefault(o.season, []).append(float(o.return_on_debit or 0.0))
-    m = len(resolved) / max(1, len(groups))
+    m = sum(len(g) ** 2 for g in groups.values()) / len(resolved)
     return power_report(float(r.std(ddof=1)), icc(groups), m, len(resolved), **kw)
 
 
@@ -202,9 +214,11 @@ def run(
     resamples: int = 10_000,
     progress: Callable[[float, str], None] | None = None,
     vary_costs: bool = False,
+    weights: Mapping[str, float] | None = None,
+    frozen_split: Split | None = None,
 ) -> RunResult:
     kind = kind_of(definition)
-    parts = split(events, kind, holdout_seasons)
+    parts = frozen_split or split(events, kind, holdout_seasons)
     if not parts.selection:
         raise UsageError("no selection events left after the hold-out split")
     done: list[Trial] = []
@@ -219,16 +233,29 @@ def run(
         key = params_key(params)
         if key in seen:
             optimizer.tell(proposed, None)
+            prior = next(t for t in done if params_key(t.params) == key)
+            done.append(replace(prior, number=number, objective=None, state="duplicate"))
             continue
         seen.add(key)
-        trial = evaluate(kind, parts.selection, params, seed=seed, resamples=resamples,
-                         number=len(done), objective=objective, min_trades=min_trades)  # fmt: skip
+        trial = evaluate(
+            kind,
+            parts.selection,
+            params,
+            seed=seed,
+            resamples=resamples,
+            number=number,
+            objective=objective,
+            min_trades=min_trades,
+            weights=weights,
+        )
         optimizer.tell(proposed, trial.objective)
         done.append(trial)
         if progress is not None:
             progress((number + 1) / trials, f"trial {len(done) - 1}")
     baseline = done[0]
     for name, honest in kind.honest:
+        if name != "fill":
+            continue
         # the as-is strategy at every other cost assumption: what the spread costs
         for value in definition.spec(name).grid():
             if str(value) == str(honest):
@@ -238,31 +265,26 @@ def run(
                 continue
             seen.add(params_key(params))
             trial = evaluate(
-                kind, parts.selection, params, seed=seed, resamples=resamples,
-                number=len(done), objective=objective, min_trades=min_trades,
-            )  # fmt: skip
+                kind,
+                parts.selection,
+                params,
+                seed=seed,
+                resamples=resamples,
+                number=len(done),
+                objective=objective,
+                min_trades=min_trades,
+                weights=weights,
+            )
             trial.state = "cost_sensitivity"
             done.append(trial)
     best = best_trial(done, kind)
     power = pilot_power(baseline.outcomes)
     overfit = None
-    if best is not None and len(done) > 1:
-        order = sorted(
-            {o.event_id: (o.entry_date or date.min) for t in done for o in t.outcomes
-             if o.status == "resolved"}.items(),
-            key=lambda kv: (kv[1], kv[0]),
-        )  # fmt: skip
-        season_of_event = {kind.event_id(e): kind.season(e) for e in parts.selection}
-        returns = {
-            str(t.number): {o.event_id: float(o.return_on_debit) for o in t.outcomes
-                            if o.status == "resolved" and o.return_on_debit is not None}
-            for t in done
-            if rankable(t, kind)
-        }  # fmt: skip
-        overfit = overfit_report(returns, [e for e, _ in order], season_of_event,
-                                 str(best.number), seed=seed)  # fmt: skip
-    return RunResult(definition, parts, done, best, baseline, power, overfit, seed, objective,
-                     optimizer.name)  # fmt: skip
+    # Event rows are not aligned portfolio returns. Do not zero-fill missing trades
+    # and attach a misleading RC/DSR/PBO value to this event-debit estimand.
+    return RunResult(
+        definition, parts, done, best, baseline, power, overfit, seed, objective, optimizer.name
+    )
 
 
 @dataclass(frozen=True)
@@ -273,7 +295,7 @@ class Verdict:
 
 def verdict(result: RunResult, holdout: Summary | None, delta: float = 0.05) -> Verdict:
     """``research/inconclusive`` until every condition of design 7 holds."""
-    failing: list[str] = []
+    failing: list[str] = ["portfolio-level multiplicity and independent confirmation unavailable"]
     if holdout is None:
         failing.append("held-out seasons not opened")
     elif holdout.mean is None or holdout.ci_low is None or holdout.ci_low <= 0:
@@ -291,9 +313,13 @@ def verdict(result: RunResult, holdout: Summary | None, delta: float = 0.05) -> 
 
 
 def holdout_summary(
-    definition: StrategyDefinition, events: Sequence[Any], params: Params, *, seed: int,
+    definition: StrategyDefinition,
+    events: Sequence[Any],
+    params: Params,
+    *,
+    seed: int,
     resamples: int = 10_000,
-) -> tuple[list[EventOutcome], Summary]:  # fmt: skip
+) -> tuple[list[EventOutcome], Summary]:
     kind = kind_of(definition)
     outcomes = [kind.simulate(e, definition.coerce(params)) for e in events]
     return outcomes, summarize(outcomes, seed=seed, resamples=resamples)

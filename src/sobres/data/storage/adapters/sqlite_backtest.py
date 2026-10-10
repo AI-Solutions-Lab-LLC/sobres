@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -291,6 +292,50 @@ class _Backtests:
             "backtest_trials_add", lambda conn: self._insert(conn, trials, trades),
             entity="backtest_trial",
         )  # fmt: skip
+
+    def reserve_holdout(
+        self, run_id: str, trial_id: str, *, reopen: bool = False
+    ) -> BacktestRunRecord:
+        def reserve(conn: Connection) -> BacktestRunRecord:
+            t = schema.backtest_run
+            # Acquire SQLite's write lock BEFORE reading exposure state. Concurrent
+            # processes serialize, including different run IDs and strategy names.
+            conn.execute(t.update().where(t.c.id == run_id).values(status=t.c.status))
+            row = conn.execute(sa.select(t).where(t.c.id == run_id)).first()
+            if row is None:
+                raise StorageError(f"no run {run_id}")
+            current = _run(row)
+            if current.holdout_opened_at is not None and not reopen:
+                raise StorageConflictError("holdout already reserved; reopening is contaminated")
+            held = set(current.holdout_seasons)
+            exposed = []
+            for other in conn.execute(sa.select(t).where(t.c.id != run_id)):
+                # Conservative quarter overlap, independent of strategy/hash/name.
+                # Known selection exposure always counts; opened holdouts also count.
+                seasons = set(other.selection_seasons)
+                if other.holdout_opened_at is not None:
+                    seasons.update(other.holdout_seasons)
+                if held & seasons:
+                    exposed.append(other.id)
+            updated = replace(
+                current,
+                holdout_opened_at=datetime.now(UTC),
+                holdout_trial_id=trial_id,
+                holdout_contaminated=current.holdout_contaminated or bool(exposed) or reopen,
+                summary={
+                    **current.summary,
+                    "holdout_reservation": {
+                        "trial_id": trial_id,
+                        "overlapping_runs": sorted(exposed),
+                        "scope": "conservative quarter overlap across all strategies",
+                        "state": "reserved_before_fetch",
+                    },
+                },
+            )
+            conn.execute(t.update().where(t.c.id == run_id).values(**_run_values(updated)))
+            return updated
+
+        return self._s._run("backtest.reserve_holdout", reserve)
 
     def get_run(self, run_id: str) -> BacktestRunRecord | None:
         def read(conn: Connection) -> BacktestRunRecord | None:

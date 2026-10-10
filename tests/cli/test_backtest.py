@@ -13,8 +13,28 @@ from sobres.registry import all_commands
 Cli = Callable[..., Any]
 ROOT = Path(__file__).resolve().parents[2]
 STRATEGY = ROOT / "strategies" / "bracket-call-v1.toml"
-RUN = ("--start", "2025-01-01", "--end", "2026-09-30", "--index", "all", "--min-trades", "2",
-       "--resamples", "300", "--holdout-seasons", "1")  # fmt: skip
+RUN = (
+    "--start",
+    "2025-01-01",
+    "--end",
+    "2026-09-30",
+    "--index",
+    "all",
+    "--min-trades",
+    "2",
+    "--resamples",
+    "300",
+    "--holdout-seasons",
+    "1",
+    "--data-mode",
+    "retrospective",
+    "--sample-per-quarter",
+    "0",
+    "--max-requests",
+    "100000",
+    "--monitor",
+    "off",
+)
 
 
 def _ok(cli: Cli, *args: str) -> dict[str, Any]:
@@ -42,8 +62,9 @@ def test_bh32_changed_file_needs_new_version(cli: Cli, tmp_path: Path) -> None:
     """Scenario: BH32 A changed file is a new version."""
     _add(cli)
     edited = tmp_path / "edited.toml"
-    edited.write_text(STRATEGY.read_text(encoding="utf-8").replace("as_is = 10", "as_is = 9"),
-                      encoding="utf-8")  # fmt: skip
+    edited.write_text(
+        STRATEGY.read_text(encoding="utf-8").replace("as_is = 10", "as_is = 9"), encoding="utf-8"
+    )
     refused = cli("backtest", "strategy", "add", str(edited))
     assert refused.exit_code == 2 and "--new-version" in refused.stderr
     added = _ok(cli, "backtest", "strategy", "add", str(edited), "--new-version")
@@ -57,7 +78,7 @@ def test_bh33_fixture_run_persists_run_trials_trades(
 ) -> None:
     """Scenario: BH33 A fixture run is stored end to end."""
     _add(cli)
-    doc = _run(cli, tmp_path, "--optimizer", "grid", "--trials", "5")
+    doc = _run(cli, tmp_path, "--optimizer", "random", "--trials", "5")
     store = make_context().storage.backtests
     run = store.get_run(doc["run_id"])
     # five searched trials plus the as-is strategy at the two cheaper fills
@@ -86,11 +107,8 @@ def test_bh12_same_inputs_same_report_body(cli: Cli, tmp_path: Path) -> None:
     _add(cli)
     a = _run(cli, tmp_path / "a")
     b = _run(cli, tmp_path / "b")
-    # the run id, the time and the request count (the second run reads the quote cache) differ
-    strip = re.compile(r"^\| (Run id|Created \(UTC\)|Provider requests this run) \|.*$", re.M)
-    text_a = strip.sub("", Path(a["report_path"]).read_text(encoding="utf-8"))
-    text_b = strip.sub("", Path(b["report_path"]).read_text(encoding="utf-8"))
-    assert a["run_id"] != b["run_id"] and text_a == text_b
+    assert a["run_id"] != b["run_id"]
+    assert a["summary"]["analysis_sha256"] == b["summary"]["analysis_sha256"]
 
 
 def test_bh35_second_opening_refused_and_reopen_stamps(
@@ -163,6 +181,127 @@ def test_a_provider_failure_marks_the_event_and_the_run_continues(
 
     monkeypatch.setattr(bt, "_bracket_event", flaky)
     _add(cli)
-    doc = _ok(cli, "backtest", "run", "bracket-call-v1", *RUN, "--workers", "1",
-              "--out", str(tmp_path))  # fmt: skip
+    doc = _ok(
+        cli, "backtest", "run", "bracket-call-v1", *RUN, "--workers", "1", "--out", str(tmp_path)
+    )
     assert "excluded:provider_error" in Path(doc["report_path"]).read_text(encoding="utf-8")
+
+
+def test_strict_and_budget_checks_precede_loading(cli: Cli, monkeypatch: Any) -> None:
+    from sobres.cli.commands import backtest as bt
+
+    _add(cli)
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("provider loading must not run")
+
+    monkeypatch.setattr(bt, "_load_bracket", forbidden)
+    strict = cli("backtest", "run", "bracket-call-v1")
+    assert strict.exit_code == 2 and "historical index membership" in strict.stderr
+    grid = cli("backtest", "run", "bracket-call-v1", *RUN, "--optimizer", "grid", "--trials", "5")
+    assert grid.exit_code == 2 and "cannot truncate" in grid.stderr
+    none = cli("backtest", "run", "bracket-call-v1", *RUN, "--trials", "2")
+    assert none.exit_code == 2 and "only one trial" in none.stderr
+
+
+def test_holdout_quotes_are_not_loaded_and_artifacts_repair(
+    cli: Cli,
+    tmp_path: Path,
+    monkeypatch: Any,
+    make_context: Callable[..., Any],
+) -> None:
+    from sobres.cli.commands import backtest as bt
+    from sobres.core.options.calendar import release_date
+
+    _add(cli)
+    real = bt._bracket_event
+    dates = []
+
+    def observed(event: Any, *args: Any, **kwargs: Any) -> Any:
+        dates.append(release_date(event))
+        return real(event, *args, **kwargs)
+
+    monkeypatch.setattr(bt, "_bracket_event", observed)
+    doc = _run(cli, tmp_path)
+    assert dates and max(dates).isoformat() < "2026-07-01"
+    folder = Path(doc["report_path"]).parent
+    original = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    assert {"README.md", "sample.md", "trials.md", "queries.sql", "report-r001.md"} <= {
+        str(p) for p in original
+    }
+    for p in original:
+        (folder / p).unlink()
+    monkeypatch.setattr(
+        bt, "_bracket_event", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network"))
+    )
+    _ok(cli, "backtest", "report", doc["run_id"])
+    assert all((folder / p).read_bytes() == content for p, content in original.items())
+    record = make_context().storage.backtests.get_run(doc["run_id"])
+    assert record.summary["input_snapshot"] and not record.summary["artifact_pending"]
+
+
+def test_feasibility_stop_is_unranked_and_persisted(cli: Cli, tmp_path: Path) -> None:
+    _add(cli)
+    doc = _run(cli, tmp_path, "--min-trades", "100000", "--monitor", "futility")
+    assert doc["summary"]["checkpoints"][0]["decision"] == "feasibility_futility"
+    assert all(row["objective"] is None for row in doc["rows"])
+    assert "feasibility_futility" in Path(doc["report_path"]).read_text(encoding="utf-8")
+
+
+def test_reservation_crosses_names_and_serializes_claims(
+    cli: Cli,
+    tmp_path: Path,
+    make_context: Callable[..., Any],
+) -> None:
+    from dataclasses import replace
+
+    from sobres.core.errors import StorageConflictError
+
+    _add(cli)
+    doc = _run(cli, tmp_path)
+    store = make_context().storage.backtests
+    original = store.get_run(doc["run_id"])
+    clone = replace(original, id="renamed-study", selection_seasons=original.holdout_seasons)
+    store.save_run(clone, [], [])
+    reserved = store.reserve_holdout(original.id, "frozen-candidate")
+    assert reserved.holdout_contaminated
+    assert reserved.summary["holdout_reservation"]["overlapping_runs"] == [clone.id]
+    import pytest
+
+    with pytest.raises(StorageConflictError):
+        store.reserve_holdout(original.id, "other-candidate")
+
+
+def test_replay_uses_retained_inputs_without_providers(
+    cli: Cli, tmp_path: Path, monkeypatch: Any
+) -> None:
+    from sobres.cli.commands import backtest as bt
+
+    _add(cli)
+    first = _run(cli, tmp_path)
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("replay must never consult providers")
+
+    monkeypatch.setattr(bt, "_load_bracket", forbidden)
+    again = _ok(
+        cli,
+        "backtest",
+        "run",
+        "bracket-call-v1",
+        "--replay-run",
+        first["run_id"],
+        "--data-mode",
+        "retrospective",
+        "--resamples",
+        "300",
+        "--min-trades",
+        "2",
+        "--out",
+        str(tmp_path),
+    )
+    assert again["rows"][0]["mean"] == first["rows"][0]["mean"]
+    assert again["rows"][0]["n"] == first["rows"][0]["n"]
+    assert again["summary"]["replay_source"] == first["run_id"]
+    held = cli("backtest", "holdout", again["run_id"], "--trial", "0")
+    assert held.exit_code == 2 and "selection-only" in held.stderr

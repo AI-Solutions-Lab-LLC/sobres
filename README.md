@@ -69,7 +69,7 @@ the milestone plans in [`openspec/changes/`](openspec/changes/).
 | [0011](openspec/changes/0011-rebrand-sobres/) | Rebrand | One name everywhere: `sobres` | ✅ Done (PyPI name reserved on first publish, #21) |
 | [0016](openspec/changes/0016-broker-execution/) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | ✅ Done (real-money verification is the owner's step, #22) |
 | [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | ✅ Implemented, except the real-history run (B6), which waits on the Massive data subscriptions |
-| [0030](openspec/changes/0030-backtesting-harness/) | Backtesting harness | Named strategies stored in SQLite with up to ten parameters, deterministic leakage-guarded replays, p5 to p95 outcomes, sample size and power, Optuna search with overfitting checks, markdown reports; every GICS sector in the options universe | 🚧 First slice implemented ([status](openspec/changes/0030-backtesting-harness/implementation-status.md)); the owner-amended plan (sampling, report bundles, sequential stopping) is open |
+| [0030](openspec/changes/0030-backtesting-harness/) | Backtesting harness | Named strategies stored in SQLite with up to ten parameters, deterministic leakage-guarded replays, p5 to p95 outcomes, sample size and power, Optuna search with overfitting checks, markdown reports; every GICS sector in the options universe | 🚧 First slice implemented ([status](openspec/changes/0030-backtesting-harness/implementation-status.md)); sampling, report bundles and feasibility stops implemented; historical data and portfolio-based sequential inference remain gated |
 | [0019](openspec/changes/0019-sec-filings-intelligence/) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, local point-in-time retrieval (sqlite-vec), an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
 
 sobres is local-first: it runs on your machine or on a server you control. The whole tool also runs from one container — see [docs/DEPLOYING.md](docs/DEPLOYING.md):
@@ -237,23 +237,48 @@ current options strategy, the daily scan-report trade, ships as
 
 ```bash
 sobres backtest strategy add strategies/bracket-call-v1.toml
-sobres backtest run bracket-call-v1 --start 2023-10-01 --index sp500 --out runs/backtest
+sobres backtest run bracket-call-v1 --data-mode retrospective --sample-per-quarter 150
 sobres backtest sample-size <run> --delta 0.02 0.05 0.10
-pip install "sobres[backtest]"                     # Optuna, for --optimizer optuna
-sobres backtest run bracket-call-v1 --optimizer optuna --trials 200 --out runs/backtest
-sobres backtest holdout <run> --trial <n>          # the last two seasons, opened once
+pip install "sobres[backtest]"  # tested Optuna 5.x; sequential TPE, no pruning
+sobres backtest run bracket-call-v1 --data-mode retrospective --replay-run <run> --optimizer optuna --trials 200
+sobres backtest report <run>   # restores exact stored Markdown bytes, no providers
 ```
 
-Strategies, runs, trials (with `param_1_name` / `param_1_value` through `param_10_*`) and
-every simulated trade are stored in the SQLite database (`backtesting_strategies`,
-`backtest_run`, `backtest_trial`, `backtest_trade`). The markdown report gives the mean
-return on debit with its interval and p-value, the p5 / p25 / p50 / p75 / p95 outcomes,
-expected profit per event and per season, the events needed for a given edge, and, for a
-search, White's reality check, the deflated Sharpe ratio and the probability of backtest
-overfitting. Strategies read data only through a point-in-time view, fills follow the
-decision close, and the optimizer never sees the held-out seasons
-([0030](openspec/changes/0030-backtesting-harness/)). Option quotes are cached after the
-first run, so a rerun or a search does not download them again.
+The default window is the last twelve closed quarters, with two held out. Sampling
+allocates at least two candidates per nonempty quarter/sector/cap cell, then distributes
+the remaining budget proportionally. It records inclusion probabilities and weights;
+missing data and losing trades are never replaced. `--sample-per-quarter 0` requests a
+census. `--max-events` is refused because taking the first events creates a biased sample.
+
+Strict mode is the default and refuses the current providers' missing historical
+constituent/cap/sector and earnings-vintage inputs before bulk loading. Explicit
+`--data-mode retrospective` permits an exploratory run with those limitations visible.
+Weights describe this available frame, not the entire historical market.
+
+Runs preserve their inputs, metrics and report revisions in SQLite. Reports go to
+`runs/backtest/YYYY-MM-DD--name--vN--runid/`: numbered Markdown reports, candidate sample,
+trial attempts, trade shards of at most 500 rows, and read-only SQL queries. Report repair
+uses committed SQLite content. `--replay-run` uses retained selection inputs with no
+provider calls; old runs without snapshots cannot be replayed this way.
+
+Means include weighted and unweighted results. Exploratory intervals resample whole
+adjacent quarters and are unavailable below ten resolved quarters. Event-level P&L is
+not portfolio performance: portfolio Sharpe/drawdown and RC/DSR/PBO stay unavailable
+until a funded daily portfolio path is integrated. The baseline's midpoint fill is a
+cost sensitivity; searches rank only ask/bid and dividend-excluding candidates by default.
+
+`--monitor futility` checks feasibility after complete quarter batches. Quote-request
+exhaustion or an impossible event target produces a partial, unranked report. The default
+quote budget is 1,000, including warm-up/retries, **but metadata/Yahoo calls are not yet
+covered by that budget**. The anytime-valid e-process has known-answer tests, but statistical
+stopping is gated until validated quarterly portfolio returns are available; ordinary
+bootstrap p-values never stop a run. Reports remain `research/inconclusive`.
+
+After choosing a trial, `sobres backtest holdout <original-run> --trial <n>` reserves it
+before fetching outcomes. Opening again requires `--reopen` and is marked contaminated;
+overlapping observed quarters in other runs also count, across strategy names. Selection
+replays cannot open another holdout. The default two-quarter holdout cannot establish
+statistical significance under the ten-quarter inference guard.
 
 ## Quickstart: invest a saved portfolio (paper first)
 

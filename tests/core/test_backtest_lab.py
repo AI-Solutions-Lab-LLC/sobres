@@ -384,7 +384,7 @@ def test_max_drawdown_is_in_dollars() -> None:
 def test_a_flattering_fill_is_never_the_best_trial() -> None:
     d = parse_strategy_file(BRACKET_FILE)
     opt = RandomOptimizer(d.params, d.as_is(), seed=11)
-    result = run(d, _many(), opt, trials=40, seed=4, holdout_seasons=1, min_trades=5,
+    result = run(d, _many(n_seasons=12), opt, trials=40, seed=4, holdout_seasons=1, min_trades=5,
                  resamples=200, vary_costs=True)  # fmt: skip
     assert any(t.params["fill"] != "ask_bid" for t in result.trials)
     assert result.best is not None and result.best.params["fill"] == "ask_bid"

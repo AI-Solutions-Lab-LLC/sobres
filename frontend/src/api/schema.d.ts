@@ -2379,6 +2379,13 @@ export interface components {
              */
             cap_min: number;
             /**
+             * Data Mode
+             * @description Strict requires historical constituent/cap/sector and earnings vintages. Current providers need explicit retrospective mode.
+             * @default strict
+             * @enum {string}
+             */
+            data_mode: "strict" | "retrospective";
+            /**
              * End
              * @description Last release date. Default: today.
              */
@@ -2412,20 +2419,28 @@ export interface components {
             market: "us" | "any";
             /**
              * Max Events
-             * @description Use only the first N events.
+             * @description Deprecated: rejected because the first N events is a biased sample. Use --sample-per-quarter.
              */
             max_events?: number | null;
             /**
              * Max Requests
-             * @description Provider request cap.
+             * @description Option quote request cap, including warm-up and retries. Metadata calls are not yet metered.
+             * @default 1000
              */
-            max_requests?: number | null;
+            max_requests: number;
             /**
              * Min Trades
              * @description Resolved events a trial needs to be ranked. Default 200.
              * @default 200
              */
             min_trades: number;
+            /**
+             * Monitor
+             * @description Quarterly progress and deterministic feasibility stopping. Statistical e-process requires a validated portfolio series; never uses event returns.
+             * @default futility
+             * @enum {string}
+             */
+            monitor: "off" | "futility" | "both";
             /**
              * Name
              * @description Stored strategy name (add it first).
@@ -2450,6 +2465,11 @@ export interface components {
              */
             out?: string | null;
             /**
+             * Replay Run
+             * @description Replay a retained selection snapshot without provider calls; the source frame, weights and split remain frozen.
+             */
+            replay_run?: string | null;
+            /**
              * Resamples
              * @description Bootstrap draws. Default 10000.
              * @default 10000
@@ -2460,6 +2480,12 @@ export interface components {
              * @description Annual risk-free override.
              */
             risk_free?: number | null;
+            /**
+             * Sample Per Quarter
+             * @description Outcome-blind candidates per quarter. Zero: census; no replacement for missing data.
+             * @default 150
+             */
+            sample_per_quarter: number;
             /**
              * Sectors
              * @description GICS sectors, comma separated. Default all.
@@ -2484,8 +2510,8 @@ export interface components {
             tickers?: string[] | null;
             /**
              * Trials
-             * @description Trials for a search. Default 100.
-             * @default 100
+             * @description Trial attempts including baseline. Default 1; pass a budget for a search.
+             * @default 1
              */
             trials: number;
             /**
@@ -2501,8 +2527,8 @@ export interface components {
             version?: number | null;
             /**
              * Workers
-             * @description Parallel loaders. Default 8.
-             * @default 8
+             * @description Sequential loading preserves hard quote-budget and checkpoint order.
+             * @default 1
              */
             workers: number;
         };
@@ -3605,8 +3631,8 @@ export interface components {
             trial?: number | null;
             /**
              * Workers
-             * @description Parallel loaders. Default 8.
-             * @default 8
+             * @description Sequential loading preserves hard quote-budget and checkpoint order.
+             * @default 1
              */
             workers: number;
         };
