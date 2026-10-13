@@ -47,7 +47,7 @@ def test_every_table_is_cache_or_user_owned() -> None:
 
 
 def test_options_migration_is_the_latest_and_upgrades_the_prior_schema(tmp_path: Path) -> None:
-    assert MIGRATIONS[-1].name == "options-operational" and CURRENT_VERSION == 4
+    assert MIGRATIONS[3].name == "options-operational" and CURRENT_VERSION >= 4
     path = tmp_path / "v3.db"
     conn = sqlite3.connect(path)
     conn.executescript((FIXTURES / "v3.sql").read_text(encoding="utf-8"))

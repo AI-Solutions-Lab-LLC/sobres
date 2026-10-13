@@ -18,7 +18,24 @@ from tests.conftest import SENTINEL_KEY
 
 # One runnable, offline invocation per command. A new command must add an entry
 # here or ``test_every_command_has_a_sample`` fails.
+BT_ADD = ["backtest", "strategy", "add", "strategies/bracket-call-v1.toml"]
+BT_RUN = [
+    "backtest", "run", "bracket-call-v1", "--start", "2025-06-01", "--end", "2026-09-30",
+    "--index", "all", "--tickers", "ALFA", "BRVO", "--holdout-seasons", "1", "--min-trades", "1",
+    "--resamples", "100", "--workers", "1",
+    "--data-mode", "retrospective", "--sample-per-quarter", "0", "--max-requests", "100000",
+]  # fmt: skip
 SAMPLE_ARGS: dict[str, list[str]] = {
+    "backtest.strategy.add": ["backtest", "strategy", "add", "strategies/bracket-call-v1.toml"],
+    "backtest.strategy.list": ["backtest", "strategy", "list"],
+    "backtest.strategy.show": ["backtest", "strategy", "show", "bracket-call-v1"],
+    "backtest.strategy.retire": ["backtest", "strategy", "retire", "bracket-call-v1"],
+    "backtest.run": [*BT_RUN],
+    "backtest.runs": ["backtest", "runs"],
+    "backtest.report": ["backtest", "report", "{bt_run}"],
+    "backtest.sample_size": ["backtest", "sample-size", "{bt_run}"],
+    "backtest.trades": ["backtest", "trades", "{bt_run}"],
+    "backtest.holdout": ["backtest", "holdout", "{bt_run}", "--trial", "0"],
     "analyze.factors": [
         "analyze",
         "factors",
@@ -453,6 +470,19 @@ SAMPLE_ARGS: dict[str, list[str]] = {
 }
 # Commands whose sample needs state that an earlier command creates.
 PREPARE: dict[str, list[list[str]]] = {
+    **{
+        name: [BT_ADD]
+        for name in (
+            "backtest.strategy.show",
+            "backtest.strategy.retire",
+            "backtest.run",
+            "backtest.runs",
+            "backtest.report",
+            "backtest.sample_size",
+            "backtest.trades",
+            "backtest.holdout",
+        )
+    },
     "options.threshold.set": [["options", "score", "--end", "2026-09-01"]],
     "options.evaluate": [["options", "sweep", "--end", "2026-09-01", "--resamples", "50"]],
     "cache.clear": [["data", "prices", "AAPL", "--start", "2020-01-01", "--end", "2020-01-31"]],
@@ -593,10 +623,17 @@ def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
     for prep in PREPARE.get(name, []):
         cli(*_with_plan(prep, cli), env_extra=ENV)
     args = _with_plan(list(SAMPLE_ARGS[name]), cli)
+    if name == "backtest.run":
+        args += ["--out", str(tmp_path / "backtest")]
     if any("{run}" in a for a in args):
         out = cli(*RUN_SAMPLE, env_extra=ENV)
         run_id = out.stderr.split("saved run ")[1].split(" ")[0]
         args = [a.replace("{run}", run_id) for a in args]
+    if any("{bt_run}" in a for a in args):
+        out = cli(*BT_RUN, "--out", str(tmp_path / "backtest"), "--format", "json", env_extra=ENV)
+        assert out.exit_code == 0, out.stderr
+        bt_run = json.loads(out.stdout)["run_id"]
+        args = [a.replace("{bt_run}", bt_run) for a in args]
     if any("{tmp}" in a for a in args):
         target = tmp_path / "exports"
         if target.exists():
@@ -636,6 +673,11 @@ def _no_pypi(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
 
 
 VOLATILE_KEYS = {
+    "requests",  # provider attempts differ with warm caches, including quarter checkpoints
+    "trial_id",  # reservation identity, not candidate parameters
+    "run_id",
+    "report_path",
+    "report_sha256",
     "intent_id",
     "event_id",
     "artifact",
@@ -658,6 +700,9 @@ VOLATILE_KEYS = {
     "run",
 }
 STATEFUL = {
+    "backtest.run",
+    "backtest.holdout",
+    "backtest.strategy.retire",
     "trade.close",
     "trade.execute",
     "trade.status",
@@ -737,13 +782,23 @@ def test_stdout_identical_across_log_levels_and_tracing(
 ) -> None:
     cmd = next(c for c in all_commands() if c.name == name)
 
-    def args() -> list[str]:
-        sample = _prepare(name, cli, tmp_path)
-        return [*sample, "--format", "json"] if cmd.emits_data else sample
+    def once(index: int, *flags: str, tracing: bool = False) -> Any:
+        def bound(*args: str, env_extra: dict[str, str] | None = None) -> Any:
+            extra = dict(env_extra or {})
+            if name == "backtest.holdout":
+                # Every comparison needs the same untouched exposure state. Repeating
+                # on one database correctly contaminates subsequent experiments.
+                extra["SOBRES_DB_URL"] = f"sqlite:///{tmp_path / f'holdout-{index}.db'}"
+            return cli(*args, env_extra=extra)
 
-    quiet = cli(*args(), env_extra=ENV)
-    loud = cli("-vv", *args(), env_extra=ENV)
-    traced = cli(*args(), env_extra={**ENV, "OTEL_TRACES_EXPORTER": "console"})
+        sample = _prepare(name, bound, tmp_path)
+        arguments = [*sample, "--format", "json"] if cmd.emits_data else sample
+        extra = {**ENV, **({"OTEL_TRACES_EXPORTER": "console"} if tracing else {})}
+        return bound(*flags, *arguments, env_extra=extra)
+
+    quiet = once(0)
+    loud = once(1, "-vv")
+    traced = once(2, tracing=True)
     assert quiet.exit_code == loud.exit_code == traced.exit_code == 0
     assert _strip_volatile(quiet.stdout) == _strip_volatile(loud.stdout)
     assert _strip_volatile(quiet.stdout) == _strip_volatile(traced.stdout)

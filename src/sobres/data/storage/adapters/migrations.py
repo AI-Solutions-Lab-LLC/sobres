@@ -68,11 +68,25 @@ def _v4_options_operational(conn: Any) -> None:
     )
 
 
+def _v5_backtesting(conn: Any) -> None:
+    """0030: named strategies, backtest runs, optimizer trials and simulated trades."""
+    schema.metadata.create_all(
+        conn,
+        tables=[
+            schema.backtesting_strategies,
+            schema.backtest_run,
+            schema.backtest_trial,
+            schema.backtest_trade,
+        ],
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial-cache-and-kv", _v1_initial),
     Migration(2, "application-state", _v2_application_state),
     Migration(3, "trading-records", _v3_trading_records),
     Migration(4, "options-operational", _v4_options_operational),
+    Migration(5, "backtesting", _v5_backtesting),
 )
 
 CURRENT_VERSION = MIGRATIONS[-1].version

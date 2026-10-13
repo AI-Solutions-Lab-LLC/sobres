@@ -147,7 +147,6 @@ _COLUMNS_BACKTEST = ["event", "ticker", "season", "release", "entry", "exit", "c
 _COLUMNS_SWEEP = ["cell", "entry", "exit", "stop", "target", "expiry", "spread", "n", "mean_return_on_debit"]  # noqa: E501
 _COLUMNS_SCORE = ["section", "name", "weight", "mean_value", "unavailable_events", "decile", "n", "score_min", "score_max", "median_return", "mean_return", "hit_rate"]  # noqa: E501
 # fmt: on
-TECH = "Information Technology"
 _NY = ZoneInfo("America/New_York")
 
 # --------------------------------------------------------------------------- #
@@ -211,9 +210,12 @@ _INDEX = (
     "Ignored when --tickers is given. Membership is as of the file date, not point-in-time."
 )
 _DIVERSIFIER = (
-    "A second sector to admit besides Information Technology. Default none: no sector "
-    "hedge until you have run `options hedge-sector`. The sector is a diversifier, not "
-    "a hedge, unless its measured beta to technology is negative over that report."
+    "Deprecated (0030): every GICS sector is admitted by default, so this flag changes "
+    "nothing and logs a warning. Use --sectors to filter. Default none."
+)
+_SECTORS = (
+    'GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). '
+    "Default all: every one of the eleven sectors, no sector is required (0030)."
 )
 _THRESHOLD = (
     "Score at or above which a candidate is marked above_threshold. Default 0.60 (or the "
@@ -281,6 +283,7 @@ class RegimeParams(Params):
 
 class SectorParams(Params):
     diversifier_sector: str = Field(default="none", description=_DIVERSIFIER)
+    sectors: str = Field(default="all", description=_SECTORS)
     market: Literal["us", "any"] = Field(default="us", description=_MARKET)
     index: Literal["nasdaq100", "sp500", "all"] = Field(default="nasdaq100", description=_INDEX)
 
@@ -295,11 +298,41 @@ class SectorParams(Params):
             raise ValueError(
                 f"--diversifier-sector must be none or one of: {', '.join(GICS_SECTORS)}"
             )
-        if match == TECH:
-            raise ValueError(
-                "--diversifier-sector must be a sector other than Information Technology"
-            )
         return match
+
+    @field_validator("sectors")
+    @classmethod
+    def _known_sectors(cls, value: str) -> str:
+        return ",".join(parse_sectors(value)) if value.strip().lower() != "all" else "all"
+
+
+def parse_sectors(value: str) -> tuple[str, ...]:
+    """``all`` or a comma-separated list of GICS sector names, matched case-insensitively."""
+    text = value.strip()
+    if text.lower() == "all":
+        return tuple(GICS_SECTORS)
+    found: list[str] = []
+    for part in (t.strip() for t in text.split(",") if t.strip()):
+        match = next((s for s in GICS_SECTORS if s.lower() == part.lower()), None)
+        if match is None:
+            raise ValueError(f"--sectors: {part!r} is not one of: {', '.join(GICS_SECTORS)}")
+        if match not in found:
+            found.append(match)
+    if not found:
+        raise ValueError("--sectors needs at least one sector, or all")
+    return tuple(found)
+
+
+def sector_filter(p: SectorParams, ctx: Context) -> str:
+    """The ``--sectors`` value in effect; a deprecated ``--diversifier-sector`` only warns."""
+    if p.diversifier_sector != "none":
+        ctx.log.warning(
+            "options.deprecated_flag",
+            flag="--diversifier-sector",
+            value=p.diversifier_sector,
+            note="every sector is admitted by default (0030); use --sectors to filter",
+        )
+    return p.sectors
 
 
 class WindowParams(Params):
@@ -436,8 +469,8 @@ def parameter_line(p: dict[str, Any]) -> str:
         parts.append(f"sizing {sizing}")
     if "training" in p:
         parts.append(f"training {p['training']} from {p['regime_start']}")
-    if "diversifier_sector" in p:
-        parts.append(f"diversifier sector {p['diversifier_sector']}")
+    if "sectors" in p:
+        parts.append(f"sectors {p['sectors']}")
     if "market" in p:
         parts.append(f"market {p['market']}")
     if "index" in p:
@@ -467,6 +500,7 @@ def _regime_parameters(p: RegimeParams, sector: SectorParams) -> dict[str, Any]:
         "training": p.training,
         "regime_start": p.regime_start.isoformat(),
         "diversifier_sector": sector.diversifier_sector,
+        "sectors": sector.sectors,
         "market": sector.market,
         "index": sector.index,
     }
@@ -502,7 +536,7 @@ def _universe_config(
     cap_min: float = CAP_MIN,
     cap_max: float | None = CAP_MAX,
 ) -> UniverseConfig:
-    sectors = DEFAULT_SECTORS if sector == "none" else (*DEFAULT_SECTORS, sector)
+    sectors = DEFAULT_SECTORS if sector in ("all", "none") else parse_sectors(sector)
     return UniverseConfig(cap_min, cap_max, sectors, history_start, us_only=market == "us")
 
 
@@ -912,7 +946,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         last = getattr(source, "last_refusal", None)
         if last is not None:
             raise last
-    cfg = _universe_config(p.diversifier_sector, DEFAULT_REGIME_START, p.market)
+    cfg = _universe_config(sector_filter(p, ctx), DEFAULT_REGIME_START, p.market)
     cfg = replace(cfg, cap_min=p.cap_min, cap_max=None if p.no_cap_ceiling else p.cap_max)
     resolved = resolve_universe(members, cfg)
     by_id = {m.security_id: m for m in members}
@@ -977,6 +1011,7 @@ def universe(p: OptionsUniverseParams, ctx: Context) -> OptionsUniverseTable:
         columns=_COLUMNS_UNIVERSE,
         parameters={
             "diversifier_sector": p.diversifier_sector,
+            "sectors": p.sectors,
             "market": p.market,
             "index": p.index,
         },
@@ -1645,7 +1680,7 @@ def _run_scan(p: OptionsScanParams, ctx: Context) -> tuple[OptionsScanTable, lis
         start=history,
         end=last,
         tickers=p.tickers,
-        sector=p.diversifier_sector,
+        sector=sector_filter(p, ctx),
         history_start=history,
         market=p.market,
         index=p.index,
@@ -1841,7 +1876,7 @@ def backtest(p: OptionsBacktestParams, ctx: Context) -> OptionsBacktestTable:
         start=start,
         end=end,
         tickers=p.tickers,
-        sector=p.diversifier_sector,
+        sector=sector_filter(p, ctx),
         history_start=history,
         market=p.market,
         index=p.index,
@@ -2078,7 +2113,7 @@ def sweep(p: OptionsSweepParams, ctx: Context) -> OptionsSweepTable:
         start=start,
         end=end,
         tickers=p.tickers,
-        sector=p.diversifier_sector,
+        sector=sector_filter(p, ctx),
         history_start=history,
         market=p.market,
         index=p.index,
@@ -2252,7 +2287,7 @@ def score(p: OptionsScoreParams, ctx: Context) -> OptionsScoreTable:
         start=start,
         end=end,
         tickers=p.tickers,
-        sector=p.diversifier_sector,
+        sector=sector_filter(p, ctx),
         history_start=history,
         market=p.market,
         index=p.index,

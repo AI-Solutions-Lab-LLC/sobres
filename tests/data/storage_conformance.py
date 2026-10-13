@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import threading
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -714,3 +715,69 @@ class OptionsOperationalConformance:
         assert storage.recommendations.current("XYZ", "2026Q3") is not None
         assert storage.paper_positions.get("p1") is not None
         assert storage.job_leases.lease("j1") is not None
+
+
+class BacktestConformance:
+    """Repositories added by 0030; every backend must satisfy the same contract."""
+
+    @staticmethod
+    def _strategy(version: int = 1, n: int = 10) -> Any:
+        from sobres.data.storage.base import BacktestStrategyRecord
+
+        return BacktestStrategyRecord(
+            id=f"s{version}", name="bracket-call-v1", version=version, kind="bracket-call",
+            instrument="option", title="t", description="d", spec_text="x",
+            spec_sha256="h", params=tuple((f"p{i}", str(i)) for i in range(n)),
+            param_space={"p0": [0, 1]},
+        )  # fmt: skip
+
+    def test_bh4_backtest_repositories_round_trip(self, storage: Storage) -> None:
+        from sobres.data.storage.base import (
+            BacktestRunRecord,
+            BacktestTradeRecord,
+            BacktestTrialRecord,
+        )
+
+        saved = storage.backtests.add_strategy(self._strategy())
+        assert saved.params[9] == ("p9", "9") and saved.created_at is not None
+        with pytest.raises(StorageConflictError):
+            storage.backtests.add_strategy(self._strategy())
+        storage.backtests.add_strategy(self._strategy(2, n=3))
+        assert storage.backtests.get_strategy("bracket-call-v1").version == 2  # type: ignore[union-attr]
+        assert storage.backtests.get_strategy("bracket-call-v1", 1).params == saved.params  # type: ignore[union-attr]
+        run = BacktestRunRecord(
+            id="r1", strategy_id="s1", status="complete", started_at=datetime.now(UTC),
+            window_start=date(2024, 1, 1), window_end=date(2025, 12, 31), seed=7,
+            optimizer="grid", objective="mean_return_lcb", n_trials=1, data_fingerprint="f",
+            sobres_version="v", git_sha="g", selection_seasons=("2024Q1",),
+            holdout_seasons=("2025Q4",), summary={"mean": 0.1},
+        )  # fmt: skip
+        trial = BacktestTrialRecord(
+            id="t1", run_id="r1", number=0, split="selection", state="complete",
+            params=(("leg", "bracket"),), n_events=2, n_trades=3,
+            values={"mean_return": 0.1, "p95": 0.9}, metrics={"x": 1},
+        )  # fmt: skip
+        trade = BacktestTradeRecord(
+            id="tr1", trial_id="t1", event_id="E", ticker="E", release_date=date(2024, 2, 1),
+            season="2024Q1", leg="ITM", contract="O:E", cutoff_date=date(2024, 1, 15),
+            status="resolved", fees=1.3, net_pnl=68.7, return_on_debit=0.2855,
+        )  # fmt: skip
+        storage.backtests.save_run(run, [trial], [trade])
+        got = storage.backtests.get_run("r1")
+        assert got is not None and got.holdout_seasons == ("2025Q4",) and got.seed == 7
+        trials = storage.backtests.trials("r1")
+        assert trials[0].values["p95"] == 0.9 and trials[0].values["p05"] is None
+        assert trials[0].params == (("leg", "bracket"),)
+        assert storage.backtests.trades("t1")[0].net_pnl == 68.7
+        from dataclasses import replace
+
+        storage.backtests.update_run(replace(got, holdout_contaminated=True))
+        assert storage.backtests.get_run("r1").holdout_contaminated  # type: ignore[union-attr]
+        assert storage.backtests.retire_strategy("bracket-call-v1") == 2
+        assert storage.backtests.list_strategies() == []
+
+    def test_bh5_cache_clear_keeps_backtest_rows(self, storage: Storage) -> None:
+        """Scenario: BH5 Cache clear keeps backtests."""
+        storage.backtests.add_strategy(self._strategy())
+        storage.observations.clear_observations()
+        assert storage.backtests.get_strategy("bracket-call-v1") is not None

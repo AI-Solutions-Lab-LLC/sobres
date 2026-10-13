@@ -57,6 +57,7 @@ EXTRAS: dict[str, tuple[str, ...]] = {
     "opt": ("cvxpy",),
     "otel": ("opentelemetry.sdk",),
     "web": ("fastapi", "uvicorn"),
+    "backtest": ("optuna",),
 }
 
 

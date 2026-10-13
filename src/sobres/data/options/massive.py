@@ -46,6 +46,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from sobres.core.errors import ConfigurationError, ProviderError
+from sobres.core.options.calendar import nyse_calendar
 from sobres.core.options.models import EarningsEventVersion, OptionContract, OptionQuote
 from sobres.data.massive import BASE_URL, OBTAIN_URL
 from sobres.data.options.base import (
@@ -248,7 +249,7 @@ class _MassiveClient:
 
 
 def _close_ns(session: date) -> int:
-    close = datetime.combine(session, MARKET_CLOSE, tzinfo=NEW_YORK)
+    close = nyse_calendar([session.year]).close_at(session)
     return int(close.timestamp()) * 1_000_000_000
 
 

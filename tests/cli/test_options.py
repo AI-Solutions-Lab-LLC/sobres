@@ -27,8 +27,24 @@ Cli = Callable[..., Any]
 END = "2026-09-01"
 
 
+# The synthetic world has three Information Technology names and one Health Care name. These
+# tests were written for the technology-only universe of 0018; since 0030 every sector is
+# admitted by default, so they pin the old universe with --sectors to keep proving the same
+# behavior. The all-sector default has its own tests (BH1, BH2).
+TECH_ONLY = ("--sectors", "Information Technology")
+SECTOR_COMMANDS = {"universe", "scan", "backtest", "sweep", "score", "publish"}
+
+
 def _json(cli: Cli, *args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    result = cli(*args, "--format", "json", env_extra=env)
+    pinned = (
+        TECH_ONLY
+        if len(args) > 1
+        and args[0] == "options"
+        and args[1] in SECTOR_COMMANDS
+        and "--sectors" not in args
+        else ()
+    )
+    result = cli(*args, *pinned, "--format", "json", env_extra=env)
     assert result.exit_code == 0, result.stderr
     return json.loads(result.stdout)  # type: ignore[no-any-return]
 
@@ -88,15 +104,40 @@ def test_universe_counts_admitted_and_excluded_names(cli: Cli) -> None:
     assert doc["band_counts"] == {"200B": 3, "500B": 3, "no_ceiling": 3}
 
 
-def test_universe_admits_a_named_diversifier_sector_and_lists_unknown_names(cli: Cli) -> None:
+def test_universe_admits_named_sectors_and_lists_unknown_names(cli: Cli) -> None:
     doc = _json(
-        cli, "options", "universe", "--as-of", "2026-05-01", "--diversifier-sector", "health care",
-        "--tickers", "ALFA", "DLTA", "ZZZZ",
+        cli, "options", "universe", "--as-of", "2026-05-01",
+        "--sectors", "information technology,health care", "--tickers", "ALFA", "DLTA", "ZZZZ",
     )  # fmt: skip
     by = {r["ticker"]: r for r in _rows(doc)}
     assert by["DLTA"]["status"] == "included" and by["DLTA"]["sector"] == "Health Care"
     assert by["ZZZZ"]["status"] == "unavailable" and by["ZZZZ"]["reason"] == "no_cap_or_sector"
-    assert doc["parameters"]["diversifier_sector"] == "Health Care"
+    assert doc["parameters"]["sectors"] == "Information Technology,Health Care"
+
+
+def test_bh1_default_universe_admits_every_sector(cli: Cli) -> None:
+    """Scenario: BH1 Every sector by default."""
+    result = cli("options", "universe", "--as-of", "2026-05-01", "--format", "json")
+    assert result.exit_code == 0, result.stderr
+    doc = json.loads(result.stdout)
+    by = {r["ticker"]: r for r in _rows(doc)}
+    assert by["DLTA"]["status"] == "included" and by["DLTA"]["sector"] == "Health Care"
+    assert "sector_excluded" not in doc["coverage"]
+    assert doc["parameters"]["sectors"] == "all"
+    only = _json(cli, "options", "universe", "--as-of", "2026-05-01", "--sectors", "Health Care")
+    assert {r["ticker"] for r in _rows(only) if r["status"] == "included"} == {"DLTA"}
+
+
+def test_bh2_deprecated_sector_flags_warn_and_change_nothing(cli: Cli) -> None:
+    """Scenario: BH2 Deprecated sector flags."""
+    plain = cli("options", "universe", "--as-of", "2026-05-01", "--format", "json")
+    flagged = cli(
+        "options", "universe", "--as-of", "2026-05-01", "--diversifier-sector", "energy",
+        "--format", "json",
+    )  # fmt: skip
+    assert plain.exit_code == flagged.exit_code == 0, flagged.stderr
+    assert _rows(json.loads(plain.stdout)) == _rows(json.loads(flagged.stdout))
+    assert "deprecated" in flagged.stderr
 
 
 def test_universe_cap_band_is_a_parameter(cli: Cli) -> None:
@@ -277,7 +318,7 @@ def test_eo23_default_parameters_are_printed_with_every_result(cli: Cli) -> None
     line = next(x for x in table.stdout.splitlines() if x.startswith("parameters:"))
     assert "sleeve $5,000 (0.05 of $100,000)" in line
     assert "per-name cap 5%" in line and "training current-regime from 2025-01-20" in line
-    assert "diversifier sector none" in line and "threshold 0.60 (uncalibrated)" in line
+    assert "sectors all" in line and "threshold 0.60 (uncalibrated)" in line
 
 
 # --- backtest ----------------------------------------------------------------------
@@ -1065,13 +1106,15 @@ def test_scan_fetches_forward_then_history_for_admitted_names_only(
 ) -> None:
     """EC6: two fetches; the history call names only the names the universe admitted."""
     ctx, recording = _recorded(make_context)
-    table = _scan(ctx, as_of=date(2026, 7, 24), tickers=["ALFA", "BRVO", "DLTA"])
+    table = _scan(
+        ctx, as_of=date(2026, 7, 24), tickers=["ALFA", "BRVO", "DLTA"], sectors=TECH_ONLY[1]
+    )
     assert len(recording.calls) == 2
     (f_start, f_end, f_names), (h_start, h_end, h_names) = recording.calls
     assert (f_start, f_end) == (date(2026, 7, 25), date(2026, 8, 21))
     assert f_names == ["ALFA", "BRVO", "DLTA"]
     assert (h_start, h_end) == (date(2025, 1, 20), date(2026, 7, 24))
-    assert h_names == ["ALFA", "BRVO"]  # DLTA is a sector the default universe excludes
+    assert h_names == ["ALFA", "BRVO"]  # DLTA is a sector --sectors excludes
     assert table.parameters["history_names"] == 2
 
 
