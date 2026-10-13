@@ -1,0 +1,39 @@
+{
+  "provenance": {
+    "provider": null,
+    "field": null,
+    "return_kind": null,
+    "currency": null,
+    "start": null,
+    "end": null,
+    "cache": null,
+    "fetched_at": null,
+    "flags": [],
+    "notes": []
+  },
+  "rows": [],
+  "columns": [
+    "Ticker",
+    "Last Closing Price",
+    "Earnings Date",
+    "Before Open/ After Close",
+    "Call Description",
+    "Purchase Price",
+    "IV at Purchase",
+    "Target IV",
+    "Current Price",
+    "Current IV",
+    "IV Source",
+    "Notes"
+  ],
+  "parameters": {},
+  "label": "research",
+  "notes": [
+    "paper positions are entries you marked by hand; they are not a broker account, and no order was sent",
+    "no open paper positions on 2026-10-12"
+  ],
+  "run_date": "2026-10-12",
+  "details": [],
+  "file": "runs/options-scan-report/2026-10-12 - Position Tracker.xlsx",
+  "empty": true
+}
