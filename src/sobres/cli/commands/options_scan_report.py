@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -29,6 +29,7 @@ from sobres.cli.commands.options import (
     _progress,
     _short,
     _universe_config,
+    sector_filter,
 )
 from sobres.cli.context import Context
 from sobres.cli.excel import (
@@ -90,7 +91,6 @@ from sobres.core.options.strategy import ChainQuote, select_contract, select_exp
 from sobres.core.options.universe import CAP_MAX, CAP_MIN
 from sobres.data.options.base import RequestBudget
 from sobres.data.options.research import STRIKE_BAND, _nearest_strikes, group_versions
-from sobres.data.universe import GICS_SECTORS
 from sobres.registry import TickerList, register
 
 RELEASE_WINDOW_FROM_DAYS = 9
@@ -157,10 +157,8 @@ class OptionsScanReportParams(SectorParams):
     all_sectors: bool = Field(
         default=False,
         description=(
-            "Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 "
-            "universe, Information Technology plus any --diversifier-sector. The US listing "
-            "gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for "
-            "every listed name. Refused with --diversifier-sector."
+            "Deprecated (0030): every GICS sector is admitted by default, so this flag "
+            "changes nothing and logs a warning. Use --sectors to filter."
         ),
     )
     regime_start: date = Field(default=DEFAULT_REGIME_START, description=_REGIME)
@@ -172,8 +170,6 @@ class OptionsScanReportParams(SectorParams):
     def _report_rules(self) -> OptionsScanReportParams:
         if self.overwrite and self.out is None:
             raise ValueError("--overwrite requires --out")
-        if self.all_sectors and self.diversifier_sector != "none":
-            raise ValueError("--all-sectors already admits every sector; drop --diversifier-sector")
         if not self.no_cap_ceiling and self.cap_max < self.cap_min:
             raise ValueError("--cap-max must not be below --cap-min")
         if self.as_of is not None:
@@ -704,15 +700,19 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         notes.append(members_of.note())
     elif p.tickers is not None and p.index != "all":
         notes.append(f"--tickers given; --index not applied (would have been {p.index})")
+    if p.all_sectors:
+        ctx.log.warning(
+            "options.deprecated_flag",
+            flag="--all-sectors",
+            note="every sector is admitted by default (0030); use --sectors to filter",
+        )
     universe = _universe_config(
-        p.diversifier_sector,
+        sector_filter(p, ctx),
         p.regime_start,
         p.market,
         p.cap_min,
         None if p.no_cap_ceiling else p.cap_max,
     )
-    if p.all_sectors:
-        universe = replace(universe, sectors=tuple(GICS_SECTORS))
     names = sorted({e.security_id for e in candidates})
     included: dict[str, UniverseMember] = {}
     universe_excluded: dict[str, str] = {}
@@ -823,7 +823,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         "market": p.market,
         "index": p.index,
         "regime_start": p.regime_start.isoformat(),
-        "sectors": "all" if p.all_sectors else "default",
+        "sectors": p.sectors,
         "calendar_version": CALENDAR_VERSION,
         "expiry_rule": "after_10bd",
         "day_count": "Act/252",

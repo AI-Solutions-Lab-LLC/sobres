@@ -70,10 +70,23 @@ def _v4_options_operational(conn: Any) -> None:
     )
 
 
-def _v5_position_ivs(conn: Any) -> None:
+def _v5_backtesting(conn: Any) -> None:
+    """0030: named strategies, backtest runs, optimizer trials and simulated trades."""
+    schema.metadata.create_all(
+        conn,
+        tables=[
+            schema.backtesting_strategies,
+            schema.backtest_run,
+            schema.backtest_trial,
+            schema.backtest_trade,
+        ],
+    )
+
+
+def _v6_position_ivs(conn: Any) -> None:
     """0029: IV at purchase, target IV and the reason either is missing, on paper positions.
 
-    A database created at version 4 by this release already has the columns (version 4
+    A database created by this release already has the columns (version 4
     creates the table from the current metadata), so only the missing ones are added.
     ``ALTER TABLE ... ADD COLUMN`` with a nullable column is portable across SQLite,
     PostgreSQL and DuckDB.
@@ -93,7 +106,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(2, "application-state", _v2_application_state),
     Migration(3, "trading-records", _v3_trading_records),
     Migration(4, "options-operational", _v4_options_operational),
-    Migration(5, "paper-position-ivs", _v5_position_ivs),
+    Migration(5, "backtesting", _v5_backtesting),
+    Migration(6, "paper-position-ivs", _v6_position_ivs),
 )
 
 CURRENT_VERSION = MIGRATIONS[-1].version

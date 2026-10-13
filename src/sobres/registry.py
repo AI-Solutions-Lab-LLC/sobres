@@ -160,6 +160,11 @@ GROUP_HELP: dict[str, str] = {
         "Research only, paper sleeve."
     ),
     "position": "Paper positions you mark by hand. Never a broker order or account.",
+    "backtest": (
+        "Named strategies replayed over history: statistics, sample size, search, held-out "
+        "seasons, markdown reports. Research only."
+    ),
+    "strategy": "Store, list, show and retire named backtest strategies.",
     "threshold": "The score threshold. Terminal only; records who set it and why.",
     "optimize": "Markowitz weights, the efficient frontier, a walk-forward backtest, a risk panel.",
     "portfolio": "Save, list, show and delete named portfolios.",

@@ -417,6 +417,284 @@
         "title": "BacktestParams",
         "type": "object"
       },
+      "BacktestRunParams": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 200000000000.0,
+            "description": "Market-cap ceiling. Default 200e9.",
+            "title": "Cap Max"
+          },
+          "cap_min": {
+            "default": 5000000000.0,
+            "description": "Market-cap floor. Default 5e9.",
+            "title": "Cap Min",
+            "type": "number"
+          },
+          "data_mode": {
+            "default": "strict",
+            "description": "Strict requires historical constituent/cap/sector and earnings vintages. Current providers need explicit retrospective mode.",
+            "enum": [
+              "strict",
+              "retrospective"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last release date. Default: today.",
+            "title": "End"
+          },
+          "holdout_seasons": {
+            "default": 2,
+            "description": "Latest seasons kept from the search. Default 2.",
+            "minimum": 0.0,
+            "title": "Holdout Seasons",
+            "type": "integer"
+          },
+          "index": {
+            "default": "sp500",
+            "description": "Index the universe starts from. Default sp500: about 500 names across every sector, so a few years give well over 500 events. Membership is today's list.",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
+          "keep_trades": {
+            "default": "all",
+            "description": "Trades stored per trial. Default all, needed to regenerate the report.",
+            "enum": [
+              "all",
+              "best"
+            ],
+            "title": "Keep Trades",
+            "type": "string"
+          },
+          "market": {
+            "default": "us",
+            "description": "Listing venues. Default us.",
+            "enum": [
+              "us",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "max_events": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated: rejected because the first N events is a biased sample. Use --sample-per-quarter.",
+            "title": "Max Events"
+          },
+          "max_requests": {
+            "default": 1000,
+            "description": "Option quote request cap, including warm-up and retries. Metadata calls are not yet metered.",
+            "minimum": 0.0,
+            "title": "Max Requests",
+            "type": "integer"
+          },
+          "min_trades": {
+            "default": 200,
+            "description": "Resolved events a trial needs to be ranked. Default 200.",
+            "minimum": 1.0,
+            "title": "Min Trades",
+            "type": "integer"
+          },
+          "monitor": {
+            "default": "futility",
+            "description": "Quarterly progress and deterministic feasibility stopping. Statistical e-process requires a validated portfolio series; never uses event returns.",
+            "enum": [
+              "off",
+              "futility",
+              "both"
+            ],
+            "title": "Monitor",
+            "type": "string"
+          },
+          "name": {
+            "description": "Stored strategy name (add it first).",
+            "positional": true,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "default": "mean_return_lcb",
+            "description": "What the search maximizes. Default mean_return_lcb: the 10th percentile of the bootstrap mean return, so a lucky few trades do not win.",
+            "title": "Objective",
+            "type": "string"
+          },
+          "optimizer": {
+            "default": "none",
+            "description": "Search. Default none: the strategy as stored, one trial. optuna needs pip install \"sobres[backtest]\".",
+            "enum": [
+              "none",
+              "grid",
+              "random",
+              "optuna"
+            ],
+            "title": "Optimizer",
+            "type": "string"
+          },
+          "out": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Directory for the markdown report. Default: the artifacts folder beside the database; from the sobres repo pass runs/backtest.",
+            "title": "Out"
+          },
+          "replay_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replay a retained selection snapshot without provider calls; the source frame, weights and split remain frozen.",
+            "title": "Replay Run"
+          },
+          "resamples": {
+            "default": 10000,
+            "description": "Bootstrap draws. Default 10000.",
+            "minimum": 100.0,
+            "title": "Resamples",
+            "type": "integer"
+          },
+          "risk_free": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annual risk-free override.",
+            "title": "Risk Free"
+          },
+          "sample_per_quarter": {
+            "default": 150,
+            "description": "Outcome-blind candidates per quarter. Zero: census; no replacement for missing data.",
+            "minimum": 0.0,
+            "title": "Sample Per Quarter",
+            "type": "integer"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors, comma separated. Default all.",
+            "title": "Sectors",
+            "type": "string"
+          },
+          "seed": {
+            "default": 20261008,
+            "description": "Seed. Default 20261008.",
+            "title": "Seed",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First release date. Default: three years before --end, about twelve earnings seasons, enough for ten selection seasons and two held out.",
+            "title": "Start"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict to these tickers.",
+            "title": "Tickers"
+          },
+          "trials": {
+            "default": 1,
+            "description": "Trial attempts including baseline. Default 1; pass a budget for a search.",
+            "minimum": 1.0,
+            "title": "Trials",
+            "type": "integer"
+          },
+          "vary_costs": {
+            "default": false,
+            "description": "Let the search change cost assumptions (fill). Default off: every searched trial pays ask in and bid out; the as-is strategy is also scored at each other fill to show what the spread costs, and only ask/bid trials can be ranked best.",
+            "title": "Vary Costs",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy version. Default latest.",
+            "title": "Version"
+          },
+          "workers": {
+            "default": 1,
+            "description": "Sequential loading preserves hard quote-budget and checkpoint order.",
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BacktestRunParams",
+        "type": "object"
+      },
       "CacheClearParams": {
         "additionalProperties": false,
         "properties": {
@@ -2285,6 +2563,61 @@
         "title": "HistoryParams",
         "type": "object"
       },
+      "HoldoutParams": {
+        "additionalProperties": false,
+        "properties": {
+          "out": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Directory for the regenerated report.",
+            "title": "Out"
+          },
+          "reopen": {
+            "default": false,
+            "description": "Open the held-out seasons again. Every artifact is then stamped holdout-contaminated. Default off: they open once.",
+            "title": "Reopen",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "Run id (see `sobres backtest runs`).",
+            "positional": true,
+            "title": "Run",
+            "type": "string"
+          },
+          "trial": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trial to test. Default: the best.",
+            "title": "Trial"
+          },
+          "workers": {
+            "default": 1,
+            "description": "Sequential loading preserves hard quote-budget and checkpoint order.",
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "HoldoutParams",
+        "type": "object"
+      },
       "HouseParams": {
         "additionalProperties": false,
         "properties": {
@@ -2807,7 +3140,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -2891,6 +3224,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -3500,7 +3839,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -3604,6 +3943,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -3863,7 +4208,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -3967,6 +4312,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "sizing": {
             "default": "fixed-cap",
@@ -4078,7 +4429,7 @@
         "properties": {
           "all_sectors": {
             "default": false,
-            "description": "Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter.",
             "title": "All Sectors",
             "type": "boolean"
           },
@@ -4111,7 +4462,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4180,6 +4531,12 @@
             "description": "Annual simple risk-free rate to use instead of the proxy. Default none: FRED DTB3 with a FRED key, else Ken French RF (keyless), the latest observation on or before the run date. Converted once to continuous compounding as ln(1 + y).",
             "title": "Risk Free"
           },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
+          },
           "tickers": {
             "anyOf": [
               {
@@ -4206,7 +4563,7 @@
         "properties": {
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4256,6 +4613,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "start": {
             "anyOf": [
@@ -4333,7 +4696,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4408,6 +4771,12 @@
             "description": "Record this run in the run history.",
             "title": "Save Run",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "seed": {
             "default": 20260928,
@@ -4565,7 +4934,7 @@
           },
           "diversifier_sector": {
             "default": "none",
-            "description": "A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.",
+            "description": "Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.",
             "title": "Diversifier Sector",
             "type": "string"
           },
@@ -4595,6 +4964,12 @@
             "description": "Admit any market cap above --cap-min. Default off.",
             "title": "No Cap Ceiling",
             "type": "boolean"
+          },
+          "sectors": {
+            "default": "all",
+            "description": "GICS sectors the universe admits, comma separated (e.g. \"Health Care,Energy\"). Default all: every one of the eleven sectors, no sector is required (0030).",
+            "title": "Sectors",
+            "type": "string"
           },
           "tickers": {
             "anyOf": [
@@ -5040,6 +5415,35 @@
         "title": "RelativeParams",
         "type": "object"
       },
+      "ReportParams": {
+        "additionalProperties": false,
+        "properties": {
+          "out": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Directory. Default: the run's folder.",
+            "title": "Out"
+          },
+          "run": {
+            "description": "Run id (see `sobres backtest runs`).",
+            "positional": true,
+            "title": "Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "ReportParams",
+        "type": "object"
+      },
       "RetireParams": {
         "additionalProperties": false,
         "properties": {
@@ -5435,6 +5839,66 @@
         "title": "RunShowParams",
         "type": "object"
       },
+      "RunsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy name. Default: all.",
+            "positional": true,
+            "title": "Name"
+          }
+        },
+        "title": "RunsParams",
+        "type": "object"
+      },
+      "SampleSizeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "default": 0.05,
+            "description": "One-sided level. Default 0.05.",
+            "exclusiveMaximum": 0.5,
+            "exclusiveMinimum": 0.0,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "delta": {
+            "description": "Edges (mean return on debit) to size for. Default 0.02 0.05 0.10.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Delta",
+            "type": "array"
+          },
+          "power": {
+            "default": 0.8,
+            "description": "Power. Default 0.80.",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.5,
+            "title": "Power",
+            "type": "number"
+          },
+          "run": {
+            "description": "Run id (see `sobres backtest runs`).",
+            "positional": true,
+            "title": "Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "SampleSizeParams",
+        "type": "object"
+      },
       "ServeParams": {
         "additionalProperties": false,
         "properties": {
@@ -5553,6 +6017,86 @@
         "title": "StockParams",
         "type": "object"
       },
+      "StrategyAddParams": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "Strategy file (TOML) to store. See strategies/.",
+            "format": "path",
+            "positional": true,
+            "title": "File",
+            "type": "string"
+          },
+          "new_version": {
+            "default": false,
+            "description": "Store an edited file as the next version of an existing name. Default off: a changed file under a stored name is refused, so old results keep their file.",
+            "title": "New Version",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "StrategyAddParams",
+        "type": "object"
+      },
+      "StrategyListParams": {
+        "additionalProperties": false,
+        "properties": {
+          "include_retired": {
+            "default": false,
+            "description": "Also list retired strategies.",
+            "title": "Include Retired",
+            "type": "boolean"
+          }
+        },
+        "title": "StrategyListParams",
+        "type": "object"
+      },
+      "StrategyNameParams": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Strategy name.",
+            "positional": true,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version. Default: the latest.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StrategyNameParams",
+        "type": "object"
+      },
+      "StrategyRetireParams": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Strategy name. Every version is retired.",
+            "positional": true,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StrategyRetireParams",
+        "type": "object"
+      },
       "TokenRotateParams": {
         "additionalProperties": false,
         "properties": {
@@ -5570,6 +6114,39 @@
           }
         },
         "title": "TokenRotateParams",
+        "type": "object"
+      },
+      "TradesParams": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "description": "Run id (see `sobres backtest runs`).",
+            "positional": true,
+            "title": "Run",
+            "type": "string"
+          },
+          "split": {
+            "default": "selection",
+            "description": "Default selection.",
+            "enum": [
+              "selection",
+              "holdout"
+            ],
+            "title": "Split",
+            "type": "string"
+          },
+          "trial": {
+            "default": 0,
+            "description": "Trial number. Default 0, the as-is set.",
+            "minimum": 0.0,
+            "title": "Trial",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "TradesParams",
         "type": "object"
       },
       "UninstallParams": {
@@ -6016,6 +6593,406 @@
         "summary": "Logout",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/backtest/holdout": {
+      "post": {
+        "description": "Test one trial on the held-out seasons, once.",
+        "operationId": "backtest_holdout_api_v1_backtest_holdout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldoutParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test one trial on the held-out seasons, once.",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/api/v1/backtest/report": {
+      "post": {
+        "description": "Regenerate a run's markdown report from the stored rows.",
+        "operationId": "backtest_report_api_v1_backtest_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate a run's markdown report from the stored rows.",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/api/v1/backtest/run": {
+      "post": {
+        "description": "Replay a stored strategy over history: baseline, optional search, markdown report.",
+        "operationId": "backtest_run_api_v1_backtest_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRunParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay a stored strategy over history: baseline, optional search, markdown report.",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/api/v1/backtest/runs": {
+      "post": {
+        "description": "List backtest runs.",
+        "operationId": "backtest_runs_api_v1_backtest_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunsParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List backtest runs.",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/api/v1/backtest/sample_size": {
+      "post": {
+        "description": "Events needed for a given edge, from a run's baseline.",
+        "operationId": "backtest_sample_size_api_v1_backtest_sample_size_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleSizeParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events needed for a given edge, from a run's baseline.",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/api/v1/backtest/strategy/add": {
+      "post": {
+        "description": "Store a named strategy (file, hash, up to ten parameters) before it is tested.",
+        "operationId": "backtest_strategy_add_api_v1_backtest_strategy_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyAddParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Store a named strategy (file, hash, up to ten parameters) before it is tested.",
+        "tags": [
+          "backtest.strategy"
+        ]
+      }
+    },
+    "/api/v1/backtest/strategy/list": {
+      "post": {
+        "description": "List stored strategies.",
+        "operationId": "backtest_strategy_list_api_v1_backtest_strategy_list_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyListParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List stored strategies.",
+        "tags": [
+          "backtest.strategy"
+        ]
+      }
+    },
+    "/api/v1/backtest/strategy/retire": {
+      "post": {
+        "description": "Retire a strategy; its runs stay readable.",
+        "operationId": "backtest_strategy_retire_api_v1_backtest_strategy_retire_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyRetireParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire a strategy; its runs stay readable.",
+        "tags": [
+          "backtest.strategy"
+        ]
+      }
+    },
+    "/api/v1/backtest/strategy/show": {
+      "post": {
+        "description": "Show one strategy, its file and parameters.",
+        "operationId": "backtest_strategy_show_api_v1_backtest_strategy_show_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyNameParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Show one strategy, its file and parameters.",
+        "tags": [
+          "backtest.strategy"
+        ]
+      }
+    },
+    "/api/v1/backtest/trades": {
+      "post": {
+        "description": "Every simulated trade of one trial.",
+        "operationId": "backtest_trades_api_v1_backtest_trades_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradesParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Every simulated trade of one trial.",
+        "tags": [
+          "backtest"
         ]
       }
     },

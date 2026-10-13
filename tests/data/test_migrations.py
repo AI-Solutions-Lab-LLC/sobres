@@ -79,8 +79,8 @@ def test_fixture_database_migrates_to_current_intact(version: int, tmp_path: Pat
     assert backup_logs and backup_logs[0]["level"] == "warning"
 
 
-def test_v5_adds_position_ivs_as_null_to_older_rows(tmp_path: Path) -> None:
-    """0029: a position recorded before migration 5 keeps its row and reads NULL IVs."""
+def test_v6_adds_position_ivs_as_null_to_older_rows(tmp_path: Path) -> None:
+    """0029: a position recorded before migration 6 keeps its row and reads NULL IVs."""
     path = tmp_path / "v4.db"
     conn = sqlite3.connect(path)
     conn.executescript((FIXTURES / "v4.sql").read_text(encoding="utf-8"))

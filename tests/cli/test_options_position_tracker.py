@@ -51,6 +51,7 @@ RUN = date(2026, 10, 21)
 IV_PURCHASE = 0.4511
 IV_TARGET = 0.4731
 IV_CURRENT = 0.3981
+FOUR_PLACES = 5e-5  # the spec states the closed-form IVs to four decimals
 RAMPS = RampHistory("ok", (3.1, -0.4, 2.2), 2, 2.2, 3)
 
 
@@ -188,11 +189,11 @@ def test_pt3_ivs_saved_at_record_and_listed(
     """Scenario: PT3 Saved at record, shown by list."""
     ctx = _ctx(make_context, _world())
     recorded = _record(ctx).rows[0]
-    assert recorded["iv_at_purchase"] == pytest.approx(IV_PURCHASE, abs=5e-5)
-    assert recorded["target_iv"] == pytest.approx(IV_TARGET, abs=5e-5)
+    assert recorded["iv_at_purchase"] == pytest.approx(IV_PURCHASE, abs=FOUR_PLACES)
+    assert recorded["target_iv"] == pytest.approx(IV_TARGET, abs=FOUR_PLACES)
     assert recorded["iv_source"] == "recorded" and recorded["iv_note"] is None
     stored = ctx.storage.paper_positions.get(recorded["id"])
-    assert stored.iv_at_purchase == pytest.approx(IV_PURCHASE, abs=5e-5)
+    assert stored.iv_at_purchase == pytest.approx(IV_PURCHASE, abs=FOUR_PLACES)
     assert stored.target_iv - stored.iv_at_purchase == pytest.approx(0.022)
     from sobres.cli.commands.options import OptionsPositionListParams, position_list
 
@@ -235,10 +236,10 @@ def test_pt2_worked_row_hand_computed(
     table = _track(ctx, out=tmp_path)
     row = table.rows[0]
     assert row["Last Closing Price"] == 103.10 and row["Purchase Price"] == 6.20
-    assert row["IV at Purchase"] == pytest.approx(IV_PURCHASE, abs=5e-5)
-    assert row["Target IV"] == pytest.approx(IV_TARGET, abs=5e-5)
+    assert row["IV at Purchase"] == pytest.approx(IV_PURCHASE, abs=FOUR_PLACES)
+    assert row["Target IV"] == pytest.approx(IV_TARGET, abs=FOUR_PLACES)
     assert row["Current Price"] == pytest.approx(5.40)
-    assert row["Current IV"] == pytest.approx(IV_CURRENT, abs=5e-5)
+    assert row["Current IV"] == pytest.approx(IV_CURRENT, abs=FOUR_PLACES)
     assert row["Earnings Date"] == "2026-10-22" and row["Before Open/ After Close"] == "BO"
     assert table.details[0]["iv_source"] == "recorded"
     path = tmp_path / "2026-10-21 - Position Tracker.xlsx"
@@ -250,10 +251,10 @@ def test_pt2_worked_row_hand_computed(
     assert sheet["D2"].value == "BO"
     assert sheet["E2"].value == "PTWO 2026-11-06 100 C"
     assert sheet["F2"].value == pytest.approx(6.20)
-    assert sheet["G2"].value == pytest.approx(IV_PURCHASE, abs=5e-5)
-    assert sheet["H2"].value == pytest.approx(IV_TARGET, abs=5e-5)
+    assert sheet["G2"].value == pytest.approx(IV_PURCHASE, abs=FOUR_PLACES)
+    assert sheet["H2"].value == pytest.approx(IV_TARGET, abs=FOUR_PLACES)
     assert sheet["I2"].value == pytest.approx(5.40)
-    assert sheet["J2"].value == pytest.approx(IV_CURRENT, abs=5e-5)
+    assert sheet["J2"].value == pytest.approx(IV_CURRENT, abs=FOUR_PLACES)
     assert sheet["A3"].value is None
 
 
@@ -269,8 +270,8 @@ def test_pt4_pre_0029_position_is_computed_not_rewritten(
     assert before.iv_at_purchase is None
     table = _track(ctx)
     row, detail = table.rows[0], table.details[0]
-    assert row["IV at Purchase"] == pytest.approx(IV_PURCHASE, abs=5e-5)
-    assert row["Target IV"] == pytest.approx(IV_TARGET, abs=5e-5)
+    assert row["IV at Purchase"] == pytest.approx(IV_PURCHASE, abs=FOUR_PLACES)
+    assert row["Target IV"] == pytest.approx(IV_TARGET, abs=FOUR_PLACES)
     assert detail["iv_source"] == "computed" and row["IV Source"] == "computed"
     doc = json.loads(table.model_dump_json())
     assert doc["details"][0]["iv_source"] == "computed"

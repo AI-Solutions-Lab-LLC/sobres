@@ -4,6 +4,7 @@ import importlib
 
 MODULES: tuple[str, ...] = (
     "analyze",
+    "backtest",
     "cache",
     "commands",
     "config",

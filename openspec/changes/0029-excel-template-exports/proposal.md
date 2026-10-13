@@ -1,7 +1,7 @@
 ---
 change: 0029-excel-template-exports
 depends_on: [0018-pre-earnings-options-poc, 0028-daily-earnings-report]
-status: proposed
+status: implemented
 ---
 
 # 0029. Formatted Excel exports from the owner's templates: Options Scanner and Position Tracker

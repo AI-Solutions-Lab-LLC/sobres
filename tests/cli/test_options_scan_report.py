@@ -115,10 +115,11 @@ def test_sr22_help_shows_defaults(cli: Cli) -> None:
 def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[..., Any]) -> None:
     """Scenario: SR4 Universe parity with options scan."""
     # DLTA (Health Care) releases BO 2026-08-10, so it is on the 2026-07-24 report
-    report = cli("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
+    tech = ("--sectors", "Information Technology")  # a sector filter both commands share
+    report = cli("options", "scan-report", "--as-of", "2026-07-24", *tech, "--format", "json")
     doc = json.loads(report.stdout)
     universe = json.loads(
-        cli("options", "universe", "--as-of", "2026-07-24", "--format", "json").stdout
+        cli("options", "universe", "--as-of", "2026-07-24", *tech, "--format", "json").stdout
     )
     reasons = {r["ticker"]: r["reason"] for r in universe["rows"] if r["status"] != "included"}
     assert doc["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
@@ -129,9 +130,9 @@ def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[
     # the same SectorParams declaration: identical flags, defaults and help text
     scan = " ".join(cli("options", "scan", "--help").stdout.split())
     mine = " ".join(cli("options", "scan-report", "--help").stdout.split())
-    for flag in ("--index", "--diversifier-sector", "--market"):
+    for flag in ("--index", "--sectors", "--diversifier-sector", "--market"):
         assert flag in scan and flag in mine
-    for phrase in ("Default nasdaq100", "Default none: no sector hedge", "Default us"):
+    for phrase in ("Default nasdaq100", "Default all: every one of the eleven", "Default us"):
         assert phrase in scan and phrase in mine, phrase
     universe_help = " ".join(cli("options", "universe", "--help").stdout.split())
     for phrase in ("Default 5e9", "Default 200e9"):
@@ -185,19 +186,23 @@ def _at(text: str) -> Any:
     return datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
-def test_sr28_every_sector_on_request(cli: Cli) -> None:
-    """Scenario: SR28 Every sector on request."""
+def test_sr28_every_sector_by_default(cli: Cli) -> None:
+    """Scenario: SR28 Every sector on request (0028). Revised by 0030.
+
+    Scenario: SR28 Every sector by default.
+    """
     # DLTA (Health Care) releases BO 2026-08-10: on the 2026-07-24 report
     base = ("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
-    default = json.loads(cli(*base).stdout)
-    assert default["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
-    assert default["parameters"]["sectors"] == "default"
-    every = json.loads(cli(*base, "--all-sectors").stdout)
-    assert "DLTA" in {r["Ticker"] for r in every["rows"]}
-    assert every["parameters"]["sectors"] == "all"
-    assert every["coverage"]["universe_excluded_names"] == {}
-    refused = cli(*base, "--all-sectors", "--diversifier-sector", "energy")
-    assert refused.exit_code == 2 and "--all-sectors" in refused.stderr
+    default = cli(*base)
+    doc = json.loads(default.stdout)
+    assert "DLTA" in {r["Ticker"] for r in doc["rows"]}
+    assert doc["parameters"]["sectors"] == "all"
+    assert doc["coverage"]["universe_excluded_names"] == {}
+    every = cli(*base, "--all-sectors")
+    assert json.loads(every.stdout)["rows"] == doc["rows"]
+    assert "deprecated" in every.stderr
+    tech = json.loads(cli(*base, "--sectors", "Information Technology").stdout)
+    assert tech["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
 
 
 def test_sr29_file_csv_and_json_share_the_rank_order(
@@ -308,7 +313,11 @@ def test_sr11_rate_is_sourced_dated_and_never_zero(
 
 
 def test_xl9_options_scanner_workbook(cli: Cli, tmp_path: Path) -> None:
-    """Scenario: XL9 The Options Scanner workbook (0029, replaces 0028 SR18)."""
+    """Scenario: XL9 The Options Scanner workbook (0029).
+
+    It supersedes 0028's Scenario: SR18 Header rows match the owner's sheet: the header rows
+    are now the template's own cells, checked below.
+    """
     out = tmp_path / "reports" / "new"
     doc = _json(cli, "--out", str(out))
     path = out / WORKBOOK

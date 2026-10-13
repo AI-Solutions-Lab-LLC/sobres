@@ -238,10 +238,11 @@ def test_eo13_universe_by_market_cap_sector_and_study_window() -> None:
         "cap_above_band": UniverseMember("AAA", "Information Technology", 250e9, us_listed=True),
         "sector_excluded": UniverseMember("AAA", "Energy", 50e9, us_listed=True),
     }
+    tech_only = UniverseConfig(sectors=("Information Technology",))
     for reason, member in cases.items():
-        d = decide_entry(_request(member=member), snaps, CAL)
+        d = decide_entry(_request(member=member, universe=tech_only), snaps, CAL)
         assert not d.enter and d.primary_reason == reason
-    # a diversifier sector passed in the config is allowed through
+    # a sector named in the config is allowed through
     cfg = UniverseConfig(sectors=("Information Technology", "Health Care"))
     ok = decide_entry(
         _request(member=UniverseMember("AAA", "Health Care", 50e9, us_listed=True), universe=cfg),
