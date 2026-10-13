@@ -14,16 +14,19 @@ daily reports.
 
 For each run date `R`:
 
-- `runs/options-scan-report/<R>-options-scan-report.csv`: the file `--out` writes.
-- `runs/options-scan-report/<R>-options-scan-report.json`: the same run's `--format json`
-  result, with `file` set to the repo-relative CSV path.
+- `runs/options-scan-report/<R> - Options Scanner.xlsx`: the workbook `--out` writes (0029).
+- `runs/options-scan-report/<R> - Options Scanner.json`: the same run's `--format json`
+  result.
+- `runs/options-scan-report/<R> - Position Tracker.xlsx` and `.json`: the tracker run into
+  the same folder after the report.
 - A run with non-default flags adds a suffix naming them, for example
-  `<R>-options-scan-report-no-cap-ceiling.csv` and `.json`.
+  `<R> - Options Scanner - no-cap-ceiling.xlsx` and `.json`.
+- Days saved before 0029 keep their `<R>-options-scan-report.csv` and `.json` files.
 
 ## How
 
 1. Run with `--out runs/options-scan-report --format json` from the repo root and write the
-   JSON beside the CSV (the skill shows the commands).
+   JSON beside the workbook (the skill shows the commands).
 2. Never replace a committed day's file without `--overwrite` and the owner's ask.
 3. Commit the new files on their own: `chore(reports): options scan-report <R>`.
 4. Push. Never commit to `main`: on `main`, use the long-lived branch

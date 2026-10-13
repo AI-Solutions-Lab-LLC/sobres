@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PostToolUse hook (Claude Code): daily scan reports are saved in this repo.
 #
-# After a Bash call that ran `sobres options scan-report`, remind Claude to save the CSV and
-# JSON under runs/options-scan-report/ and to commit and push them, when the run wrote
+# After a Bash call that ran `sobres options scan-report`, remind Claude to save the workbook
+# and JSON under runs/options-scan-report/ and to commit and push them, when the run wrote
 # elsewhere or when report files in that folder are not committed yet.
 # Rule: .claude/rules/options-scan-report-storage.md
 set -u
@@ -40,7 +40,7 @@ if not problems:
 message = (
     "Scan reports are saved in this repo (.claude/rules/options-scan-report-storage.md): "
     + "; ".join(problems)
-    + f". Save <date>-options-scan-report.csv and .json under {FOLDER}/, commit them "
+    + f". Save <date> - Options Scanner.xlsx and its .json under {FOLDER}/, commit them "
     "(chore(reports): options scan-report <date>) and push; on main use the "
     "reports/options-scan-report branch."
 )

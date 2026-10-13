@@ -4,7 +4,7 @@ It fetches what one run date's report needs (the events whose reaction session i
 sessions out, the universe, closes, ex-dividend dates, the bracket's close quotes, and each
 name's prior events at the same session offsets), then hands it to
 ``sobres.core.options.scan_report``, which owns every rule and number. With ``--out`` it
-writes ``<DIR>/<run date>-options-scan-report.csv`` in the owner's two-header layout.
+writes ``<DIR>/<run date> - Options Scanner.xlsx`` from the owner's template (0029).
 
 Research only. Nothing here sizes, scores, recommends or places an order.
 """
@@ -31,7 +31,13 @@ from sobres.cli.commands.options import (
     _universe_config,
 )
 from sobres.cli.context import Context
-from sobres.cli.render import write_book1
+from sobres.cli.excel import (
+    OPTIONS_SCANNER,
+    refuse_existing,
+    utc_stamp,
+    workbook_name,
+    write_workbook,
+)
 from sobres.core.errors import (
     InsufficientDataError,
     ProviderError,
@@ -97,7 +103,7 @@ EXPIRY_LOOKAHEAD_DAYS = 45
 RATE_STALE_DAYS = 45
 """A risk-free observation older than this logs at WARNING (0028 SR11)."""
 DIVIDEND_HISTORY_DAYS = 730
-FILE_SUFFIX = "-options-scan-report.csv"
+WORKBOOK_TITLE = "Options Scanner"
 DISCLAIMER_NOTE = (
     "target price holds the spot at the run date's close and starts from the closing mid; "
     "the ramp is added in IV points to every strike"
@@ -113,9 +119,9 @@ _AS_OF = (
     "previous session's report. Must be a session and not in the future."
 )
 _OUT = (
-    "Directory to write <run date>-options-scan-report.csv into, in the owner's two-row "
-    "header layout. Default none: nothing is written, the result only goes to stdout. The "
-    "directory is created if missing."
+    "Directory to write '<run date> - Options Scanner.xlsx' into, filled from the owner's "
+    "Options Scanner template. Default none: nothing is written, the result only goes to "
+    "stdout. The directory is created if missing."
 )
 _OVERWRITE = (
     "Replace the run date's file if it exists. Default off: an existing file is never "
@@ -287,7 +293,7 @@ class RateBlock:
         }
 
 
-def _rate_block(p: OptionsScanReportParams, run: date, start: date, ctx: Context) -> RateBlock:
+def _rate_block(risk_free: float | None, run: date, start: date, ctx: Context) -> RateBlock:
     """0015's proxy on or before the run date, or exit 5 (0028 SR11)."""
     from sobres.cli.commands.optimize import resolve_risk_free
 
@@ -295,8 +301,8 @@ def _rate_block(p: OptionsScanReportParams, run: date, start: date, ctx: Context
         "pass --risk-free <annual decimal>, or set a FRED key (sobres config set "
         "fred_api_key <KEY>) so FRED DTB3 is used"
     )
-    if p.risk_free is not None:
-        y = float(p.risk_free)
+    if risk_free is not None:
+        y = float(risk_free)
         return RateBlock("given --risk-free", run, y, continuous_rate(y), pd.Series(dtype=float))
     try:
         _, source, series = resolve_risk_free(None, start, run, "USD", ctx)
@@ -452,7 +458,7 @@ def _history(
     ticker: str,
     priors: Sequence[EarningsEventVersion],
     run: date,
-    p: OptionsScanReportParams,
+    regime_start: date,
     calendar: SessionCalendar,
     closes: dict[date, float],
     schedule: DividendSchedule | None,
@@ -465,14 +471,14 @@ def _history(
     for event in sorted(priors, key=lambda e: release_date(e), reverse=True):
         if sum(1 for m in measured if m.ramp is not None) >= 3:
             break
-        if release_date(event) < p.regime_start:
+        if release_date(event) < regime_start:
             break
         measured.append(
             _prior_ramp(ticker, event, calendar, closes, schedule, rates, options, budget)
         )
     history = ramp_history(
         [PriorEventIv(m.release, m.iv_entry, m.iv_target) for m in measured],
-        regime_start=p.regime_start,
+        regime_start=regime_start,
         cutoff=run,
     )
     return sorted(measured, key=lambda m: m.release), history
@@ -506,7 +512,7 @@ def _row_for(
         ctx.log.warning("scan_report.dividends_unavailable", ticker=ticker, error=str(exc))
         schedule = None
     measured, history = _history(
-        ticker, priors, run, p, calendar, closes, schedule, rates, options, budget
+        ticker, priors, run, p.regime_start, calendar, closes, schedule, rates, options, budget
     )
     expiry = None
     found_bracket = None
@@ -623,7 +629,12 @@ def _close_or_none(ctx: Context, ticker: str, run: date) -> float | None:
 
 
 def _report_path(out: Path, run: date) -> Path:
-    return out.expanduser() / f"{run.isoformat()}{FILE_SUFFIX}"
+    return out.expanduser() / workbook_name(run, WORKBOOK_TITLE)
+
+
+def _workbook_row(values: dict[str, Any]) -> dict[str, Any]:
+    """The flat row with the earnings date as a date, so the cell is an Excel date (XL4)."""
+    return {**values, "Earnings Date": date.fromisoformat(values["Earnings Date"])}
 
 
 @register(
@@ -644,12 +655,9 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
     reaction = calendar.session_after(run, REPORT_OFFSET)
     target = calendar.session_before(reaction, TARGET_OFFSET)
     path = None if p.out is None else _report_path(p.out, run)
-    if path is not None and path.exists() and not p.overwrite:
-        raise UsageError(
-            f"{path} already exists",
-            hint="pass --overwrite to replace it, or choose another --out directory",
-        )
-    rates = _rate_block(p, run, p.regime_start, ctx)
+    if path is not None:
+        refuse_existing(path, p.overwrite)
+    rates = _rate_block(p.risk_free, run, p.regime_start, ctx)
 
     earnings = ctx.earnings_source()
     members_of = None if p.tickers is not None else ctx.index_members(p.index)
@@ -835,6 +843,12 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         empty=not ordered,
     )
     if path is not None:
-        write_book1(path, values)
+        write_workbook(
+            OPTIONS_SCANNER,
+            [_workbook_row(v) for v in values],
+            path,
+            stamp=utc_stamp(calendar.close_at(run)),
+            overwrite=p.overwrite,
+        )
         table.file = str(path)
     return table

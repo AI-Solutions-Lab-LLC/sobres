@@ -2827,7 +2827,8 @@ def _recommendation_state(
 
 _COLUMNS_POSITION = [
     "id", "ticker", "quarter", "contract", "contracts", "entry", "entry_price", "exit_by",
-    "status", "committed", "exit", "exit_price", "net", "actor", "note",
+    "status", "committed", "exit", "exit_price", "net", "iv_at_purchase", "target_iv",
+    "iv_source", "iv_note", "actor", "note",
 ]  # fmt: skip
 
 
@@ -2849,6 +2850,15 @@ def _position_row(pos: PaperPositionRecord, as_of: date) -> dict[str, Any]:
         "exit": pos.exit_session.isoformat() if pos.exit_session else None,
         "exit_price": pos.exit_price,
         "net": net,
+        "iv_at_purchase": pos.iv_at_purchase,
+        "target_iv": pos.target_iv,
+        # saved by `position record` from 0029; positions recorded earlier carry none
+        "iv_source": (
+            "recorded"
+            if (pos.iv_at_purchase, pos.target_iv, pos.iv_note) != (None, None, None)
+            else None
+        ),
+        "iv_note": pos.iv_note,
         "actor": pos.actor,
         "note": pos.note or None,
     }
@@ -2869,6 +2879,10 @@ class OptionsPositionTable(OptionsTable):
         "exit": "text",
         "exit_price": "price",
         "net": "value",
+        "iv_at_purchase": "value",
+        "target_iv": "value",
+        "iv_source": "text",
+        "iv_note": "text",
         "actor": "text",
         "note": "text",
     }
@@ -2910,6 +2924,9 @@ class OptionsPositionRecordParams(Params):
     "--contracts 2 --entry 2026-09-01 --entry-price 3.10 --exit-by 2026-09-15",
 )
 def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPositionTable:
+    from sobres.cli.commands.options_position_tracker import entry_ivs
+
+    ivs = entry_ivs(ctx, p.ticker, p.contract, p.entry, p.entry_price)
     pos = PaperPositionRecord(
         id=uuid.uuid4().hex[:12],
         security_id=p.ticker,
@@ -2922,6 +2939,9 @@ def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPosi
         commission=p.commission,
         actor=_actor(p.actor),
         note=p.note,
+        iv_at_purchase=ivs.iv_at_purchase,
+        target_iv=ivs.target_iv,
+        iv_note=ivs.note,
     )
     try:
         saved = ctx.storage.paper_positions.record(pos)

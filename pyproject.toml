@@ -35,6 +35,7 @@ dependencies = [
   "structlog>=24.1",
   "sqlalchemy>=2.0",
   "yfinance>=0.2.40",
+  "openpyxl>=3.1",  # fills the owner's Excel templates (0029)
 ]
 
 [project.optional-dependencies]
@@ -59,6 +60,7 @@ dev = [
   "mypy>=1.10",
   "pandas-stubs",
   "types-requests",
+  "types-openpyxl",
   "shellcheck-py",  # actionlint lints workflow `run:` scripts with it, locally as in CI
 ]
 

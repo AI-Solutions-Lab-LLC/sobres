@@ -647,6 +647,26 @@ class OptionsOperationalConformance:
         assert available == pytest.approx(4588.70)
         assert [p.id for p in storage.paper_positions.list("open")] == ["p2"]
 
+    def test_paper_position_ivs_round_trip(self, storage: Storage) -> None:
+        """0029 PT3 storage: IV at purchase, target IV and the note round-trip; a position
+        recorded without them reads back NULL, and closing keeps them."""
+        from dataclasses import replace
+
+        saved = storage.paper_positions.record(
+            replace(_position("p1"), iv_at_purchase=0.4511, target_iv=0.4731)
+        )
+        assert (saved.iv_at_purchase, saved.target_iv, saved.iv_note) == (0.4511, 0.4731, None)
+        bare = storage.paper_positions.record(_position("p2"))
+        assert (bare.iv_at_purchase, bare.target_iv, bare.iv_note) == (None, None, None)
+        noted = storage.paper_positions.record(replace(_position("p3"), iv_note="Dividend"))
+        assert noted.iv_at_purchase is None and noted.iv_note == "Dividend"
+        closed = storage.paper_positions.close(
+            "p1", exit_session=date(2026, 10, 20), exit_price=1.0, actor="jj"
+        )
+        assert (closed.iv_at_purchase, closed.target_iv) == (0.4511, 0.4731)
+        listed = {p.id: p for p in storage.paper_positions.list()}
+        assert listed["p3"].iv_note == "Dividend" and listed["p2"].target_iv is None
+
     def test_job_lease_claim_heartbeat_and_takeover(self, storage: Storage) -> None:
         for jid in ("j1", "j2"):
             storage.jobs.create(JobRecord(jid, "options.sweep", {}))

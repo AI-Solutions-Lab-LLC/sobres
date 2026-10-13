@@ -3366,6 +3366,45 @@
         "title": "OptionsPositionRecordParams",
         "type": "object"
       },
+      "OptionsPositionTrackerParams": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run date: the session whose close prices the open positions. Default: the most recent NYSE session whose regular close has passed in New York. Must be a session and not in the future.",
+            "title": "As Of"
+          },
+          "out": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Directory to write '<run date> - Position Tracker.xlsx' into, filled from the owner's Position Tracker template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.",
+            "title": "Out"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace the run date's file if it exists. Default off: an existing file is never replaced, and the run stops with exit 2. Requires --out.",
+            "title": "Overwrite",
+            "type": "boolean"
+          }
+        },
+        "title": "OptionsPositionTrackerParams",
+        "type": "object"
+      },
       "OptionsPromoteParams": {
         "additionalProperties": false,
         "properties": {
@@ -4113,7 +4152,7 @@
                 "type": "null"
               }
             ],
-            "description": "Directory to write <run date>-options-scan-report.csv into, in the owner's two-row header layout. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.",
+            "description": "Directory to write '<run date> - Options Scanner.xlsx' into, filled from the owner's Options Scanner template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.",
             "title": "Out"
           },
           "overwrite": {
@@ -7928,6 +7967,46 @@
           }
         },
         "summary": "Mark a paper position you entered by hand. Never created automatically, never a broker order.",
+        "tags": [
+          "options.position"
+        ]
+      }
+    },
+    "/api/v1/options/position/tracker": {
+      "post": {
+        "description": "The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.",
+        "operationId": "options_position_tracker_api_v1_options_position_tracker_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsPositionTrackerParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.",
         "tags": [
           "options.position"
         ]

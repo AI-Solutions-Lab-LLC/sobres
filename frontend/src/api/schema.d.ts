@@ -1024,6 +1024,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/position/tracker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.
+         * @description The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.
+         */
+        post: operations["options_position_tracker_api_v1_options_position_tracker_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options/promote": {
         parameters: {
             query?: never;
@@ -3895,6 +3915,25 @@ export interface components {
              */
             ticker: string;
         };
+        /** OptionsPositionTrackerParams */
+        OptionsPositionTrackerParams: {
+            /**
+             * As Of
+             * @description Run date: the session whose close prices the open positions. Default: the most recent NYSE session whose regular close has passed in New York. Must be a session and not in the future.
+             */
+            as_of?: string | null;
+            /**
+             * Out
+             * @description Directory to write '<run date> - Position Tracker.xlsx' into, filled from the owner's Position Tracker template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
+             */
+            out?: string | null;
+            /**
+             * Overwrite
+             * @description Replace the run date's file if it exists. Default off: an existing file is never replaced, and the run stops with exit 2. Requires --out.
+             * @default false
+             */
+            overwrite: boolean;
+        };
         /** OptionsPromoteParams */
         OptionsPromoteParams: {
             /**
@@ -4344,7 +4383,7 @@ export interface components {
             no_cap_ceiling: boolean;
             /**
              * Out
-             * @description Directory to write <run date>-options-scan-report.csv into, in the owner's two-row header layout. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
+             * @description Directory to write '<run date> - Options Scanner.xlsx' into, filled from the owner's Options Scanner template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
              */
             out?: string | null;
             /**
@@ -7032,6 +7071,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_position_tracker_api_v1_options_position_tracker_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPositionTrackerParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

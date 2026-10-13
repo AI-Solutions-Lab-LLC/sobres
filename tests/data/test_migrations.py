@@ -79,6 +79,28 @@ def test_fixture_database_migrates_to_current_intact(version: int, tmp_path: Pat
     assert backup_logs and backup_logs[0]["level"] == "warning"
 
 
+def test_v5_adds_position_ivs_as_null_to_older_rows(tmp_path: Path) -> None:
+    """0029: a position recorded before migration 5 keeps its row and reads NULL IVs."""
+    path = tmp_path / "v4.db"
+    conn = sqlite3.connect(path)
+    conn.executescript((FIXTURES / "v4.sql").read_text(encoding="utf-8"))
+    conn.execute(
+        "INSERT INTO paper_position VALUES ('old1', 'ALFA', '2026Q3', 'ALFA261106C00100000', "
+        "1, '2026-10-07', 6.2, '2026-10-21', 0.65, NULL, NULL, 'open', 'jj', '', "
+        "'2026-10-07T20:00:00.000000Z', '2026-10-07T20:00:00.000000Z')"
+    )
+    conn.commit()
+    conn.close()
+    store = open_storage(f"sqlite:///{path.as_posix()}", OpenOptions())
+    try:
+        assert store.schema_version() == CURRENT_VERSION
+        old = store.paper_positions.get("old1")
+        assert old is not None and old.entry_price == 6.2 and old.state == "open"
+        assert (old.iv_at_purchase, old.target_iv, old.iv_note) == (None, None, None)
+    finally:
+        store.close()
+
+
 def test_fixture_sql_is_the_recorded_version() -> None:
     for version in SHIPPED:
         text = (FIXTURES / f"v{version}.sql").read_text(encoding="utf-8")
