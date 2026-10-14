@@ -115,17 +115,18 @@ def test_training_window(cli: Cli) -> None:
 
 
 def test_diversifier_sector(cli: Cli) -> None:
-    assert "Information Technology" in _refused(
-        cli, "backtest", "--diversifier-sector", "Information Technology"
-    )
+    """0030: --diversifier-sector is a deprecated no-op; every sector is admitted."""
     assert "none or one of" in _refused(cli, "universe", "--diversifier-sector", "Crypto")
+    assert "not one of" in _refused(cli, "universe", "--sectors", "Crypto")
     default = _run(cli, "backtest", "--end", END)
     assert default["parameters"]["diversifier_sector"] == "none"
-    assert {r["ticker"] for r in default["rows"]} == {"ALFA", "BRVO", "CHLI"}
+    assert default["parameters"]["sectors"] == "all"
+    assert {r["ticker"] for r in default["rows"]} == {"ALFA", "BRVO", "CHLI", "DLTA"}
+    assert len(default["rows"]) == 28  # 4 names x 7 quarters
     both = _run(cli, "backtest", "--end", END, "--diversifier-sector", "Health Care")
-    assert both["parameters"]["diversifier_sector"] == "Health Care"
-    assert {r["ticker"] for r in both["rows"]} == {"ALFA", "BRVO", "CHLI", "DLTA"}
-    assert len(both["rows"]) == 28  # 4 names x 7 quarters
+    assert both["rows"] == default["rows"]
+    tech = _run(cli, "backtest", "--end", END, "--sectors", "Information Technology")
+    assert {r["ticker"] for r in tech["rows"]} == {"ALFA", "BRVO", "CHLI"}
 
 
 # --- threshold (EO10) ---------------------------------------------------------------------

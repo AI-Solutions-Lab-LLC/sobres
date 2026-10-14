@@ -78,6 +78,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtest/holdout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test one trial on the held-out seasons, once.
+         * @description Test one trial on the held-out seasons, once.
+         */
+        post: operations["backtest_holdout_api_v1_backtest_holdout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate a run's markdown report from the stored rows.
+         * @description Regenerate a run's markdown report from the stored rows.
+         */
+        post: operations["backtest_report_api_v1_backtest_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a stored strategy over history: baseline, optional search, markdown report.
+         * @description Replay a stored strategy over history: baseline, optional search, markdown report.
+         */
+        post: operations["backtest_run_api_v1_backtest_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List backtest runs.
+         * @description List backtest runs.
+         */
+        post: operations["backtest_runs_api_v1_backtest_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/sample_size": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Events needed for a given edge, from a run's baseline.
+         * @description Events needed for a given edge, from a run's baseline.
+         */
+        post: operations["backtest_sample_size_api_v1_backtest_sample_size_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store a named strategy (file, hash, up to ten parameters) before it is tested.
+         * @description Store a named strategy (file, hash, up to ten parameters) before it is tested.
+         */
+        post: operations["backtest_strategy_add_api_v1_backtest_strategy_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List stored strategies.
+         * @description List stored strategies.
+         */
+        post: operations["backtest_strategy_list_api_v1_backtest_strategy_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a strategy; its runs stay readable.
+         * @description Retire a strategy; its runs stay readable.
+         */
+        post: operations["backtest_strategy_retire_api_v1_backtest_strategy_retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/strategy/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show one strategy, its file and parameters.
+         * @description Show one strategy, its file and parameters.
+         */
+        post: operations["backtest_strategy_show_api_v1_backtest_strategy_show_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every simulated trade of one trial.
+         * @description Every simulated trade of one trial.
+         */
+        post: operations["backtest_trades_api_v1_backtest_trades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cache/clear": {
         parameters: {
             query?: never;
@@ -1018,6 +1218,26 @@ export interface paths {
          * @description Mark a paper position you entered by hand. Never created automatically, never a broker order.
          */
         post: operations["options_position_record_api_v1_options_position_record_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/position/tracker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.
+         * @description The open paper positions on the run date, with the purchase price and IVs saved at record, and today's price and IV, in the owner's Position Tracker layout. Research only.
+         */
+        post: operations["options_position_tracker_api_v1_options_position_tracker_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2164,6 +2384,174 @@ export interface components {
              */
             tickers?: string[] | null;
         };
+        /** BacktestRunParams */
+        BacktestRunParams: {
+            /**
+             * Cap Max
+             * @description Market-cap ceiling. Default 200e9.
+             * @default 200000000000
+             */
+            cap_max: number | null;
+            /**
+             * Cap Min
+             * @description Market-cap floor. Default 5e9.
+             * @default 5000000000
+             */
+            cap_min: number;
+            /**
+             * Data Mode
+             * @description Strict requires historical constituent/cap/sector and earnings vintages. Current providers need explicit retrospective mode.
+             * @default strict
+             * @enum {string}
+             */
+            data_mode: "strict" | "retrospective";
+            /**
+             * End
+             * @description Last release date. Default: today.
+             */
+            end?: string | null;
+            /**
+             * Holdout Seasons
+             * @description Latest seasons kept from the search. Default 2.
+             * @default 2
+             */
+            holdout_seasons: number;
+            /**
+             * Index
+             * @description Index the universe starts from. Default sp500: about 500 names across every sector, so a few years give well over 500 events. Membership is today's list.
+             * @default sp500
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "all";
+            /**
+             * Keep Trades
+             * @description Trades stored per trial. Default all, needed to regenerate the report.
+             * @default all
+             * @enum {string}
+             */
+            keep_trades: "all" | "best";
+            /**
+             * Market
+             * @description Listing venues. Default us.
+             * @default us
+             * @enum {string}
+             */
+            market: "us" | "any";
+            /**
+             * Max Events
+             * @description Deprecated: rejected because the first N events is a biased sample. Use --sample-per-quarter.
+             */
+            max_events?: number | null;
+            /**
+             * Max Requests
+             * @description Option quote request cap, including warm-up and retries. Metadata calls are not yet metered.
+             * @default 1000
+             */
+            max_requests: number;
+            /**
+             * Min Trades
+             * @description Resolved events a trial needs to be ranked. Default 200.
+             * @default 200
+             */
+            min_trades: number;
+            /**
+             * Monitor
+             * @description Quarterly progress and deterministic feasibility stopping. Statistical e-process requires a validated portfolio series; never uses event returns.
+             * @default futility
+             * @enum {string}
+             */
+            monitor: "off" | "futility" | "both";
+            /**
+             * Name
+             * @description Stored strategy name (add it first).
+             */
+            name: string;
+            /**
+             * Objective
+             * @description What the search maximizes. Default mean_return_lcb: the 10th percentile of the bootstrap mean return, so a lucky few trades do not win.
+             * @default mean_return_lcb
+             */
+            objective: string;
+            /**
+             * Optimizer
+             * @description Search. Default none: the strategy as stored, one trial. optuna needs pip install "sobres[backtest]".
+             * @default none
+             * @enum {string}
+             */
+            optimizer: "none" | "grid" | "random" | "optuna";
+            /**
+             * Out
+             * @description Directory for the markdown report. Default: the artifacts folder beside the database; from the sobres repo pass runs/backtest.
+             */
+            out?: string | null;
+            /**
+             * Replay Run
+             * @description Replay a retained selection snapshot without provider calls; the source frame, weights and split remain frozen.
+             */
+            replay_run?: string | null;
+            /**
+             * Resamples
+             * @description Bootstrap draws. Default 10000.
+             * @default 10000
+             */
+            resamples: number;
+            /**
+             * Risk Free
+             * @description Annual risk-free override.
+             */
+            risk_free?: number | null;
+            /**
+             * Sample Per Quarter
+             * @description Outcome-blind candidates per quarter. Zero: census; no replacement for missing data.
+             * @default 150
+             */
+            sample_per_quarter: number;
+            /**
+             * Sectors
+             * @description GICS sectors, comma separated. Default all.
+             * @default all
+             */
+            sectors: string;
+            /**
+             * Seed
+             * @description Seed. Default 20261008.
+             * @default 20261008
+             */
+            seed: number;
+            /**
+             * Start
+             * @description First release date. Default: three years before --end, about twelve earnings seasons, enough for ten selection seasons and two held out.
+             */
+            start?: string | null;
+            /**
+             * Tickers
+             * @description Restrict to these tickers.
+             */
+            tickers?: string[] | null;
+            /**
+             * Trials
+             * @description Trial attempts including baseline. Default 1; pass a budget for a search.
+             * @default 1
+             */
+            trials: number;
+            /**
+             * Vary Costs
+             * @description Let the search change cost assumptions (fill). Default off: every searched trial pays ask in and bid out; the as-is strategy is also scored at each other fill to show what the spread costs, and only ask/bid trials can be ranked best.
+             * @default false
+             */
+            vary_costs: boolean;
+            /**
+             * Version
+             * @description Strategy version. Default latest.
+             */
+            version?: number | null;
+            /**
+             * Workers
+             * @description Sequential loading preserves hard quote-budget and checkpoint order.
+             * @default 1
+             */
+            workers: number;
+        };
         /** CacheClearParams */
         CacheClearParams: {
             /**
@@ -3238,6 +3626,36 @@ export interface components {
              */
             symbol?: string | null;
         };
+        /** HoldoutParams */
+        HoldoutParams: {
+            /**
+             * Out
+             * @description Directory for the regenerated report.
+             */
+            out?: string | null;
+            /**
+             * Reopen
+             * @description Open the held-out seasons again. Every artifact is then stamped holdout-contaminated. Default off: they open once.
+             * @default false
+             */
+            reopen: boolean;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+            /**
+             * Trial
+             * @description Trial to test. Default: the best.
+             */
+            trial?: number | null;
+            /**
+             * Workers
+             * @description Sequential loading preserves hard quote-budget and checkpoint order.
+             * @default 1
+             */
+            workers: number;
+        };
         /** HouseParams */
         HouseParams: {
             /**
@@ -3549,7 +3967,7 @@ export interface components {
             allow_large_sleeve: boolean;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -3616,6 +4034,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
@@ -3895,6 +4319,25 @@ export interface components {
              */
             ticker: string;
         };
+        /** OptionsPositionTrackerParams */
+        OptionsPositionTrackerParams: {
+            /**
+             * As Of
+             * @description Run date: the session whose close prices the open positions. Default: the most recent NYSE session whose regular close has passed in New York. Must be a session and not in the future.
+             */
+            as_of?: string | null;
+            /**
+             * Out
+             * @description Directory to write '<run date> - Position Tracker.xlsx' into, filled from the owner's Position Tracker template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
+             */
+            out?: string | null;
+            /**
+             * Overwrite
+             * @description Replace the run date's file if it exists. Default off: an existing file is never replaced, and the run stops with exit 2. Requires --out.
+             * @default false
+             */
+            overwrite: boolean;
+        };
         /** OptionsPromoteParams */
         OptionsPromoteParams: {
             /**
@@ -3952,7 +4395,7 @@ export interface components {
             as_of?: string | null;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4023,6 +4466,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
@@ -4166,7 +4615,7 @@ export interface components {
             as_of?: string | null;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4238,6 +4687,12 @@ export interface components {
              */
             save_run: boolean;
             /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
+            /**
              * Sizing
              * @description How a candidate is sized inside the per-name cap. Default fixed-cap: Kelly on three or four prior events is noisy, so it is opt-in and can only reduce size, never raise it above the cap.
              * @default fixed-cap
@@ -4295,7 +4750,7 @@ export interface components {
         OptionsScanReportParams: {
             /**
              * All Sectors
-             * @description Admit every GICS sector, for a whole-US-market sheet. Default off: the 0018 universe, Information Technology plus any --diversifier-sector. The US listing gate and the cap band still apply; add --no-cap-ceiling and a low --cap-min for every listed name. Refused with --diversifier-sector.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter.
              * @default false
              */
             all_sectors: boolean;
@@ -4318,7 +4773,7 @@ export interface components {
             cap_min: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4344,7 +4799,7 @@ export interface components {
             no_cap_ceiling: boolean;
             /**
              * Out
-             * @description Directory to write <run date>-options-scan-report.csv into, in the owner's two-row header layout. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
+             * @description Directory to write '<run date> - Options Scanner.xlsx' into, filled from the owner's Options Scanner template. Default none: nothing is written, the result only goes to stdout. The directory is created if missing.
              */
             out?: string | null;
             /**
@@ -4366,6 +4821,12 @@ export interface components {
              */
             risk_free?: number | null;
             /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
+            /**
              * Tickers
              * @description Restrict to these tickers. Default: every name the index and universe admit.
              */
@@ -4375,7 +4836,7 @@ export interface components {
         OptionsScoreParams: {
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4411,6 +4872,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Start
              * @description First release date to include. Default: the regime start under current-regime, March 2022 under pre-regime, because the ramp needs three earlier events.
@@ -4458,7 +4925,7 @@ export interface components {
             block_length: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4518,6 +4985,12 @@ export interface components {
              * @default false
              */
             save_run: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Seed
              * @description Bootstrap seed. Default 20260928, fixed before any run so results reproduce.
@@ -4605,7 +5078,7 @@ export interface components {
             cap_min: number;
             /**
              * Diversifier Sector
-             * @description A second sector to admit besides Information Technology. Default none: no sector hedge until you have run `options hedge-sector`. The sector is a diversifier, not a hedge, unless its measured beta to technology is negative over that report.
+             * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
              * @default none
              */
             diversifier_sector: string;
@@ -4629,6 +5102,12 @@ export interface components {
              * @default false
              */
             no_cap_ceiling: boolean;
+            /**
+             * Sectors
+             * @description GICS sectors the universe admits, comma separated (e.g. "Health Care,Energy"). Default all: every one of the eleven sectors, no sector is required (0030).
+             * @default all
+             */
+            sectors: string;
             /**
              * Tickers
              * @description Names to resolve. Default: every name with earnings inside --window-days.
@@ -4864,6 +5343,19 @@ export interface components {
              */
             pair: string;
         };
+        /** ReportParams */
+        ReportParams: {
+            /**
+             * Out
+             * @description Directory. Default: the run's folder.
+             */
+            out?: string | null;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+        };
         /** RetireParams */
         RetireParams: {
             /**
@@ -5087,6 +5579,39 @@ export interface components {
              */
             id: string;
         };
+        /** RunsParams */
+        RunsParams: {
+            /**
+             * Name
+             * @description Strategy name. Default: all.
+             */
+            name?: string | null;
+        };
+        /** SampleSizeParams */
+        SampleSizeParams: {
+            /**
+             * Alpha
+             * @description One-sided level. Default 0.05.
+             * @default 0.05
+             */
+            alpha: number;
+            /**
+             * Delta
+             * @description Edges (mean return on debit) to size for. Default 0.02 0.05 0.10.
+             */
+            delta?: number[];
+            /**
+             * Power
+             * @description Power. Default 0.80.
+             * @default 0.8
+             */
+            power: number;
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+        };
         /** ServeParams */
         ServeParams: {
             /**
@@ -5155,6 +5680,51 @@ export interface components {
              */
             ticker: string;
         };
+        /** StrategyAddParams */
+        StrategyAddParams: {
+            /**
+             * File
+             * Format: path
+             * @description Strategy file (TOML) to store. See strategies/.
+             */
+            file: string;
+            /**
+             * New Version
+             * @description Store an edited file as the next version of an existing name. Default off: a changed file under a stored name is refused, so old results keep their file.
+             * @default false
+             */
+            new_version: boolean;
+        };
+        /** StrategyListParams */
+        StrategyListParams: {
+            /**
+             * Include Retired
+             * @description Also list retired strategies.
+             * @default false
+             */
+            include_retired: boolean;
+        };
+        /** StrategyNameParams */
+        StrategyNameParams: {
+            /**
+             * Name
+             * @description Strategy name.
+             */
+            name: string;
+            /**
+             * Version
+             * @description Version. Default: the latest.
+             */
+            version?: number | null;
+        };
+        /** StrategyRetireParams */
+        StrategyRetireParams: {
+            /**
+             * Name
+             * @description Strategy name. Every version is retired.
+             */
+            name: string;
+        };
         /** TokenRotateParams */
         TokenRotateParams: {
             /**
@@ -5162,6 +5732,27 @@ export interface components {
              * @description Use this token instead of a generated one (must be strong).
              */
             token?: string | null;
+        };
+        /** TradesParams */
+        TradesParams: {
+            /**
+             * Run
+             * @description Run id (see `sobres backtest runs`).
+             */
+            run: string;
+            /**
+             * Split
+             * @description Default selection.
+             * @default selection
+             * @enum {string}
+             */
+            split: "selection" | "holdout";
+            /**
+             * Trial
+             * @description Trial number. Default 0, the as-is set.
+             * @default 0
+             */
+            trial: number;
         };
         /** UninstallParams */
         UninstallParams: {
@@ -5452,6 +6043,336 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    backtest_holdout_api_v1_backtest_holdout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldoutParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_report_api_v1_backtest_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_run_api_v1_backtest_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRunParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_runs_api_v1_backtest_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunsParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_sample_size_api_v1_backtest_sample_size_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SampleSizeParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_add_api_v1_backtest_strategy_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyAddParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_list_api_v1_backtest_strategy_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyListParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_retire_api_v1_backtest_strategy_retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyRetireParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_strategy_show_api_v1_backtest_strategy_show_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyNameParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backtest_trades_api_v1_backtest_trades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradesParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7032,6 +7953,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_position_tracker_api_v1_options_position_tracker_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsPositionTrackerParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

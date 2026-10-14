@@ -165,6 +165,11 @@ jobs:
       - name: The wheel carries the SPA
         run: unzip -l dist/*.whl | grep -q "sobres/api/static/index.html"
 
+      - name: The wheel carries the Excel templates
+        run: |
+          unzip -l dist/*.whl | grep -q "sobres/templates/excel/options-scanner.xlsx"
+          unzip -l dist/*.whl | grep -q "sobres/templates/excel/position-tracker.xlsx"
+
       - name: twine check
         run: twine check --strict dist/*
 

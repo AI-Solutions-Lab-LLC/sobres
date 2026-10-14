@@ -4,6 +4,7 @@ import importlib
 
 MODULES: tuple[str, ...] = (
     "analyze",
+    "backtest",
     "cache",
     "commands",
     "config",
@@ -17,6 +18,7 @@ MODULES: tuple[str, ...] = (
     "optimize",
     "options",
     "options_scan_report",
+    "options_position_tracker",
     "plan",
     "portfolio",
     "ppp",

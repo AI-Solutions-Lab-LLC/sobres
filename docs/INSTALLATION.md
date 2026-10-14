@@ -193,8 +193,9 @@ in the terminal.
 
 ### The daily report (`options scan-report`)
 
-`sobres options scan-report` writes one plain sheet per trading day
-([0028](../openspec/changes/0028-daily-earnings-report/)). It lists every universe company whose
+`sobres options scan-report` writes one Excel workbook per trading day
+([0028](../openspec/changes/0028-daily-earnings-report/),
+[0029](../openspec/changes/0029-excel-template-exports/)). It lists every universe company whose
 first trading session after its earnings release is 11 sessions after the run date: a company
 reporting before the open on day D is on the report run 11 sessions before D, and one reporting
 after the close on D is on the report run 10 sessions before D. Each company is on exactly one
@@ -207,10 +208,14 @@ sobres options scan-report --out ~/sobres-reports --overwrite  # replace that da
 sobres options scan-report --index all --all-sectors --no-cap-ceiling --cap-min 1 --out ~/sobres-reports  # every US-listed name on the calendar
 ```
 
-The file is `<DIR>/<run date>-options-scan-report.csv`, UTF-8 with LF line endings, in the
-owner's two-row header layout: row 1 holds the group labels (`ATM`, `Largest ITM`,
-`Smallest OTM`), row 2 the column names, then one row per company, ranked by projected return (Target Call Price / Call Price - 1 of
-its best call, highest first; rows without one last, by earnings date and ticker):
+The file is `<DIR>/<run date> - Options Scanner.xlsx`, filled from the owner's Options Scanner
+template that ships with sobres: the template's column widths, colors, shading, borders,
+merged group labels, number formats, hidden gridlines and 75% zoom are kept, and IVs display
+as percentages. Row 1 holds the group labels (`ATM`, `Largest ITM`, `Smallest OTM`), row 2 the
+column names, then from row 3 one row per company, ranked by projected return (Target Call
+Price / Call Price - 1 of its best call, highest first; rows without one last, by earnings date
+and ticker). Cells hold numbers and dates, unrounded; the cell formats round for display, and
+Market Cap is in dollars, shown in millions. A blank field is an empty cell:
 
 | Columns | Meaning |
 |---|---|
@@ -227,8 +232,32 @@ a key, Ken French RF without, or `--risk-free`), converted to continuous compoun
 with an ex-dividend date between the run date and expiry is excluded, because Black-Scholes is
 the American price only without one. The target price holds the spot at today's close. An
 existing day's file is never replaced without `--overwrite`, and a day with no events still
-writes the two header rows. `--format json` adds the bid, ask, contract, the prior ramps and
-their IV source; `--format csv` on stdout is a flat single-header table.
+writes the template with its two header rows. `--format json` adds the bid, ask, contract, the
+prior ramps and their IV source; `--format csv` on stdout is a flat single-header table. Before
+2.6.0 `--out` wrote `<run date>-options-scan-report.csv`; scripts that want CSV use
+`--format csv` on stdout.
+
+### The Position Tracker (`options position tracker`)
+
+```bash
+sobres options position tracker --out ~/sobres-reports    # the last closed session
+sobres options position tracker --as-of 2026-10-21 --out ~/sobres-reports
+```
+
+It writes `<DIR>/<run date> - Position Tracker.xlsx` from the owner's Position Tracker
+template: one row per paper position open on the run date (entered on or before it and not
+closed by it, overdue ones included), sorted by earnings date. The columns are Ticker, the
+underlying's close, the earnings date and `BO`/`AC`, the call (`AAPL 2026-11-06 105 C`), the
+purchase price, the IV at purchase and target IV, and the call's closing mid and its IV on the
+run date. `options position record` computes and saves the IV at purchase and target IV when you
+record a position (0028's inversion at the entry session, plus the median IV ramp of the name's
+last three earnings); positions recorded before 2.6.0 have them computed by the tracker, which
+labels them `computed` in JSON and never writes them back. A value that cannot be filled is an
+empty cell, and its reason (`No Quote`, `IV Unavailable`, `Dividend`, `Insufficient History`,
+`Provider Error`) is in the `Notes` column of the table and JSON.
+
+**Sending the workbooks.** sobres does not send email. Attach the two files from the `--out`
+directory to the email by hand.
 
 **Run it daily on your machine**, after 16:30 New York time on weekdays. The Massive key and the
 database are local, so a cloud routine cannot run it.

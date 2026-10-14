@@ -12,8 +12,8 @@ from datetime import date
 from sobres.core.options import universe as uni
 from sobres.core.options.models import UniverseMember
 
-CFG = uni.UniverseConfig()
 TECH = "Information Technology"
+CFG = uni.UniverseConfig(sectors=(TECH,))  # 0018 tech-only, to test the sector gate
 
 
 def _m(sid: str, cap_b: float, sector: str = TECH, **kw: object) -> UniverseMember:
@@ -52,6 +52,13 @@ def test_eo13_study_window_starts_20_january_2025() -> None:
     """Scenario: EO13 Universe by market cap, sector and study window."""
     assert not uni.in_study_window(date(2025, 1, 19), CFG)
     assert uni.in_study_window(date(2025, 1, 20), CFG)
+
+
+def test_bh1_default_config_admits_every_gics_sector() -> None:
+    """Scenario: BH1 Every sector by default."""
+    names = [_m(f"S{i}", 50, sector) for i, sector in enumerate(uni.GICS_SECTOR_NAMES)]
+    assert len(uni.GICS_SECTOR_NAMES) == 11
+    assert len(uni.resolve_universe(names, uni.UniverseConfig()).included) == 11
 
 
 def test_recorded_diversifier_sector_is_admitted() -> None:

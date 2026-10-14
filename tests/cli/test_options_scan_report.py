@@ -3,8 +3,8 @@
 The bundled world (``tests/fixtures/options/world.json``, synthetic and labelled so) has
 BRVO releasing before the open on 2026-08-12, so the 2026-07-28 report holds it: eleven
 sessions from 07-28 reach 08-12. Tests that need a second event move a copy of the world's
-own events; expected values are dates off the NYSE calendar, the owner's ``Book1.csv``
-bytes, and arithmetic identities over the printed fields.
+own events; expected values are dates off the NYSE calendar, the owner's Options Scanner
+workbook cells, and arithmetic identities over the printed fields.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from openpyxl import load_workbook
+from openpyxl.worksheet.worksheet import Worksheet
 
 from sobres.cli.commands.options_scan_report import (
     OptionsScanReportParams,
@@ -33,13 +35,29 @@ from tests.conftest import FIXTURES
 
 Cli = Callable[..., Any]
 RUN = "2026-07-28"
-BOOK1 = FIXTURES / "scan_report" / "Book1.csv"
+WORKBOOK = f"{RUN} - Options Scanner.xlsx"
 
 
 def _json(cli: Cli, *args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
     result = cli("options", "scan-report", "--as-of", RUN, *args, "--format", "json", env_extra=env)
     assert result.exit_code == 0, result.stderr
     return json.loads(result.stdout)  # type: ignore[no-any-return]
+
+
+def _workbook(path: Path) -> Worksheet:
+    sheet = load_workbook(path).active
+    assert isinstance(sheet, Worksheet)
+    return sheet
+
+
+def _tickers(sheet: Worksheet) -> list[str]:
+    """Column A from row 3 down to the first empty cell."""
+    out: list[str] = []
+    for (value,) in sheet.iter_rows(min_row=3, max_col=1, values_only=True):
+        if value is None:
+            break
+        out.append(str(value))
+    return out
 
 
 def _world() -> FixtureOptionsWorld:
@@ -97,10 +115,11 @@ def test_sr22_help_shows_defaults(cli: Cli) -> None:
 def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[..., Any]) -> None:
     """Scenario: SR4 Universe parity with options scan."""
     # DLTA (Health Care) releases BO 2026-08-10, so it is on the 2026-07-24 report
-    report = cli("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
+    tech = ("--sectors", "Information Technology")  # a sector filter both commands share
+    report = cli("options", "scan-report", "--as-of", "2026-07-24", *tech, "--format", "json")
     doc = json.loads(report.stdout)
     universe = json.loads(
-        cli("options", "universe", "--as-of", "2026-07-24", "--format", "json").stdout
+        cli("options", "universe", "--as-of", "2026-07-24", *tech, "--format", "json").stdout
     )
     reasons = {r["ticker"]: r["reason"] for r in universe["rows"] if r["status"] != "included"}
     assert doc["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
@@ -111,9 +130,9 @@ def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[
     # the same SectorParams declaration: identical flags, defaults and help text
     scan = " ".join(cli("options", "scan", "--help").stdout.split())
     mine = " ".join(cli("options", "scan-report", "--help").stdout.split())
-    for flag in ("--index", "--diversifier-sector", "--market"):
+    for flag in ("--index", "--sectors", "--diversifier-sector", "--market"):
         assert flag in scan and flag in mine
-    for phrase in ("Default nasdaq100", "Default none: no sector hedge", "Default us"):
+    for phrase in ("Default nasdaq100", "Default all: every one of the eleven", "Default us"):
         assert phrase in scan and phrase in mine, phrase
     universe_help = " ".join(cli("options", "universe", "--help").stdout.split())
     for phrase in ("Default 5e9", "Default 200e9"):
@@ -167,19 +186,23 @@ def _at(text: str) -> Any:
     return datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
-def test_sr28_every_sector_on_request(cli: Cli) -> None:
-    """Scenario: SR28 Every sector on request."""
+def test_sr28_every_sector_by_default(cli: Cli) -> None:
+    """Scenario: SR28 Every sector on request (0028). Revised by 0030.
+
+    Scenario: SR28 Every sector by default.
+    """
     # DLTA (Health Care) releases BO 2026-08-10: on the 2026-07-24 report
     base = ("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
-    default = json.loads(cli(*base).stdout)
-    assert default["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
-    assert default["parameters"]["sectors"] == "default"
-    every = json.loads(cli(*base, "--all-sectors").stdout)
-    assert "DLTA" in {r["Ticker"] for r in every["rows"]}
-    assert every["parameters"]["sectors"] == "all"
-    assert every["coverage"]["universe_excluded_names"] == {}
-    refused = cli(*base, "--all-sectors", "--diversifier-sector", "energy")
-    assert refused.exit_code == 2 and "--all-sectors" in refused.stderr
+    default = cli(*base)
+    doc = json.loads(default.stdout)
+    assert "DLTA" in {r["Ticker"] for r in doc["rows"]}
+    assert doc["parameters"]["sectors"] == "all"
+    assert doc["coverage"]["universe_excluded_names"] == {}
+    every = cli(*base, "--all-sectors")
+    assert json.loads(every.stdout)["rows"] == doc["rows"]
+    assert "deprecated" in every.stderr
+    tech = json.loads(cli(*base, "--sectors", "Information Technology").stdout)
+    assert tech["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
 
 
 def test_sr29_file_csv_and_json_share_the_rank_order(
@@ -200,12 +223,8 @@ def test_sr29_file_csv_and_json_share_the_rank_order(
             price, target = row[f"{g} Call Price"], row[f"{g} Target Call Price"]
             if price and target:
                 assert group["projected_return"] == pytest.approx(target / price - 1)
-    file_rows = list(
-        csv.reader(
-            io.StringIO((tmp_path / f"{RUN}-options-scan-report.csv").read_text(encoding="utf-8"))
-        )
-    )
-    assert [r[0] for r in file_rows[2:]] == tickers
+    sheet = _workbook(tmp_path / WORKBOOK)
+    assert _tickers(sheet) == tickers
     assert any("not a probability of profit" in n for n in table.notes)
 
 
@@ -293,35 +312,47 @@ def test_sr11_rate_is_sourced_dated_and_never_zero(
 # --- the file ---------------------------------------------------------------------------
 
 
-def test_sr18_header_rows_match_book1(cli: Cli, tmp_path: Path) -> None:
-    """Scenario: SR18 Header rows match the owner's sheet."""
+def test_xl9_options_scanner_workbook(cli: Cli, tmp_path: Path) -> None:
+    """Scenario: XL9 The Options Scanner workbook (0029).
+
+    It supersedes 0028's Scenario: SR18 Header rows match the owner's sheet: the header rows
+    are now the template's own cells, checked below.
+    """
     out = tmp_path / "reports" / "new"
     doc = _json(cli, "--out", str(out))
-    path = out / f"{RUN}-options-scan-report.csv"
+    path = out / WORKBOOK
     assert doc["file"] == str(path)
-    data = path.read_bytes()
-    assert b"\r" not in data
-    data.decode("utf-8")
-    book1 = BOOK1.read_bytes().decode("utf-8").split("\n")
-    lines = data.decode("utf-8").split("\n")
-    assert lines[0] == book1[0] + ","
-    assert lines[1] == book1[1] + ",Exclude Reason"
-    rows = list(csv.reader(io.StringIO(data.decode("utf-8"))))[2:]
-    assert len(rows) == len(doc["rows"]) == 1
-    row = rows[0]
-    assert all(len(r) == 21 for r in rows)
-    assert row[:5] == ["BRVO", "45000000000", "55.22", "2026-08-12", "BO"]
-    prices = [row[i] for i in (11, 14, 16, 19)]
-    ivs = [row[i] for i in (12, 13, 17, 18)]
-    assert all(len(v.split(".")[1]) == 2 for v in prices), prices
-    assert all(len(v.split(".")[1]) == 4 for v in ivs), ivs
-    assert "research" not in data.decode("utf-8").lower()
+    assert sorted(p.name for p in out.iterdir()) == [WORKBOOK]  # no CSV file
+    sheet = _workbook(path)
+    assert [sheet.cell(2, c).value for c in (1, 6, 21)] == [
+        "Ticker", "Call Description", "Exclude Reason",
+    ]  # fmt: skip
+    assert (sheet["F1"].value, sheet["K1"].value, sheet["P1"].value) == (
+        "ATM ", "Largest ITM ", "Smallest OTM",
+    )  # fmt: skip
+    assert _tickers(sheet) == [r["Ticker"] for r in doc["rows"]] == ["BRVO"]
+    row = doc["rows"][0]
+    assert sheet["A3"].value == "BRVO"
+    assert sheet["B3"].value == row["Market Cap"] == 45_000_000_000
+    assert sheet["C3"].value == pytest.approx(row["Last Closing Price"])
+    assert sheet["D3"].value.date() == date(2026, 8, 12)  # an Excel date
+    assert sheet["E3"].value == "BO"
+    for col, group in ((6, "ATM"), (11, "Largest ITM"), (16, "Smallest OTM")):
+        fields = ("Call Description", "Call Price", "Call IV", "Target IV", "Target Call Price")
+        for offset, name in enumerate(fields):
+            want = row[f"{group} {name}"]
+            got = sheet.cell(3, col + offset).value
+            assert got == (pytest.approx(want) if isinstance(want, float) else want), (group, name)
+    assert sheet["U3"].value == row["Exclude Reason"]
+    for r in sheet.iter_rows():
+        for cell in r:
+            assert "investment advice" not in str(cell.value or "").lower()
 
 
 def test_sr19_rerunning_a_day(cli: Cli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Scenario: SR19 Re-running a day."""
     _json(cli, "--out", str(tmp_path))
-    path = tmp_path / f"{RUN}-options-scan-report.csv"
+    path = tmp_path / WORKBOOK
     before = path.read_bytes()
     again = cli("options", "scan-report", "--as-of", RUN, "--out", str(tmp_path))
     assert again.exit_code == 2 and "--overwrite" in again.stderr
@@ -330,12 +361,12 @@ def test_sr19_rerunning_a_day(cli: Cli, tmp_path: Path, monkeypatch: pytest.Monk
     usage = cli("options", "scan-report", "--as-of", RUN, "--overwrite")
     assert usage.exit_code == 2 and "--overwrite requires --out" in usage.stderr
 
-    from sobres.cli import render
+    from sobres.cli import excel
 
     def broken(*_a: Any, **_k: Any) -> Any:
         raise OSError("disk full")
 
-    monkeypatch.setattr(render.csv, "writer", broken)
+    monkeypatch.setattr(excel.os, "replace", broken)
     other = tmp_path / "other"
     failed = cli("options", "scan-report", "--as-of", RUN, "--out", str(other))
     assert failed.exit_code != 0
@@ -367,8 +398,9 @@ def test_sr20_empty_day_writes_headers_only(cli: Cli, tmp_path: Path) -> None:
         assert result.exit_code == 0, result.stderr
         doc = json.loads(result.stdout)
         assert doc["rows"] == [] and doc["empty"] is True
-    text = (tmp_path / "warning" / "2026-09-15-options-scan-report.csv").read_text(encoding="utf-8")
-    assert text.count("\n") == 2
+    sheet = _workbook(tmp_path / "warning" / "2026-09-15 - Options Scanner.xlsx")
+    assert sheet["A2"].value == "Ticker"
+    assert all(c.value is None for r in sheet.iter_rows(min_row=3) for c in r)
     table = cli("options", "scan-report", "--as-of", "2026-09-15", "--format", "table")
     assert "report empty" in table.stdout
 
@@ -383,19 +415,8 @@ def test_sr21_reproducible_across_runs_and_log_levels(cli: Cli, tmp_path: Path) 
             "--format", "csv",
         )  # fmt: skip
         assert result.exit_code == 0
-        outputs.append((result.stdout, (out / f"{RUN}-options-scan-report.csv").read_bytes()))
+        outputs.append((result.stdout, (out / WORKBOOK).read_bytes()))
     assert outputs[0] == outputs[1] == outputs[2]
-
-
-def test_file_prices_round_half_up() -> None:
-    """A mid of two cent quotes often ends in half a cent: 24.125 prints as 24.13."""
-    from sobres.cli.render import book1_lines
-
-    row = {"Ticker": "X", "Market Cap": 408120786944.4, "Last Closing Price": 329.510009765625}
-    row |= {"Largest ITM Call Price": 24.125, "Largest ITM Call IV": 0.55055}
-    fields = book1_lines([row])[2]
-    assert fields[1:3] == ["408120786944", "329.51"]
-    assert fields[11:13] == ["24.13", "0.5506"]
 
 
 def test_sr23_explicit_non_session_is_a_usage_error(cli: Cli) -> None:

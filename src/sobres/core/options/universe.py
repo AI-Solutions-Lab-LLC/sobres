@@ -15,7 +15,21 @@ from sobres.core.options.models import UniverseMember
 STUDY_START = date(2025, 1, 20)
 CAP_MIN = 5e9
 CAP_MAX = 200e9
-DEFAULT_SECTORS = ("Information Technology",)
+GICS_SECTOR_NAMES: tuple[str, ...] = (
+    "Communication Services",
+    "Consumer Discretionary",
+    "Consumer Staples",
+    "Energy",
+    "Financials",
+    "Health Care",
+    "Industrials",
+    "Information Technology",
+    "Materials",
+    "Real Estate",
+    "Utilities",
+)
+"""The eleven GICS sectors. Every one is admitted by default (0030): no sector is required."""
+DEFAULT_SECTORS = GICS_SECTOR_NAMES
 CEILING_REPORT = (200e9, 500e9, None)
 
 

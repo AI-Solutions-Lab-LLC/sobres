@@ -20,6 +20,7 @@ from sobres.data.storage.adapters.sqlite import SqliteStorage
 from sobres.data.storage.base import OpenOptions, Storage, open_storage, registered_backends
 from tests.data.storage_conformance import (
     ApplicationStateConformance,
+    BacktestConformance,
     OptionsOperationalConformance,
     StorageConformance,
 )
@@ -94,4 +95,8 @@ class TestApplicationState(ApplicationStateConformance):
 
 
 class TestOptionsOperational(OptionsOperationalConformance):
+    pass
+
+
+class TestBacktests(BacktestConformance):
     pass

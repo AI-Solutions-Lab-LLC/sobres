@@ -1,13 +1,15 @@
 ---
 name: options-scan-report
-description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`). It writes one CSV per trading day listing every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Use when asked to run today's scan report, check that the report file is complete, or summarize its exclusions. Research only; it never trades and never changes settings.
+description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`) and the Position Tracker. It writes one Options Scanner workbook per trading day listing every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and a Position Tracker workbook of the open paper positions. Use when asked to run today's scan report, check that the workbooks are complete, or summarize its exclusions. Research only; it never trades, never records positions and never changes settings.
 ---
 
 # Daily pre-earnings options report
 
-This skill runs `sobres options scan-report`, checks the file it wrote, and summarizes it.
-The report is **research only**: not investment advice, no order, no position, no sizing.
-Spec: `openspec/changes/0028-daily-earnings-report/`.
+This skill runs `sobres options scan-report`, checks the workbook it wrote, writes the
+Position Tracker, and summarizes both. The report is **research only**: not investment
+advice, no order, no position, no sizing. Specs: `openspec/changes/0028-daily-earnings-report/`
+and `openspec/changes/0029-excel-template-exports/`. The owner attaches the two workbooks to
+email by hand; this skill never sends anything.
 
 ## Step 1. Confirm sobres is installed
 
@@ -32,7 +34,7 @@ A `warn` line is not a stop, but repeat it in the summary.
 
 Run from the root of the sobres repo. Reports are saved in this repo, in
 `runs/options-scan-report/` (rule: `.claude/rules/options-scan-report-storage.md`); use
-another directory only when the user names one. Keep the JSON beside the CSV.
+another directory only when the user names one. Keep the JSON beside the workbook.
 
 ```bash
 sobres options scan-report --out runs/options-scan-report --format json > /tmp/scan-report.json
@@ -44,7 +46,7 @@ the most recent NYSE session whose close has passed. Read the run date from the 
 
 ## Step 4. When the day's file already exists
 
-The command refuses to replace `<run date>-options-scan-report.csv` and exits 2 naming
+The command refuses to replace `<run date> - Options Scanner.xlsx` and exits 2 naming
 `--overwrite`. Tell the user the file exists and stop. Only when the user asked to replace
 it, run:
 
@@ -52,24 +54,57 @@ it, run:
 sobres options scan-report --out runs/options-scan-report --format json --overwrite > /tmp/scan-report.json
 ```
 
-## Step 5. Verify the file
+## Step 5. Verify the workbook
 
 Check, and report any failure:
 
-1. The file named in the JSON `file` field exists (read the JSON at `/tmp/scan-report.json`).
-2. Its first two lines are the two header rows: line 1 starts with `,,,,,ATM ` and line 2
-   starts with `Ticker,Market Cap,Last Closing Price` and ends with `Exclude Reason`.
-3. The number of data rows (lines after the two headers) equals the number of `rows` in
-   the JSON. An empty report has the two header rows only, and `empty` is true.
-4. Every data row has 21 fields.
+1. The workbook named in the JSON `file` field exists (read the JSON at
+   `/tmp/scan-report.json`). It is `<run date> - Options Scanner.xlsx`.
+2. Open the `.xlsx` with openpyxl (installed with sobres) and check the header cells: `A2`
+   is `Ticker`, `F1` is `ATM `, `K1` is `Largest ITM `, `P1` is `Smallest OTM` and `U2` is
+   `Exclude Reason`.
+3. The row count: the non-empty Ticker cells in column A from row 3 equal the number of
+   `rows` in the JSON. An empty report has its two header rows only, and `empty` is true.
+4. The command's stdout (the JSON) does not contain the disclaimer.
+
+```bash
+python3 -c "
+import json, openpyxl
+doc = json.load(open('/tmp/scan-report.json'))
+sheet = openpyxl.load_workbook(doc['file']).active
+assert sheet['A2'].value == 'Ticker' and sheet['U2'].value == 'Exclude Reason', 'header cells'
+assert (sheet['F1'].value, sheet['K1'].value, sheet['P1'].value) == ('ATM ', 'Largest ITM ', 'Smallest OTM'), 'group headers'
+tickers = [v for (v,) in sheet.iter_rows(min_row=3, max_col=1, values_only=True) if v]
+assert len(tickers) == len(doc['rows']), 'row count'
+assert 'not investment advice' not in json.dumps(doc).lower(), 'disclaimer in stdout'
+print('workbook ok:', len(tickers), 'rows')
+"
+```
+
+## Step 5b. Write the Position Tracker
+
+Into the same directory, after the report:
+
+```bash
+sobres options position tracker --out runs/options-scan-report --format json > /tmp/position-tracker.json
+```
+
+It writes `<run date> - Position Tracker.xlsx`: one row per open paper position, with the
+purchase price, the IV at purchase and target IV saved when the position was recorded, and
+the run date's price and IV. Like the report, it refuses to replace an existing day's file
+and exits 2 naming `--overwrite`; pass it only when the user asked. Report the open
+positions (`rows`), each row's `Notes`, and the positions whose earnings date is within two
+sessions of the run date. This step only reads positions: never record, close or change one.
 
 ## Step 5a. Save the report in this repo
 
-Move the JSON beside the CSV, then commit and push both. Take the date from the JSON:
+Move each JSON beside its workbook, then commit and push all four files. Take the date from
+the JSON:
 
 ```bash
 R=$(python3 -c "import json; print(json.load(open('/tmp/scan-report.json'))['run_date'])")
-mv /tmp/scan-report.json "runs/options-scan-report/$R-options-scan-report.json"
+mv /tmp/scan-report.json "runs/options-scan-report/$R - Options Scanner.json"
+mv /tmp/position-tracker.json "runs/options-scan-report/$R - Position Tracker.json"
 git add runs/options-scan-report/
 git commit -m "chore(reports): options scan-report $R"
 git push
@@ -78,7 +113,8 @@ git push
 Never commit to `main`. On `main`, first `git switch reports/options-scan-report` (create it
 from `main` with `git switch -c` the first time), commit there, push with
 `git push -u origin reports/options-scan-report`, and tell the user. A run with non-default
-flags gets a suffix naming them (`-no-cap-ceiling`). The hook
+flags gets a suffix naming them (`<R> - Options Scanner - no-cap-ceiling.xlsx` and its
+`.json`). The hook
 `.claude/hooks/scan-report-save.sh` reminds you if anything is left unsaved.
 
 ## Step 6. Summarize
@@ -90,7 +126,9 @@ Report, from the JSON:
 - the number of rows (`coverage.rows`) and the excluded rows by reason
   (`coverage.excluded_by_reason`);
 - the names on `Dividend` and on `Insufficient History` (rows whose `Exclude Reason` says so);
-- events skipped as unconfirmed or session unknown, and universe exclusions, if any.
+- events skipped as unconfirmed or session unknown, and universe exclusions, if any;
+- from `/tmp/position-tracker.json` (before it is moved): the open positions, and those whose
+  earnings date is within two sessions of the run date.
 
 End with: "Research only: not investment advice. The target price holds the spot at the run
 date's close and starts from the closing mid."
@@ -123,5 +161,6 @@ local database, so the report must run on the machine that holds them.
 ## Guardrails
 
 - Never place, record or close orders or positions; this skill runs only the commands above.
+- Never send email. The owner attaches the workbooks by hand.
 - Never edit settings, write or print a key, or delete a report.
 - Never pass `--overwrite` unless the user asked for the day's file to be replaced.

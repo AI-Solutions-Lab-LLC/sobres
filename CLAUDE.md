@@ -30,7 +30,7 @@ No PR size limit. A spec or large body of work is done and tested locally on one
 
 ## Daily scan reports
 
-Every `sobres options scan-report` run from this repo is saved under `runs/options-scan-report/` (CSV and JSON) and committed and pushed. Rule: `.claude/rules/options-scan-report-storage.md`; the `options-scan-report` skill and the `scan-report-save.sh` hook carry it out.
+Every `sobres options scan-report` run from this repo is saved under `runs/options-scan-report/` (the Options Scanner and Position Tracker workbooks, each with its JSON) and committed and pushed. Rule: `.claude/rules/options-scan-report-storage.md`; the `options-scan-report` skill and the `scan-report-save.sh` hook carry it out.
 
 ## The one architectural rule
 

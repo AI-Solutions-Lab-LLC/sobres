@@ -119,14 +119,19 @@ def test_sk3_preflight_steps() -> None:
 
 
 def test_sk6_verification_and_summary_steps() -> None:
-    """Scenario: SK6 Verification and summary steps are in the skill."""
+    """Scenario: SK6 Verification and summary steps are in the skill (0029: the workbook)."""
     text = _text()
+    verify = text.split("## Step 5. Verify the workbook")[1].split("## Step 5b")[0]
     for phrase in (
         "exists",
-        "first two lines are the two header rows",
-        "equals the number of `rows` in\n   the JSON",
+        "Open the `.xlsx`",
+        "check the header cells",
+        "The row count",
+        "equal the number of\n   `rows` in the JSON",
+        "does not contain the disclaimer",
     ):
-        assert phrase in text, phrase
+        assert phrase in verify, phrase
+    assert ".csv" not in text
     for field in (
         "run_date",
         "target_date",
@@ -160,7 +165,13 @@ def test_sk5_guardrails() -> None:
     text = _text()
     for tokens in _commands(text):
         line = " ".join(tokens)
-        for banned in ("sobres trade", "options position", "config set", "sobres init"):
+        for banned in (
+            "sobres trade",
+            "options position record",
+            "options position close",
+            "config set",
+            "sobres init",
+        ):
             assert banned not in line, line
     for step in STEP.split(text):
         if "--overwrite" in "".join(FENCE.findall(step)):
@@ -169,6 +180,23 @@ def test_sk5_guardrails() -> None:
     assert ("cron" in lowered or "launchd" in lowered) and "windows task scheduler" in lowered
     assert "cloud routine is out of scope" in lowered
     assert "never place" in lowered and "never edit settings" in lowered
+
+
+def test_sk8_tracker_step_and_limits() -> None:
+    """Scenario: SK8 Tracker step and limits (0029)."""
+    text = _text()
+    commands = [" ".join(t) for t in _commands(text)]
+    report = next(c for c in commands if "scan-report" in c and "--overwrite" not in c)
+    tracker = next(c for c in commands if "position tracker" in c)
+    out = report.split("--out ")[1].split()[0]
+    assert f"--out {out}" in tracker
+    assert commands.index(tracker) > commands.index(report)
+    step = " ".join(text.split("## Step 5b")[1].split("## Step 5a")[0].split())
+    assert "Report the open positions" in step and "within two sessions" in step
+    lowered = text.lower()
+    for banned in ("options position record", "options position close", "send_message"):
+        assert banned not in lowered, banned
+    assert "never send email" in lowered
 
 
 # --- where the reports are kept (.claude/rules/options-scan-report-storage.md) -------------
@@ -189,9 +217,24 @@ def test_the_skill_saves_reports_in_this_repo() -> None:
     assert any("scan-report-save.sh" in c for c in commands)
 
 
+def test_saved_reports_pair_a_workbook_with_its_json() -> None:
+    """From 0029 a saved day is ``<R> - Options Scanner.xlsx`` beside its JSON."""
+    from openpyxl import load_workbook
+
+    workbooks = sorted(REPORTS.glob("* - Options Scanner*.xlsx"))
+    for path in workbooks:
+        doc = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        assert path.name.startswith(doc["run_date"])
+        sheet = load_workbook(path).active
+        assert sheet is not None and sheet["A2"].value == "Ticker"
+        tickers = [v for (v,) in sheet.iter_rows(min_row=3, max_col=1, values_only=True) if v]
+        assert tickers == [r["Ticker"] for r in doc["rows"]]
+    assert workbooks or sorted(REPORTS.glob("*-options-scan-report*.csv")), "no saved report"
+
+
 def test_saved_reports_pair_a_book1_csv_with_its_json() -> None:
+    """The 0028 days, saved before the workbook replaced the CSV file."""
     csvs = sorted(REPORTS.glob("*-options-scan-report*.csv"))
-    assert csvs, "no saved report"
     for path in csvs:
         lines = path.read_text(encoding="utf-8").split("\n")
         assert lines[0].startswith(",,,,,ATM ") and lines[1].endswith("Exclude Reason")

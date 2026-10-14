@@ -88,6 +88,18 @@ def test_db_drivers_imported_only_in_adapters() -> None:
         assert not _imports(path) & DB_MODULES, f"{path.relative_to(SRC)} imports a database driver"
 
 
+def test_xl8_openpyxl_only_in_cli_excel() -> None:
+    """Scenario: XL8 Import rule (0029): openpyxl lives in the Excel adapter only."""
+    allowed = SRC / "cli" / "excel.py"
+    offenders = [
+        path.relative_to(SRC).as_posix()
+        for path in SRC.rglob("*.py")
+        if path != allowed and "openpyxl" in _imports(path)
+    ]
+    assert not offenders, "import openpyxl only in sobres/cli/excel.py: " + ", ".join(offenders)
+    assert "openpyxl" in _imports(allowed)
+
+
 def test_cli_and_api_import_no_numerical_library() -> None:
     for sub in ("cli", "api"):
         if not (SRC / sub).exists():

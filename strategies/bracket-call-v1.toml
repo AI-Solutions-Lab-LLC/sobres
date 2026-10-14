@@ -1,0 +1,84 @@
+# The trade sobres runs today: the 0028 daily scan-report, bought and sold.
+# Add it once:   sobres backtest strategy add strategies/bracket-call-v1.toml
+# Then test it:  sobres backtest run bracket-call-v1 --start 2023-10-01 --out runs/backtest
+
+[strategy]
+name = "bracket-call-v1"
+version = 1
+kind = "bracket-call"
+instrument = "option"
+title = "0028 scan-report bracket calls, held through the pre-earnings IV ramp"
+description = """
+For every confirmed earnings event with a known session (BO/AC), on the 0028 report date
+(11 NYSE sessions before the session in which the market reacts) take the bracketing calls
+on the first expiry 10 or more sessions after the release: the largest strike below the
+close (ITM) and the smallest strike above it (OTM). Buy one contract of each at the ask at
+the next session's close, and sell at the bid at the close of the session before the
+reaction session (the 0028 target date). Names with an ex-dividend date before expiry, or
+fewer than three prior events with a measured IV ramp, are skipped, as the report does.
+Every GICS sector is in the universe; the technology-only rule is gone (0030).
+"""
+
+[parameters.leg]
+kind = "categorical"
+as_is = "bracket"
+choices = ["bracket", "itm", "otm"]
+description = "Calls bought: both bracket legs, or one."
+
+[parameters.entry_offset]
+kind = "int"
+as_is = 10
+low = 6
+high = 10
+step = 1
+description = "Entry fill, sessions before the reaction session (10 = the session after the report)."
+
+[parameters.exit_offset]
+kind = "int"
+as_is = 1
+low = 1
+high = 3
+step = 1
+description = "Scheduled exit, sessions before the reaction session (1 = the 0028 target date)."
+
+[parameters.fill]
+kind = "categorical"
+as_is = "ask_bid"
+choices = ["ask_bid", "mid", "mid_quarter_spread"]
+description = "Cost assumption: ask in and bid out (honest default), mid, or mid plus or minus a quarter spread."
+
+[parameters.take_profit]
+kind = "categorical"
+as_is = "none"
+choices = ["none", "bs_target", "+50%", "+100%"]
+description = "Early exit seen at a close and filled at the next close; bs_target sells once the bid reaches the 0028 Black-Scholes target price."
+
+[parameters.stop_loss]
+kind = "categorical"
+as_is = "none"
+choices = ["none", "-30%", "-50%"]
+description = "Stop seen at a close on the exit mark, filled at the next close."
+
+[parameters.min_ramp_points]
+kind = "categorical"
+as_is = "none"
+choices = ["none", "0.0", "1.0", "2.0", "3.0", "4.0", "5.0"]
+description = "Enter only when the median IV ramp of the last three events is at least this many IV points; none keeps negative ramps, as the 0028 report does."
+
+[parameters.max_rel_spread]
+kind = "categorical"
+as_is = "none"
+choices = ["none", "0.10", "0.25"]
+description = "Skip a leg whose spread over mid at the cutoff is wider than this."
+
+[parameters.dividend_policy]
+kind = "categorical"
+as_is = "exclude"
+choices = ["exclude", "include"]
+description = "exclude skips names with an ex-dividend date before expiry (0028); include trades them without a target price."
+
+[parameters.expiry_rule]
+kind = "categorical"
+as_is = "after_10bd"
+choices = ["after_10bd"]
+description = "Expiry of the bracket: the first listed expiry 10 or more sessions after the release (fixed in v1)."
