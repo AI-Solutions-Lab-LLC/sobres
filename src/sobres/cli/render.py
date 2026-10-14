@@ -8,13 +8,8 @@ stays off stdout.
 
 from __future__ import annotations
 
-import csv
 import json
-import os
 import sys
-import tempfile
-from decimal import ROUND_HALF_UP, Decimal
-from pathlib import Path
 from typing import Any, TextIO
 
 import pandas as pd
@@ -133,88 +128,3 @@ def render(result: Result, fmt: str | None, out: TextIO | None = None) -> None:
     else:
         raise ValueError(f"unknown format {chosen!r}")
     stream.flush()
-
-
-# --------------------------------------------------------------------------- #
-# The owner's two-header sheet for ``options scan-report --out`` (0028)
-# --------------------------------------------------------------------------- #
-
-BOOK1_GROUP_ROW: tuple[str, ...] = (
-    *("",) * 5,
-    "ATM ",
-    *("",) * 4,
-    "Largest ITM ",
-    *("",) * 4,
-    "Smallest OTM",
-    *("",) * 4,
-)
-"""Row 1 of the owner's ``Book1.csv``, byte for byte, trailing spaces included."""
-BOOK1_FIELDS: tuple[str, ...] = (
-    "Call Description",
-    "Call Price",
-    "Call IV",
-    "Target IV",
-    "Target Call Price",
-)
-BOOK1_COLUMN_ROW: tuple[str, ...] = (
-    "Ticker",
-    "Market Cap",
-    "Last Closing Price",
-    "Earnings Date",
-    "Before Open/ After Close",
-    *BOOK1_FIELDS * 3,
-)
-"""Row 2 of ``Book1.csv``: the owner's column names."""
-BOOK1_EXCLUDE = "Exclude Reason"
-_BOOK1_GROUPS = ("ATM", "Largest ITM", "Smallest OTM")
-
-
-def _half_up(value: float, places: int) -> str:
-    """Round half away from zero on the shortest decimal repr: a 24.125 mid is 24.13."""
-    quantum = Decimal(1).scaleb(-places)
-    return str(Decimal(repr(float(value))).quantize(quantum, rounding=ROUND_HALF_UP))
-
-
-def _book1_cell(column: str, value: Any) -> str:
-    """Market cap as an integer, prices with 2 decimals, IVs with 4 (half up), the rest as is."""
-    if value is None or (isinstance(value, float) and pd.isna(value)):
-        return ""
-    if column == "Market Cap":
-        return _half_up(value, 0)
-    if column.endswith("IV"):
-        return _half_up(value, 4)
-    if column.endswith("Price"):
-        return _half_up(value, 2)
-    return str(value)
-
-
-def book1_lines(rows: list[dict[str, Any]]) -> list[list[str]]:
-    """The sheet as fields: the two header rows, extended by Exclude Reason, then the rows.
-
-    ``rows`` carry the flat, group-prefixed column names (``ATM Call Price``).
-    """
-    flat = [
-        *BOOK1_COLUMN_ROW[:5],
-        *(f"{g} {f}" for g in _BOOK1_GROUPS for f in BOOK1_FIELDS),
-        BOOK1_EXCLUDE,
-    ]
-    out = [[*BOOK1_GROUP_ROW, ""], [*BOOK1_COLUMN_ROW, BOOK1_EXCLUDE]]
-    out.extend([_book1_cell(c, row.get(c)) for c in flat] for row in rows)
-    return out
-
-
-def write_book1(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Write the sheet atomically: UTF-8, LF line endings, a temp file renamed into place.
-
-    The directory is created if missing. A failure before the rename leaves no partial file.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            writer = csv.writer(handle, lineterminator="\n")
-            writer.writerows(book1_lines(rows))
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise

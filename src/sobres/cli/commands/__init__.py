@@ -18,6 +18,7 @@ MODULES: tuple[str, ...] = (
     "optimize",
     "options",
     "options_scan_report",
+    "options_position_tracker",
     "plan",
     "portfolio",
     "ppp",

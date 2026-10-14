@@ -280,6 +280,7 @@ SAMPLE_ARGS: dict[str, list[str]] = {
         "tester",
     ],
     "options.position.list": ["options", "position", "list", "--as-of", "2026-09-10"],
+    "options.position.tracker": ["options", "position", "tracker", "--as-of", "2026-07-28"],
     "options.position.record": [
         "options",
         "position",

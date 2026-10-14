@@ -68,6 +68,7 @@
     "options.position.close": "/commands/options.position.close",
     "options.position.list": "/commands/options.position.list",
     "options.position.record": "/commands/options.position.record",
+    "options.position.tracker": "/commands/options.position.tracker",
     "options.promote": "/commands/options.promote",
     "options.publish": "/commands/options.publish",
     "options.ramp": "/commands/options.ramp",

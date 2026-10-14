@@ -676,6 +676,22 @@ def _extras(ctx: Any) -> CheckResult:
 declare_check(Check("extras", "runtime", _extras))
 
 
+def _excel_templates(ctx: Any) -> CheckResult:
+    """The two workbooks ``options scan-report`` and ``options position tracker`` fill (0029)."""
+    fix = "run: pip install --force-reinstall sobres"
+    try:
+        from sobres.cli.excel import check_templates
+    except ImportError as exc:
+        return CheckResult("fail", f"excel templates: openpyxl is missing ({exc})", fix)
+    problems = check_templates()
+    if problems:
+        return CheckResult("fail", "excel templates: " + "; ".join(problems), fix)
+    return CheckResult("ok", "excel templates: Options Scanner and Position Tracker open")
+
+
+declare_check(Check("excel-templates", "runtime", _excel_templates))
+
+
 def _legacy_dirs(ctx: Any) -> CheckResult:
     found = [p for p in legacy_dirs() if p.exists()]
     if not found:

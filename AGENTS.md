@@ -72,7 +72,7 @@ Save reports under `docs/reviews/pr-<number>/` with:
 
 Use [`.claude/skills/backtest/SKILL.md`](.claude/skills/backtest/SKILL.md) to add, run and read back `sobres backtest` runs (0030). Every strategy is named and stored before it is tested; reports run from this repo go in `runs/backtest/`. It never trades and never changes settings.
 
-Use [`.claude/skills/options-scan-report/SKILL.md`](.claude/skills/options-scan-report/SKILL.md) to run, verify and summarize `sobres options scan-report` (0028). It is research only: it never trades, records positions, edits settings or replaces a day's file unless asked. Reports run from this repo are saved and committed under `runs/options-scan-report/` (`.claude/rules/options-scan-report-storage.md`).
+Use [`.claude/skills/options-scan-report/SKILL.md`](.claude/skills/options-scan-report/SKILL.md) to run, verify and summarize `sobres options scan-report` (0028) and to write the Position Tracker (0029). It is research only: it never trades, records positions, edits settings or replaces a day's file unless asked. Reports run from this repo are saved and committed under `runs/options-scan-report/` (`.claude/rules/options-scan-report-storage.md`).
 
 ## Pull requests close an issue
 

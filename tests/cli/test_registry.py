@@ -89,6 +89,7 @@ EXPECTED_COMMANDS = [
     "options.position.close",
     "options.position.list",
     "options.position.record",
+    "options.position.tracker",
     "options.promote",
     "options.publish",
     "options.ramp",

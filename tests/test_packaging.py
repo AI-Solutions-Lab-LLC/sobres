@@ -94,3 +94,24 @@ def test_price_client_is_a_base_dependency() -> None:
     import yfinance
 
     assert callable(yfinance.Ticker)
+
+
+def test_templates_ship_in_the_wheel() -> None:
+    """Scenario: XL1, the bundled templates are package data (0029).
+
+    The wheel takes every file under ``src/sobres`` that git does not ignore, so the
+    templates ship when they are tracked and resolvable as package resources. CI also
+    lists the built wheel and runs ``sobres doctor`` from a clean install of it.
+    """
+    from importlib import resources
+
+    folder = resources.files("sobres.templates.excel")
+    for name in ("options-scanner.xlsx", "position-tracker.xlsx"):
+        assert folder.joinpath(name).is_file(), name
+        relative = f"src/sobres/templates/excel/{name}"
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", relative], cwd=REPO_ROOT, check=False
+        )
+        assert ignored.returncode == 1, f"{relative} is git-ignored and would not ship"
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/sobres"]

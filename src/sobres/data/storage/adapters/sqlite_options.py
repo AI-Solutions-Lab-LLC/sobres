@@ -700,6 +700,9 @@ def _position(row: Any) -> PaperPositionRecord:
         note=row.note,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        iv_at_purchase=None if row.iv_at_purchase is None else float(row.iv_at_purchase),
+        target_iv=None if row.target_iv is None else float(row.target_iv),
+        iv_note=row.iv_note,
     )
 
 
@@ -733,6 +736,9 @@ class _PaperPositions:
                     note=position.note,
                     created_at=now,
                     updated_at=now,
+                    iv_at_purchase=position.iv_at_purchase,
+                    target_iv=position.target_iv,
+                    iv_note=position.iv_note,
                 )
             )
             return 1

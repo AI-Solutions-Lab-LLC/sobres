@@ -11,6 +11,38 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-10-13
+
+The daily files are Excel workbooks that look like the owner's templates, and a new Position
+Tracker lists the open paper positions. Upgrading migrates the database to schema 6 (three
+nullable columns on paper positions) on first use, with a backup.
+
+### Changed
+
+- `options scan-report --out DIR` writes `<run date> - Options Scanner.xlsx` from the owner's
+  Options Scanner template ([0029](openspec/changes/0029-excel-template-exports/), #190) instead
+  of `<run date>-options-scan-report.csv`. The workbook keeps the template's widths, colors,
+  shading, borders, merged group labels, number formats, hidden gridlines and 75% zoom. Cells
+  hold numbers and dates, unrounded, with IV shown as a percentage and Market Cap in dollars
+  shown in millions; rows past the template's 48 formatted ones copy the first data row's style.
+  The same rows and run date give byte-identical files. `--format csv` on stdout is unchanged;
+  a script that read the CSV file uses it instead.
+
+### Added
+
+- `sobres options position tracker [--as-of] [--out] [--overwrite]`: the paper positions open on
+  the run date, in the owner's Position Tracker template (`<run date> - Position Tracker.xlsx`),
+  with the purchase price, IV at purchase, target IV, and the run date's closing mid and its IV.
+  A value it cannot fill is an empty cell with its reason in `Notes`.
+- `options position record` computes and saves IV at purchase (the entry price inverted at the
+  entry session) and target IV (plus the median ramp of the last three earnings); a failure
+  saves the reason and never blocks recording. `position list` shows both. Positions recorded
+  before 2.7.0 have them computed by the tracker and labelled `computed`, never written back.
+- `openpyxl` is a base dependency, confined to `sobres/cli/excel.py` by an architecture test, and
+  `sobres doctor` has an `excel-templates` line that opens both bundled templates.
+- The `options-scan-report` skill verifies the `.xlsx` (header cells and row count) and also
+  writes the Position Tracker. It never sends email: the owner attaches the files by hand.
+
 ## [2.6.0] - 2026-10-08
 
 A backtesting kit for named strategies, and an options universe open to every sector.

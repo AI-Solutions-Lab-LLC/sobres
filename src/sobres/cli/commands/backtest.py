@@ -17,7 +17,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, ClassVar, Literal, cast
 
 from pydantic import Field, model_validator
@@ -616,7 +615,7 @@ def _load_bracket(
         except ProviderError as exc:
             ctx.log.warning("backtest.dividends_unavailable", ticker=t, error=str(exc))
             schedules[t] = None
-    rates = _rate_block(cast(Any, SimpleNamespace(risk_free=p.risk_free)), end, history_start, ctx)
+    rates = _rate_block(p.risk_free, end, history_start, ctx)
     options = _options(ctx, closes)
     budget = RequestBudget(limit=p.max_requests)
     ramps = _RampCache()

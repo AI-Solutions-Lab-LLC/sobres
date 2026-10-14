@@ -328,7 +328,14 @@ paper_position = Table(
     Column("note", Text, nullable=False),
     Column("created_at", UtcTimestamp, nullable=False),
     Column("updated_at", UtcTimestamp, nullable=False),
+    # 0029, added by migration 5: NULL for positions recorded before it
+    Column("iv_at_purchase", Float, nullable=True),
+    Column("target_iv", Float, nullable=True),
+    Column("iv_note", Text, nullable=True),
 )
+
+PAPER_POSITION_IV_COLUMNS: tuple[str, ...] = ("iv_at_purchase", "target_iv", "iv_note")
+"""The columns migration 5 adds to ``paper_position``."""
 
 job_lease = Table(
     "job_lease",

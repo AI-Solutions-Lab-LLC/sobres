@@ -346,6 +346,12 @@ class PaperPositionRecord:
     note: str = ""
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    iv_at_purchase: float | None = None
+    """Implied vol of the entry price at the entry session, saved at record (0029)."""
+    target_iv: float | None = None
+    """IV at purchase plus the event's median prior ramp, saved at record (0029)."""
+    iv_note: str | None = None
+    """Why an IV could not be saved (``Dividend``, ``Insufficient History``, ...)."""
 
     def status(self, as_of: date) -> str:
         """``closed``, ``overdue`` (open past its deadline) or ``open``."""

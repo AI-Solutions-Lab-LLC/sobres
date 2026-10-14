@@ -37,6 +37,7 @@ REQUIRED_CHECKS = {
     "disk-space",
     "extras",
     "legacy-directories",
+    "excel-templates",
 }
 
 
@@ -61,6 +62,28 @@ def test_failure_lines_always_carry_a_next_step(cli: Callable[..., Any]) -> None
     for c in checks:
         if c["status"] == "fail":
             assert c["fix_hint"], c["name"]
+    assert result.exit_code == 1
+
+
+def test_xl7_excel_templates_line(cli: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario: XL7 Doctor line for the templates (0029)."""
+    from dataclasses import replace
+
+    from sobres.cli import excel
+
+    checks = {
+        c["name"]: c
+        for c in json.loads(cli("doctor", "--offline", "--format", "json").stdout)["checks"]
+    }
+    line = checks["excel-templates"]
+    assert line["status"] == "ok" and "excel templates" in line["message"]
+
+    missing = replace(excel.POSITION_TRACKER, template="no-such-template.xlsx")
+    monkeypatch.setattr(excel, "SHEETS", (excel.OPTIONS_SCANNER, missing))
+    result = cli("doctor", "--offline", "--format", "json")
+    line = {c["name"]: c for c in json.loads(result.stdout)["checks"]}["excel-templates"]
+    assert line["status"] == "fail" and "no-such-template.xlsx" in line["message"]
+    assert line["fix_hint"] == "run: pip install --force-reinstall sobres"
     assert result.exit_code == 1
 
 
