@@ -1,0 +1,65 @@
+{
+  "provenance": {
+    "provider": null,
+    "field": null,
+    "return_kind": null,
+    "currency": null,
+    "start": null,
+    "end": null,
+    "cache": null,
+    "fetched_at": null,
+    "flags": [],
+    "notes": []
+  },
+  "rows": [
+    {
+      "Ticker": "CNC",
+      "Last Closing Price": 68.86000061035156,
+      "Earnings Date": "2026-10-27",
+      "Before Open/ After Close": "BO",
+      "Call Description": "CNC 2026-11-13 68 C",
+      "Purchase Price": 5.3,
+      "IV at Purchase": 0.574445672644603,
+      "Target IV": 1.009342478404738,
+      "Current Price": 4.699999999999999,
+      "Current IV": 0.500947755068811,
+      "IV Source": "computed",
+      "Notes": null
+    }
+  ],
+  "columns": [
+    "Ticker",
+    "Last Closing Price",
+    "Earnings Date",
+    "Before Open/ After Close",
+    "Call Description",
+    "Purchase Price",
+    "IV at Purchase",
+    "Target IV",
+    "Current Price",
+    "Current IV",
+    "IV Source",
+    "Notes"
+  ],
+  "parameters": {},
+  "label": "research",
+  "notes": [
+    "paper positions are entries you marked by hand; they are not a broker account, and no order was sent",
+    "current price is the contract's closing mid on 2026-10-13; IVs invert Black-Scholes at that close (Act/252, continuous rate 4.07%, FRED DTB3)",
+    "1 position(s) recorded before 0029: IV at Purchase and Target IV computed at the entry session, not saved"
+  ],
+  "run_date": "2026-10-13",
+  "details": [
+    {
+      "id": "3fae57b8bba5",
+      "contract": "CNC261113C00068000",
+      "entry": "2026-10-13",
+      "quarter": "2026Q3",
+      "status": "open",
+      "iv_source": "computed",
+      "notes": []
+    }
+  ],
+  "file": "/private/tmp/claude-501/-Users-jjespinoza/384e43b6-dabd-46f4-b7fc-c2c2ac9458a1/scratchpad/out/2026-10-13 - Position Tracker.xlsx",
+  "empty": false
+}
