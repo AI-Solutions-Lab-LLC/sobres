@@ -20,9 +20,9 @@ on:
       os:
         description: "Runner"
         required: true
-        default: ubuntu-latest
+        default: ubuntu-26.04
         type: choice
-        options: [ubuntu-latest, macos-latest, windows-latest]
+        options: [ubuntu-26.04, macos-latest, windows-latest]
       python:
         description: "Python version"
         required: true

@@ -21,7 +21,7 @@ env:
 jobs:
   lint:
     name: Lint and format
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -51,7 +51,7 @@ jobs:
 
   typecheck:
     name: Type check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-26.04]
         python-version: ["3.11", "3.12", "3.13"]
         include:
           # Cross-platform coverage on the primary interpreter only. Path
@@ -92,7 +92,7 @@ jobs:
         run: pytest -m "not network" --cov --cov-report=xml --cov-report=term-missing --cov-fail-under=90
 
       - name: Upload coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        if: matrix.os == 'ubuntu-26.04' && matrix.python-version == '3.12'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-xml
@@ -101,7 +101,7 @@ jobs:
 
   frontend:
     name: Frontend (types, client drift, bundle budget)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -138,7 +138,7 @@ jobs:
   build:
     name: Build and verify distributions
     needs: [frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -237,7 +237,7 @@ jobs:
 
   docker:
     name: Container image (quickstart, size budget)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -299,7 +299,7 @@ jobs:
 
   security:
     name: Dependency audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -330,7 +330,7 @@ jobs:
     name: All checks passed
     if: always()
     needs: [lint, typecheck, test, frontend, build, docker, security]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       # `if: always()` means this job runs even when a dependency failed, so it
       # must inspect the results itself rather than rely on job ordering.

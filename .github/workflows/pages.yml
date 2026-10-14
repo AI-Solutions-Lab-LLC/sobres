@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     name: Build and audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -50,7 +50,7 @@ jobs:
     name: Deploy to GitHub Pages
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Least privilege: only this job may write Pages, and only on main.
     permissions:
       pages: write

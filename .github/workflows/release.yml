@@ -29,7 +29,7 @@ jobs:
   # ---------------------------------------------------------------------------
   decide:
     name: Should we publish?
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.check.outputs.version }}
       publish: ${{ steps.check.outputs.publish }}
@@ -64,7 +64,7 @@ jobs:
     name: Build distributions
     needs: decide
     if: needs.decide.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -106,7 +106,7 @@ jobs:
     name: Publish to ${{ needs.decide.outputs.target }}
     needs: [decide, build]
     if: needs.decide.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # The environment is the human control point: add required reviewers to it
     # in repo settings to turn every publish into an approval gate.
     environment:
@@ -144,7 +144,7 @@ jobs:
     name: Publish the container image
     needs: [decide, build, publish]
     if: needs.decide.outputs.publish == 'true' && needs.decide.outputs.target == 'pypi' && vars.PUBLISH_DOCKER == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     env:
@@ -219,7 +219,7 @@ jobs:
     name: Tag and create GitHub release
     needs: [decide, publish]
     if: needs.decide.outputs.publish == 'true' && needs.decide.outputs.target == 'pypi'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
@@ -255,7 +255,7 @@ jobs:
     # run is already red, and a cheerful "no release needed" summary there would
     # be actively misleading.
     if: needs.decide.result == 'success' && needs.decide.outputs.publish != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: No release for this push
         env:
