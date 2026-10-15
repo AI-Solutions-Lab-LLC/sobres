@@ -51,3 +51,17 @@ labelled as such.
 - **WHEN** the MX6 trade replays: entry mark 4.00, take-profit seen at a mark of 5.50
 - **THEN** the fills SHALL be 4.025 and 5.475 and the P&L per contract SHALL be 143.70
 - **AND** the MX7 stop at a mark of 2.80 SHALL give −126.30
+
+### Requirement: $1,000 ± 5% per trade
+
+Each `max-itm-call` trade SHALL buy the whole number of contracts `n ≥ 1` whose premium
+`100 · n · fill` is nearest $1,000 (ties to the smaller `n`), and SHALL be skipped with
+`size_out_of_band` when that premium is outside $950–$1,050. Commissions SHALL be charged on top
+and SHALL not count toward the band. No sleeve, per-name cap or cash limit SHALL apply. The report
+SHALL give dollar P&L per trade and in total, return on premium, the peak open trades and premium
+deployed, and the count and share of `size_out_of_band` skips.
+
+#### Scenario: MX18 Sizes inside and outside the band
+- **WHEN** entry fills are 0.495, 2.475, 4.025, 10.025 and 12.00
+- **THEN** the sizes SHALL be 20, 4, skipped, 1 and skipped, with premiums 990.00, 990.00, —, 1,002.50 and —
+- **AND** the report SHALL count 2 of 5 trades (40%) as `size_out_of_band`
