@@ -57,11 +57,19 @@ labelled as such.
 Each `max-itm-call` trade SHALL buy the whole number of contracts `n ≥ 1` whose premium
 `100 · n · fill` is nearest $1,000 (ties to the smaller `n`), and SHALL be skipped with
 `size_out_of_band` when that premium is outside $950–$1,050. Commissions SHALL be charged on top
-and SHALL not count toward the band. No sleeve, per-name cap or cash limit SHALL apply. The report
-SHALL give dollar P&L per trade and in total, return on premium, the peak open trades and premium
-deployed, and the count and share of `size_out_of_band` skips.
+and SHALL not count toward the band. No sleeve, per-name cap or cash limit SHALL apply.
 
 #### Scenario: MX18 Sizes inside and outside the band
 - **WHEN** entry fills are 0.495, 2.475, 4.025, 10.025 and 12.00
 - **THEN** the sizes SHALL be 20, 4, skipped, 1 and skipped, with premiums 990.00, 990.00, —, 1,002.50 and —
-- **AND** the report SHALL count 2 of 5 trades (40%) as `size_out_of_band`
+
+### Requirement: Dollar results of sized trades
+
+The `max-itm-call` report SHALL give dollar P&L per trade and in total, return on premium per
+trade, the peak number of open trades, the peak premium deployed, and the count and share of
+`size_out_of_band` skips.
+
+#### Scenario: MX19 Skips and dollars reported
+- **WHEN** the MX18 fills are replayed
+- **THEN** the report SHALL count 2 of 5 trades (40%) as `size_out_of_band`
+- **AND** each of the three sized trades SHALL show its dollar P&L and return on premium, and the total SHALL be their sum
