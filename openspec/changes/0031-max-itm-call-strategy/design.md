@@ -209,40 +209,45 @@ A new kind in `core/backtest_lab/max_itm_call.py`, pure, reading through 0030's
 
 Worked trade (section 6's example, take-profit at 5.50): entry fill 4.025, exit fill 5.475,
 P&L per contract `(5.475 − 4.025) · 100 − 2 · 0.65 = 143.70`. Stopped at 2.80 instead:
-`(2.775 − 4.025) · 100 − 1.30 = −126.30`. These are per contract; at a 4.025 fill the
-$1,000 ± 5% rule (section 11) skips the trade, so MX15 tests the per-contract arithmetic and
-MX18 the sizing.
+`(2.775 − 4.025) · 100 − 1.30 = −126.30`. These are per contract. At a 4.025 fill the
+sizing rule (section 11) buys 3 contracts for 1,207.50, so the take-profit trade makes
+`(5.475 − 4.025) · 300 − 6 · 0.65 = 431.10`.
 
 The strategy file `strategies/max-itm-call-v1.toml` declares these defaults as `as_is`, with
 search ranges for `take_profit_share` (0.50–1.00), `stop_loss` (0.20–0.50) and `entry_offset`
 (8–10), so 0030's optimizer can study them without changing the registered default.
 
-## 11. Sizing: $1,000 ± 5% per trade (D11)
+## 11. Sizing: at least $1,000 per trade (D11)
 
-In the backtest only, with `f = P0 + 0.025` the entry fill per share:
+In the backtest only, with `f = P0 + 0.025` the entry fill per share and `c = round(10000 · f)`
+the premium of one contract in cents:
 
 ```
-n     = the whole n ≥ 1 minimising |100 · n · f − 1000|   (ties to the smaller n)
-size  = n   when 950 ≤ 100 · n · f ≤ 1050,   else skip with `size_out_of_band`
+n = ceil(100000 / c)        the fewest whole contracts whose premium reaches $1,000
 ```
 
-The band is on the premium; commissions are charged on top and do not count toward it (A8).
+The $1,000 is premium; commissions are charged on top (A8). No trade is skipped for its size.
 Each trade stands alone: there is no sleeve, per-name cap or cash limit for this strategy, and
-0018's sizing modes do not apply to it. The report gives dollar P&L per trade and in total,
-return on premium per trade, the peak number of open trades and the peak premium deployed, and
-the count and share of `size_out_of_band` skips.
+0018's sizing modes do not apply to it.
 
-| Fill | Nearest n | Premium | Result |
-|---|---|---|---|
-| 0.495 | 20 | 990.00 | 20 contracts |
-| 2.475 | 4 | 990.00 | 4 contracts |
-| 4.025 | 2 | 805.00 | skip, `size_out_of_band` |
-| 10.025 | 1 | 1,002.50 | 1 contract |
-| 12.00 | 1 | 1,200.00 | skip, `size_out_of_band` |
+| Fill | n | Premium |
+|---|---|---|
+| 0.495 | 21 | 1,039.50 |
+| 2.475 | 5 | 1,237.50 |
+| 2.50 | 4 | 1,000.00 |
+| 4.025 | 3 | 1,207.50 |
+| 9.975 | 2 | 1,995.00 |
+| 10.025 | 1 | 1,002.50 |
+| 12.00 | 1 | 1,200.00 |
+
+The premium is always at least $1,000 but can be almost $2,000, when one contract costs just
+under $1,000 (9.975 above). Trades are therefore unequal, so the report shows each trade's
+premium and return on premium, and the premium-weighted return (total P&L over total premium)
+next to the per-trade statistics.
 
 Rejected: weighting trades by their cash value (the owner's first thought, withdrawn).
-Rejected: the nearest n with no band. The owner set ±5%, so equal-sized trades are what the
-statistics compare.
+Rejected: $1,000 ± 5% with skips outside the band (the owner's second rule, replaced). Whole
+contracts leave most prices from $3 to $10 with no size in the band.
 
 ## 12. Placement
 

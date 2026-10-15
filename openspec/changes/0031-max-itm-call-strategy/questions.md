@@ -14,7 +14,7 @@ Answers given in conversation on 2026-10-14, with how this change applies them. 
 | D7 | Exit | Sell at 75% of the max projected profit; stop loss at 30%; sell at T-1 if neither happens. Max projected profit is fixed at entry. | Levels on the option price, fixed at entry (MX6–MX9). |
 | D8 | Check times | Hourly at first, then limited to 12:00 and 15:00 ET. | Two checks per session (MX6, MX10). |
 | D9 | Backtest universe | Scan today for names with a $0.05 spread and backtest only those. | `options liquid-universe` and `--universe-file` (MX12, MX13). |
-| D11 | Sizing | First "weight each trade by its cash value", withdrawn; then each investment is $1,000 plus or minus 5%. | Whole contracts nearest $1,000 of premium, kept only within $950–$1,050, else `size_out_of_band` (MX18). |
+| D11 | Sizing | First "weight each trade by its cash value", withdrawn; then $1,000 plus or minus 5%, replaced by: a $1,000 minimum, with no more contracts than needed to get closest to $1,000. | The fewest whole contracts whose premium is at least $1,000; never skipped for size (MX18, MX19). |
 | D10 | Backtest prices | Mid or last; no historical bid-ask. | Mid at or before the check time when quotes exist, else the last trade, else the daily close as a labelled approximation (MX14). |
 
 ## Assumed, to confirm
@@ -27,5 +27,5 @@ Answers given in conversation on 2026-10-14, with how this change applies them. 
 | A4 | Ties within the 1% band go to the lower strike (in the money). | "Max in the money" leans ITM. | MX3 |
 | A5 | The take-profit and stop compare the mid at the check time live, the same price the backtest uses. | One price for both, as D10 asks. | MX6 |
 | A6 | Backtest fills pay $0.025 per side (half the gate's spread) plus 0018's $0.65 commission. | Non-negotiable 4: costs on by default. | MX15 |
-| A8 | The $950–$1,050 band is on the premium only; commissions are charged on top. A price with no whole-contract size in the band is skipped, never sized outside it. | "Investment" read as the option premium. | MX18 |
+| A8 | The $1,000 minimum is on the premium only; commissions are charged on top. | "Investment" read as the option premium. | MX18 |
 | A7 | The liquidity scan's reference expiry is the earliest standard monthly expiry 10 or more sessions after the scan date. | A name has no earnings date to anchor `after_10bd` on a scan of the whole universe. | MX12 |

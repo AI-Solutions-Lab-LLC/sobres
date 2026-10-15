@@ -33,7 +33,7 @@ One rule set is used for the daily scan, the paper trade and the backtest:
 | Stop loss | Option price at or below **70%** of the entry price (a 30% loss) |
 | Checks | **12:00 and 15:00 ET** each session |
 | Time stop | **15:00 ET** on the session before the reaction session (T-1) |
-| Backtest size | **$1,000 ± 5%** per trade: the whole number of contracts whose premium at the entry fill is nearest $1,000, kept only when it lies within **$950–$1,050**. Otherwise the trade is skipped |
+| Backtest size | **At least $1,000** of premium per trade, with the fewest whole contracts that reach it |
 | Backtest universe | The names that pass the $0.05 gate in a liquidity scan made today |
 | Backtest prices | Mid at the check time, else the last trade before it, from intraday data. Without intraday data, the daily close, labelled an approximation |
 
@@ -84,7 +84,7 @@ trade cheap to enter and exit.
 10. **Strategy `max-itm-call` v1** in `core/backtest_lab/`, with `strategies/max-itm-call-v1.toml`.
     It replays the rules above at the 12:00 and 15:00 checks, with `--universe-file` taking
     the liquidity scan. Fills cost half the gate's spread, $0.025, per side plus commission.
-11. **Fixed $1,000 ± 5% sizing** for the `max-itm-call` backtest. It replaces 0018's sleeve
+11. **At-least-$1,000 sizing** for the `max-itm-call` backtest. It replaces 0018's sleeve
     and per-name cap for this strategy's replay only; `options check` does not size.
     The backtest reports dollar P&L per trade and in total, and return on the premium paid.
 12. **Skill and docs:** the `options-scan-report` skill runs the checks, and documents a
@@ -116,11 +116,9 @@ trade cheap to enter and exit.
   then uses the last trade, then the daily close, and labels each fill with its source.
 - **Mid fills flatter results.** The half-spread cost ($0.025 per side) is on by default. A
   sensitivity run without it is labelled as such.
-- **The ±5% band skips many trades.** Contracts are whole, so only some option prices fit:
-  $9.50–$10.50 (1 contract), $4.75–$5.25 (2), $3.17–$3.50 (3), $2.38–$2.63 (4), and so on;
-  from $1.05 down every price fits. A call at $4.00, $6.00–$9.00 or above $10.50 has no size in
-  the band. Max ITM calls often cost $3–$10, so this can remove a large share of trades. They are
-  skipped with `size_out_of_band` and counted, and the report shows the share removed.
+- **Unequal trade sizes.** Whole contracts put each trade's premium between $1,000 and just
+  under $2,000 (two contracts at $9.975 cost $1,995). Dollar totals lean toward the larger
+  trades, so the report also gives return on premium per trade and the premium-weighted return.
 - **A 75% target on a small projected profit.** A target price barely above the entry gives a
   tiny take-profit level. An entry whose max projected profit is zero or negative is not
   taken (`No Projected Profit`).

@@ -57,9 +57,9 @@ check each box when its proving tests pass. Before Wave 1, confirm A1 to A7 in
       `::test_mx15_known_answer_trade`
 - [ ] **13. `--universe-file` and the survivorship headline** →
       `tests/cli/test_backtest.py::test_mx13_universe_file_required_and_stated`
-- [ ] **13a. $1,000 ± 5% sizing** in the replay, its report rows and the skip count →
-      `tests/core/test_backtest_max_itm_call.py::test_mx18_sizes_inside_and_outside_the_band`,
-      `::test_mx19_skips_and_dollars_reported`
+- [ ] **13a. At-least-$1,000 sizing** in the replay and its report rows →
+      `tests/core/test_backtest_max_itm_call.py::test_mx18_fewest_contracts_reaching_1000`,
+      `::test_mx19_totals_over_unequal_premiums`
 
 ## Wave 7: skill and docs
 

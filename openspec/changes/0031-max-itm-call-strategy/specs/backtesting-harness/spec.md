@@ -52,24 +52,24 @@ labelled as such.
 - **THEN** the fills SHALL be 4.025 and 5.475 and the P&L per contract SHALL be 143.70
 - **AND** the MX7 stop at a mark of 2.80 SHALL give −126.30
 
-### Requirement: $1,000 ± 5% per trade
+### Requirement: At least $1,000 per trade, with the fewest contracts
 
-Each `max-itm-call` trade SHALL buy the whole number of contracts `n ≥ 1` whose premium
-`100 · n · fill` is nearest $1,000 (ties to the smaller `n`), and SHALL be skipped with
-`size_out_of_band` when that premium is outside $950–$1,050. Commissions SHALL be charged on top
-and SHALL not count toward the band. No sleeve, per-name cap or cash limit SHALL apply.
+Each `max-itm-call` trade SHALL buy the smallest whole number of contracts `n ≥ 1` whose premium
+`100 · n · fill` is at least $1,000, computed in cents. No trade SHALL be skipped for its size.
+Commissions SHALL be charged on top and SHALL not count toward the $1,000. No sleeve, per-name
+cap or cash limit SHALL apply.
 
-#### Scenario: MX18 Sizes inside and outside the band
-- **WHEN** entry fills are 0.495, 2.475, 4.025, 10.025 and 12.00
-- **THEN** the sizes SHALL be 20, 4, skipped, 1 and skipped, with premiums 990.00, 990.00, —, 1,002.50 and —
+#### Scenario: MX18 Fewest contracts reaching $1,000
+- **WHEN** entry fills are 0.495, 2.475, 2.50, 4.025, 9.975, 10.025 and 12.00
+- **THEN** the sizes SHALL be 21, 5, 4, 3, 2, 1 and 1, with premiums 1,039.50, 1,237.50, 1,000.00, 1,207.50, 1,995.00, 1,002.50 and 1,200.00
 
 ### Requirement: Dollar results of sized trades
 
-The `max-itm-call` report SHALL give dollar P&L per trade and in total, return on premium per
-trade, the peak number of open trades, the peak premium deployed, and the count and share of
-`size_out_of_band` skips.
+Because trade sizes differ, the `max-itm-call` report SHALL give each trade's premium, dollar
+P&L and return on premium, the totals, the premium-weighted return (total P&L over total
+premium), the peak number of open trades and the peak premium deployed.
 
-#### Scenario: MX19 Skips and dollars reported
-- **WHEN** the MX18 fills are replayed
-- **THEN** the report SHALL count 2 of 5 trades (40%) as `size_out_of_band`
-- **AND** each of the three sized trades SHALL show its dollar P&L and return on premium, and the total SHALL be their sum
+#### Scenario: MX19 Totals over unequal premiums
+- **WHEN** the MX18 trades are replayed
+- **THEN** the report SHALL show a total premium of 8,682.00 over 7 trades
+- **AND** the premium-weighted return SHALL equal total dollar P&L divided by 8,682.00
