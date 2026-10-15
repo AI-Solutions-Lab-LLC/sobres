@@ -150,20 +150,20 @@ def target_price(
 
 @dataclass(frozen=True)
 class EntryDecision:
-    """``enter`` or ``skip`` at the 12:00 ET entry check (0031 MX11)."""
+    """``enter`` or ``skip`` at the report's close, the entry (0031 D13, MX4, MX8)."""
 
     action: Literal["enter", "skip"]
     reason: SkipReason | None = None
     group: str | None = None
     """The bracket call that failed the gate or had no quote."""
     mid: float | None = None
-    """``P0``: the Largest ITM's live mid, the entry price the levels use."""
+    """``P0``: the Largest ITM's closing mid, the entry price the levels use."""
     ask: float | None = None
     levels: Levels | None = None
 
 
 def entry_decision(target: float | None, quotes: Mapping[str, Quote | None]) -> EntryDecision:
-    """The entry decision from the live Largest ITM and Smallest OTM quotes (MX4, MX8, MX11).
+    """The entry decision from the Largest ITM and Smallest OTM closing quotes (MX4, MX8).
 
     In order: a missing or invalid quote is ``no_quote``; a quote wider than $0.05 is
     ``spread_wide``; a target not above the Largest ITM's mid is ``no_projected_profit``;

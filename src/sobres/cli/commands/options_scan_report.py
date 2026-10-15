@@ -48,7 +48,6 @@ from sobres.core.errors import (
 )
 from sobres.core.options.calendar import (
     CALENDAR_VERSION,
-    ENTRY_OFFSET,
     NEW_YORK,
     REPORT_OFFSET,
     SessionCalendar,
@@ -97,10 +96,9 @@ from sobres.registry import TickerList, register
 
 RELEASE_WINDOW_FROM_DAYS = 9
 RELEASE_WINDOW_TO_DAYS = 25
-"""Calendar days after the run date read for releases: ten sessions (0031; eleven under 0028)
-span 14 calendar days in an ordinary stretch and up to 18 around holidays, and an AC release
-is a day before its reaction, so this has slack on both sides and is then filtered exactly by
-report date (0028 design 1)."""
+"""Calendar days after the run date read for releases: eleven sessions span 15 calendar
+days in an ordinary stretch and up to 19 around holidays, so this has slack on both sides
+and is then filtered exactly by report date (0028 design 1)."""
 EXPIRY_LOOKAHEAD_DAYS = 45
 """Days past the release still listed: the 10-session expiry is always inside it."""
 RATE_STALE_DAYS = 45
@@ -219,7 +217,7 @@ class OptionsScanReportTable(OptionsTable):
     target_date: str
     reaction_session: str
     entry_session: str = ""
-    """``S-9``: the session of the 12:00 ET entry check (0031 MXR1)."""
+    """The session whose close buys the report's calls: the run date (0031 D13, MXR1)."""
     releases: list[str] = Field(default_factory=list)
     rate: dict[str, Any] = Field(default_factory=dict)
     coverage: dict[str, Any] = Field(default_factory=dict)
@@ -232,7 +230,7 @@ class OptionsScanReportTable(OptionsTable):
         released = " and ".join(self.releases) if self.releases else "none"
         lines = [
             f"scan report {self.run_date}: releases {released} "
-            f"(reaction session {self.reaction_session}, entry session {self.entry_session})",
+            f"(reaction session {self.reaction_session}; buy at the {self.entry_session} close)",
             f"target date {self.target_date} close; rate {r.get('continuous', 0):.2%} cont. "
             f"({r.get('source', '')}, {r.get('observed', '')}); Act/252",
         ]
@@ -662,10 +660,10 @@ def _workbook_row(values: dict[str, Any]) -> dict[str, Any]:
 
 @register(
     "options.scan_report",
-    "The daily pre-earnings sheet: every universe company 10 sessions before its reaction "
-    "session, with the bracketing calls priced today and projected to the last close before "
-    "the print, and the max in-the-money call to buy if both calls quote within $0.05. "
-    "Research only.",
+    "The daily pre-earnings sheet: every universe company 11 sessions before its reaction "
+    "session, with the bracketing calls priced at today's close and projected to the last "
+    "close before the print, and the max in-the-money call to buy at that close if both "
+    "calls quote within $0.05 and it projects a profit. Research only.",
     result=OptionsScanReportTable,
     long_running=True,
     example="options scan-report --as-of 2026-10-07 --out ./options-scan-reports",
@@ -678,7 +676,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         raise UsageError(f"--regime-start {p.regime_start} is after the run date {run}")
     reaction = calendar.session_after(run, REPORT_OFFSET)
     target = calendar.session_before(reaction, TARGET_OFFSET)
-    entry = calendar.session_before(reaction, ENTRY_OFFSET)
+    entry = run  # the report is for that day's purchases, at its close (0031 D13)
     path = None if p.out is None else _report_path(p.out, run)
     if path is not None:
         refuse_existing(path, p.overwrite)

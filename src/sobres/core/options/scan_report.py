@@ -5,7 +5,7 @@ What sits here, all of it I/O-free:
 - the strike bracket on the report's expiry (Largest ITM, Smallest OTM, exact ATM);
 - the dividend rule over ``[run date, expiry]`` (declared, projected, unavailable);
 - each prior event's ramp window and IV, measured at the same session offsets as the
-  report (10 sessions and 1 session before the reaction session; 11 under 0028);
+  report (11 sessions and 1 session before the reaction session);
 - the Exclude Reason vocabulary, its order, and the row it produces.
 
 Prices come from :mod:`sobres.core.options.pricing`. Fetching, the rate lookup and the
@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from sobres.core.options.calendar import REPORT_OFFSET, SessionCalendar
 from sobres.core.options.features import RampHistory
-from sobres.core.options.max_itm import GATED_GROUPS, failed_groups, spread_ok
+from sobres.core.options.max_itm import GATED_GROUPS, entry_decision, failed_groups, spread_ok
 from sobres.core.options.models import DividendSchedule
 from sobres.core.options.pricing import bs_call, implied_vol
 
@@ -466,24 +466,47 @@ def _wide(groups: Sequence[GroupResult]) -> list[str]:
     return wide
 
 
-def buy(row: ReportRow) -> dict[str, Any] | None:
-    """The contract 0031 would buy for ``row`` (MXR2): its group, contract, strike, target
-    price, and whether the row is an entry candidate (no row reason, both bracket calls
-    quoted within $0.05, and a target price). None when there is no Largest ITM strike."""
+def buy(row: ReportRow) -> dict[str, Any]:
+    """The entry decision at the run date's close for ``row`` (0031 MXR2, MX4, MX8, D13).
+
+    The report is for that day's purchases: the max in-the-money call (always the Largest
+    ITM) is bought at the close's mid when both bracket calls quote within $0.05 and the
+    target is above that mid. ``candidate`` says whether to buy; ``reason`` says why not
+    (``excluded`` for a row reason, else ``no_quote``, ``spread_wide`` or
+    ``no_projected_profit``), with the levels fixed from the entry when it is a candidate.
+    A row blanked by a row reason, or with no strike below the close, is ``excluded``.
+    """
     g = next((x for x in row.groups if x.group == BUY_GROUP), None)
     if g is None or g.strike is None:
-        return None
+        return {
+            "group": BUY_GROUP,
+            "contract": None,
+            "strike": None,
+            "target_price": None,
+            "gate_failures": list(GATED_GROUPS),
+            "candidate": False,
+            "reason": "excluded",
+            "entry_price": None,
+            "take_profit": None,
+            "stop": None,
+        }
     quotes = {
         x.group: (None if x.bid is None or x.ask is None else (x.bid, x.ask)) for x in row.groups
     }
-    row_reason = any(r in ROW_REASONS for r in row.reasons)
+    decision = entry_decision(g.target_price, quotes)
+    excluded = any(r in ROW_REASONS for r in row.reasons)
+    lv = decision.levels
     return {
         "group": BUY_GROUP,
         "contract": g.contract_id,
         "strike": g.strike,
         "target_price": g.target_price,
         "gate_failures": failed_groups(quotes),
-        "candidate": not row_reason and not failed_groups(quotes) and g.target_price is not None,
+        "candidate": not excluded and decision.action == "enter",
+        "reason": "excluded" if excluded else decision.reason,
+        "entry_price": decision.mid,
+        "take_profit": None if lv is None else lv.take_profit,
+        "stop": None if lv is None else lv.stop,
     }
 
 

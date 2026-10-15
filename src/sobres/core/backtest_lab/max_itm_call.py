@@ -2,17 +2,19 @@
 
 Per confirmed event with reaction session ``S`` (0028 ``reaction_session``):
 
-* the **contract** is the Largest ITM call on the ``after_10bd`` expiry at the ``S-10`` scan
-  close, and the **target** is 0028's Target Call Price for it from that close (the loader
-  computes both from scan-date data only);
-* the **entry** is the 12:00 ET check on ``S - entry_offset`` (as-is 9), at that check's mark;
+* the **contract** is the Largest ITM call on the ``after_10bd`` expiry at the ``S-11`` report
+  close (0028's timing: T-11 for a release before the open, T-10 after the close), and the
+  **target** is 0028's Target Call Price for it from that close (the loader computes both from
+  report-date data only);
+* the **entry** is at the close of ``S - entry_offset`` (as-is 11: the report's own close, D13),
+  at that close's mark;
 * the **exits** are checked at 12:00 and 15:00 ET each session after the entry through the
   15:00 check on ``S-1`` (the time exit), with the levels of
   :mod:`sobres.core.options.max_itm` fixed at entry. A level seen at a check fills at that
   check's mark (design 10: the check happens during trading);
-* a **mark** is the mid of the NBBO at or before the check, else the last trade at or before
-  it. Without intraday data the whole event uses daily closes: entry at the ``S-9`` close,
-  one exit check per session at the close, and every trade says ``daily_close``.
+* a **mark** is the closing mid at a close, and at a 12:00 or 15:00 check the mid of the NBBO
+  at or before it, else the last trade at or before it. Without intraday data every exit check
+  is a session's close, and every trade says ``daily_close``.
 
 Fills (A6): the mark plus $0.025 on entry and minus $0.025 on exit, plus 0018's $0.65 per
 contract per side; levels compare marks, not fills. Sizing (D11): the fewest whole contracts
@@ -43,8 +45,8 @@ from sobres.core.options.max_itm import STOP_LOSS, TAKE_PROFIT_SHARE, decide, le
 
 NAME = "max-itm-call"
 VERSION = 1
-SCAN_OFFSET = 10
-"""Sessions before the reaction session of the scan close that fixes contract and target."""
+SCAN_OFFSET = 11
+"""Sessions before the reaction session of the report close that fixes contract and target."""
 HALF_SPREAD = 0.025
 """Half the gate's $0.05 maximum spread: the worst ask and bid the gate allows (A6)."""
 MIN_PREMIUM_CENTS = 100_000
@@ -66,7 +68,7 @@ class Mark:
 
 @dataclass(frozen=True)
 class MaxItmEvent:
-    """Everything the replay may read for one event. ``sessions`` runs ``S-10`` to ``S-1``."""
+    """Everything the replay may read for one event. ``sessions`` runs ``S-11`` to ``S-1``."""
 
     event_id: str
     ticker: str
@@ -110,11 +112,11 @@ PARAMS: tuple[ParamSpec, ...] = (
     ParamSpec(
         "entry_offset",
         "int",
-        9,
-        "Entry check (12:00 ET), sessions before the reaction session; 9 is T-9 BO / T-8 AC. "
-        "At most 9: the contract and target come from the S-10 close.",
-        low=7,
-        high=9,
+        11,
+        "Entry at a close, sessions before the reaction session; 11 is the report's own close "
+        "(T-11 BO / T-10 AC). At most 11: the contract and target come from that close.",
+        low=9,
+        high=11,
         step=1,
     ),
     ParamSpec(
@@ -146,11 +148,13 @@ def contracts_for(fill: float) -> int:
 
 
 def checks(event: MaxItmEvent, entry_day: date) -> list[CheckKey]:
-    """The entry check, then every exit check through the time exit, in order."""
-    after = [d for d in event.sessions if d >= entry_day]
+    """The entry at ``entry_day``'s close, then every exit check through the time exit."""
+    after = [d for d in event.sessions if d > entry_day]
     if event.price_basis == "daily_close":
-        return [(d, DAILY_CHECK) for d in after]
-    return [(d, t) for d in after for t in INTRADAY_CHECKS]
+        exits = [(d, DAILY_CHECK) for d in after]
+    else:
+        exits = [(d, t) for d in after for t in INTRADAY_CHECKS]
+    return [(entry_day, DAILY_CHECK), *exits]
 
 
 def leg_label(basis: PriceBasis) -> str:

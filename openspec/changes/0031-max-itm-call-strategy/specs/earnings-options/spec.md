@@ -37,23 +37,24 @@ contract, leg or expiry SHALL be bought.
 ### Requirement: The $0.05 spread gate
 
 A name SHALL be bought only when the Largest ITM, the Smallest OTM and the bought contract each
-have a valid quote with `round(100·ask) − round(100·bid) ≤ 5`, both on the scan date's closing
-NBBO and on the live NBBO at the entry check. A missing group SHALL fail the gate.
+have a valid quote with `round(100·ask) − round(100·bid) ≤ 5` on the report day's closing NBBO,
+which is also the entry (D13). A missing group SHALL fail the gate.
 
-#### Scenario: MX4 Gate on the bracket at scan and entry
-- **WHEN** at the scan-date close the Largest ITM quotes 3.10 / 3.15 and the Smallest OTM 1.20 / 1.26
+#### Scenario: MX4 Gate on the bracket at the report close
+- **WHEN** at the report-day close the Largest ITM quotes 3.10 / 3.15 and the Smallest OTM 1.20 / 1.26
 - **THEN** the row SHALL carry the Exclude Reason `Spread Wide: Smallest OTM`, its option columns SHALL stay filled, and it SHALL not be an entry candidate
-- **AND** for a name that passed at the scan, a live Largest ITM quote of 3.30 / 3.36 at the 12:00 entry check SHALL give `skip` with reason `spread_wide` and group `Largest ITM`
+- **AND** with the Smallest OTM missing, JSON `buy` SHALL list it as a gate failure and the row SHALL not be a candidate
 
-### Requirement: Entry nine sessions before the reaction session
+### Requirement: Entry at the close of the report day
 
-The scan SHALL list an event after the close of `S-10`, with `S` its reaction session, and the
-entry check SHALL be at 12:00 ET on `S-9`: T-9 for a release before the open and T-8 for a
-release after the close. Sessions SHALL be counted on the NYSE session calendar.
+The scan report SHALL list an event on 0028's report day, `S-11` with `S` its reaction session
+(T-11 for a release before the open, T-10 after the close), and the call SHALL be bought at
+that day's close at the closing mid the report priced (D13). Sessions SHALL be counted on the
+NYSE session calendar.
 
 #### Scenario: MX5 BO and AC dates
 - **WHEN** one company reports before the open on Wednesday 2026-10-21 and another after the close the same day
-- **THEN** the BO company SHALL be on the 2026-10-07 scan with entry on 2026-10-08, and the AC company on the 2026-10-08 scan with entry on 2026-10-09
+- **THEN** the BO company SHALL be on the 2026-10-06 report and bought at the 2026-10-06 close, and the AC company on the 2026-10-07 report and bought at the 2026-10-07 close
 - **AND** their time exits SHALL be 15:00 ET on 2026-10-20 and 2026-10-21
 
 ### Requirement: Exits fixed at entry
@@ -74,8 +75,8 @@ the stop level, or the 15:00 ET check on `S-1`. An entry with `M ≤ 0` SHALL no
 - **THEN** the decision SHALL be `stop_loss`, and with 2.50 the overshoot of 0.30 below the level SHALL be recorded
 
 #### Scenario: MX8 No projected profit
-- **WHEN** the target is 3.90 and the entry mid is 4.00
-- **THEN** the entry check SHALL return `skip` with reason `no_projected_profit` and no position SHALL be proposed
+- **WHEN** the target is 3.90 and the closing mid is 4.00 (0028's SR8 row: target 4.93 against a 6.20 mid)
+- **THEN** the report's JSON `buy` SHALL not be a candidate, with reason `no_projected_profit`, and no levels SHALL be proposed
 
 #### Scenario: MX9 Time exit on S-1
 - **WHEN** no level is reached through the 12:00 check on `S-1`

@@ -1,6 +1,6 @@
 ---
 name: options-scan-report
-description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`), the Position Tracker, and the 12:00 and 15:00 ET checks of the max in-the-money call (`sobres options check`). The report lists every universe company 10 sessions before its reaction session with the bracketing calls priced and projected to the last close before the print, and the call to buy when both quote within $0.05. Use when asked to run today's scan report, check that the workbooks are complete, summarize its exclusions, or run the noon or 3 pm check. Research only; it never trades, never records positions and never changes settings.
+description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`), the Position Tracker, and the 12:00 and 15:00 ET checks of the max in-the-money call (`sobres options check`). The report lists every universe company 11 sessions before its reaction session with the bracketing calls priced at the close and projected to the last close before the print, and is that day's buy list, naming the call to buy at the close when both quote within $0.05 and it projects a profit. Use when asked to run today's scan report, check that the workbooks are complete, summarize its exclusions, or run the noon or 3 pm check. Research only; it never trades, never records positions and never changes settings.
 ---
 
 # Daily pre-earnings options report
@@ -151,22 +151,22 @@ paraphrasing them:
 
 ## Step 8. The 12:00 and 15:00 ET checks (0031)
 
-The max in-the-money call is entered and exited at two checks a day. Run them at those
-times, never as a substitute for the report:
+The max in-the-money call is bought at the report's close (JSON `buy`: `candidate`, the entry
+price, the take-profit and the stop) and exited at two checks a day. Run them at those times,
+never as a substitute for the report:
 
 ```bash
 sobres options check --at 12:00 --format json > /tmp/check-1200.json
 sobres options check --at 15:00 --format json > /tmp/check-1500.json
 ```
 
-At 12:00 each event whose entry session is today is `enter` (with the entry price, the
-take-profit and the stop that would follow) or `skip` (`spread_wide`, `no_projected_profit`,
-`no_quote`, or `excluded` at the scan). At both times each open paper position under
+In the report summary (Step 6), list the candidates: each row whose `buy.candidate` is true,
+with its entry price, take-profit and stop. At both checks each open paper position under
 `max-itm-call` is `hold`, `take_profit`, `stop_loss` or `time_exit`; older positions are
-`not_managed`. Report every `enter` and every exit decision, and name each row labelled
-`stale` (its quote is more than 15 minutes from the check). The check decides only: the owner
-records an entry or an exit in sobres themselves, and places any trade themselves. A
-non-session day exits 0 and says so.
+`not_managed`. Report every exit decision, and name each row labelled `stale` (its quote is
+more than 15 minutes old, `age_min`). The check decides only: the owner records an entry or an
+exit in sobres themselves, and places any trade themselves. A non-session day exits 0 and says
+so.
 
 ## Daily automation
 

@@ -12,7 +12,8 @@ Expected values are the spec's arithmetic, worked by hand:
 
 The levels are the design 6 example: target 6.00 and entry 4.00 give a take-profit of 5.50
 and a stop of 2.80. Dates are October 2026 off the NYSE calendar (the BO release on
-Wednesday 10/21 reacts on 10/21; ``S-10`` is 10/07, ``S-9`` 10/08, ``S-1`` 10/20).
+Wednesday 10/21 reacts on 10/21; ``S-11``, the report and entry close, is 10/06, ``S-10`` is
+10/07 and ``S-1`` 10/20).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from sobres.core.options.calendar import nyse_calendar
 
 CAL = nyse_calendar([2026])
 REACTION = date(2026, 10, 21)
-SESSIONS = tuple(CAL.session_before(REACTION, k) for k in range(10, 0, -1))
+SESSIONS = tuple(CAL.session_before(REACTION, k) for k in range(11, 0, -1))
 AS_IS: dict[str, Any] = {p.name: p.default for p in mx.PARAMS}
 
 
@@ -53,50 +54,48 @@ def _nbbo(price: float) -> mx.Mark:
     return mx.Mark(price, "nbbo")
 
 
-def test_sessions_are_s_minus_10_to_s_minus_1() -> None:
-    assert SESSIONS[0] == date(2026, 10, 7) and SESSIONS[1] == date(2026, 10, 8)
-    assert SESSIONS[-1] == date(2026, 10, 20) and len(SESSIONS) == 10
+def test_sessions_are_s_minus_11_to_s_minus_1() -> None:
+    assert SESSIONS[0] == date(2026, 10, 6) and SESSIONS[1] == date(2026, 10, 7)
+    assert SESSIONS[-1] == date(2026, 10, 20) and len(SESSIONS) == 11
     assert KINDS[mx.NAME].honest == (("fill", "half_spread"),)
 
 
 def test_mx14_mid_last_daily() -> None:
-    """Scenario: MX14 Mid, last, daily."""
-    s9, s8 = date(2026, 10, 8), date(2026, 10, 9)
-    entry = mx.mark_of(3.95, 4.05, "nbbo")  # the 11:58 NBBO before the 12:00 entry check
-    assert (entry.price, entry.source) == (pytest.approx(4.00), "nbbo")
-    bar = mx.mark_of(4.30, 4.30, "last_trade")  # only a 15:00 bar: a last trade
+    """Scenario: MX14 Mid, last, daily (D13: the entry is the report's close)."""
+    s11, s10 = date(2026, 10, 6), date(2026, 10, 7)
+    entry = mx.mark_of(3.95, 4.05, "close")  # the report day's closing NBBO
+    assert (entry.price, entry.source) == (pytest.approx(4.00), "close")
+    bar = mx.mark_of(4.30, 4.30, "last_trade")  # only a trade before 15:00: a last trade
     assert (bar.price, bar.source) == (4.30, "last_trade")
-    marks = {(s9, "12:00"): entry, (s9, "15:00"): bar}  # no price at S-8 12:00 or later
-    keys = mx.checks(_event(marks), s9)
-    assert keys[:3] == [(s9, "12:00"), (s9, "15:00"), (s8, "12:00")]
-    assert keys[-1] == (date(2026, 10, 20), "15:00") and len(keys) == 18
+    marks = {(s11, "close"): entry, (s10, "15:00"): bar}  # no price at S-10 12:00
+    keys = mx.checks(_event(marks), s11)
+    assert keys[:3] == [(s11, "close"), (s10, "12:00"), (s10, "15:00")]
+    assert keys[-1] == (date(2026, 10, 20), "15:00") and len(keys) == 21
     marks[(date(2026, 10, 20), "15:00")] = _nbbo(4.40)  # the time exit has a price
     out = mx.simulate(_event(marks), AS_IS)
     [trade] = out.trades
     assert out.status == "resolved" and trade.exit_rule == "time_exit"
-    assert trade.reason == "skipped 15 checks with no price"  # every check from S-8 12:00
+    assert trade.entry_date == s11
+    assert trade.reason == "skipped 18 checks with no price"  # all but S-10 15:00 and S-1 15:00
     assert trade.leg == "ITM:intraday"
-    daily = _event(
-        {(d, "close"): _nbbo(4.00) for d in SESSIONS},
-        price_basis="daily_close",
-    )
-    assert mx.checks(daily, s9) == [(d, "close") for d in SESSIONS[1:]]
+    daily = _event({(d, "close"): _nbbo(4.00) for d in SESSIONS}, price_basis="daily_close")
+    assert mx.checks(daily, s11) == [(d, "close") for d in SESSIONS]
     [dtrade] = mx.simulate(daily, AS_IS).trades
-    assert dtrade.leg == "ITM:daily_close" and dtrade.entry_date == s9
+    assert dtrade.leg == "ITM:daily_close" and dtrade.entry_date == s11
 
 
 def test_mx15_known_answer_trade() -> None:
     """Scenario: MX15 Known-answer trade."""
-    s9, s8 = date(2026, 10, 8), date(2026, 10, 9)
-    take = {(s9, "12:00"): _nbbo(4.00), (s9, "15:00"): _nbbo(4.30), (s8, "12:00"): _nbbo(5.50)}
+    s11, s10 = date(2026, 10, 6), date(2026, 10, 7)
+    take = {(s11, "close"): _nbbo(4.00), (s10, "12:00"): _nbbo(4.30), (s10, "15:00"): _nbbo(5.50)}
     out = mx.simulate(_event(take), AS_IS)
     [trade] = out.trades
-    assert trade.exit_rule == "take_profit" and trade.exit_date == s8
+    assert trade.exit_rule == "take_profit" and trade.exit_date == s10
     assert trade.entry_price == pytest.approx(4.025) and trade.exit_price == pytest.approx(5.475)
     n = round(trade.fees / 1.30)
     assert n == 3 and trade.net_pnl == pytest.approx(3 * 143.70)
     assert trade.net_pnl / n == pytest.approx(143.70)
-    stop = {(s9, "12:00"): _nbbo(4.00), (s9, "15:00"): _nbbo(2.80)}
+    stop = {(s11, "close"): _nbbo(4.00), (s10, "12:00"): _nbbo(2.80)}
     [stopped] = mx.simulate(_event(stop), AS_IS).trades
     assert stopped.exit_rule == "stop_loss" and stopped.exit_price == pytest.approx(2.775)
     assert stopped.net_pnl / 3 == pytest.approx(-126.30)
@@ -105,8 +104,8 @@ def test_mx15_known_answer_trade() -> None:
 
 
 def test_mx8_no_projected_profit_is_not_entered() -> None:
-    s9 = date(2026, 10, 8)
-    out = mx.simulate(_event({(s9, "12:00"): _nbbo(4.00)}, target=3.90), AS_IS)
+    s11 = date(2026, 10, 6)
+    out = mx.simulate(_event({(s11, "close"): _nbbo(4.00)}, target=3.90), AS_IS)
     assert (out.status, out.reason) == ("excluded", "no_projected_profit")
 
 
@@ -122,13 +121,13 @@ def test_mx18_fewest_contracts_reaching_1000() -> None:
 
 def test_mx19_totals_over_unequal_premiums() -> None:
     """Scenario: MX19 Totals over unequal premiums: the MX18 fills replayed, each held from
-    S-9 to its time exit at a mark 0.10 above its entry mark."""
+    the S-11 close to its time exit at a mark 0.10 above its entry mark."""
     fills = [0.495, 2.475, 2.50, 4.025, 9.975, 10.025, 12.00]
-    s9, last = date(2026, 10, 8), (date(2026, 10, 20), "15:00")
+    s11, last = date(2026, 10, 6), (date(2026, 10, 20), "15:00")
     outcomes = []
     for i, fill in enumerate(fills):
         entry = fill - mx.HALF_SPREAD
-        marks = {(s9, "12:00"): _nbbo(entry), last: _nbbo(entry + 0.10)}
+        marks = {(s11, "close"): _nbbo(entry), last: _nbbo(entry + 0.10)}
         e = _event(marks, event_id=f"E{i}", target=entry + 10.0)
         outcomes.append(mx.simulate(e, AS_IS))
     summary = mx.sized_trades(outcomes)

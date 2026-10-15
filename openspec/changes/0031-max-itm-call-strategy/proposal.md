@@ -24,23 +24,23 @@ One rule set is used for the daily scan, the paper trade and the backtest:
 | Rule | Setting |
 |---|---|
 | Universe | Every common stock with a primary listing on the **NYSE** or **NASDAQ**, any market cap |
-| Liquidity gate | The Largest ITM and Smallest OTM calls on the chosen expiry both quote a spread of **$0.05 or less**, on the scan date **and** at entry. The contract bought must pass as well |
+| Liquidity gate | The Largest ITM and Smallest OTM calls on the chosen expiry both quote a spread of **$0.05 or less** at the report day's close, which is also the entry. The contract bought must pass as well |
 | Contract | The **max in-the-money call**: always the highest strike below the close (0028's Largest ITM) |
 | Expiry | 0028's `after_10bd`: the earliest listed expiry 10 or more sessions after the release. No fallback |
-| Scan | After the close of the session **10 sessions before the reaction session** |
-| Entry | **12:00 ET** on the session 9 sessions before the reaction session: **T-9** for a release before the open, **T-8** for one after the close |
+| Scan | 0028's report day, **11 sessions before the reaction session**: **T-11** for a release before the open, **T-10** after the close (D13) |
+| Entry | At **that day's close**, at the report's closing mid, when the target is above it: the report is that day's buy list (D13) |
 | Take profit | Option price at or above entry + **75%** of the max projected profit fixed at entry |
 | Stop loss | Option price at or below **70%** of the entry price (a 30% loss) |
-| Checks | **12:00 and 15:00 ET** each session |
+| Checks | **12:00 and 15:00 ET** each session after the entry (exits only) |
 | Time stop | **15:00 ET** on the session before the reaction session (T-1) |
 | Backtest size | **At least $1,000** of premium per trade, with the fewest whole contracts that reach it |
 | Backtest universe | The names that pass the $0.05 gate in a liquidity scan made today |
 | Backtest prices | Mid at the check time, else the last trade before it, from intraday data. Without intraday data, the daily close, labelled an approximation |
 
 ```bash
-sobres options scan-report --out runs/options-scan-report         # after the close of S-10
-sobres options check --at 12:00                                    # entries due today, exits
-sobres options check --at 15:00                                    # exits
+sobres options scan-report --out runs/options-scan-report         # the day's buy list, at the close
+sobres options check --at 12:00                                    # exits
+sobres options check --at 15:00                                    # exits; on S-1 the time exit
 sobres options liquid-universe --out runs/liquid-universe          # today's $0.05 names
 sobres backtest run max-itm-call-v1 --universe-file runs/liquid-universe/2026-10-14.json \
     --start 2025-01-20 --seed 20261014
@@ -62,17 +62,17 @@ trade cheap to enter and exit.
    Nasdaq Trader symbol directory, as 0027 does for index constituents. It is the default for
    `options scan-report`, `options check`, `options liquid-universe` and the new strategy.
 2. **No cap band by default** for those commands. `--cap-min`/`--cap-max` still narrow it.
-3. **Scan date moves from S-11 to S-10.** The scan report lists the events whose reaction
-   session `S` is 10 sessions after the run date. Its target date stays `S-1`.
-4. **The $0.05 spread gate** on the scan date (closing NBBO) for the Largest ITM, the
+3. **The report is the day's buy list (D13).** It keeps 0028's timing (reaction session 11
+   sessions after the run date, ramp window `S-11` to `S-1`, target date `S-1`), and its
+   candidates are bought at the run date's close. JSON `buy` carries the entry decision.
+4. **The $0.05 spread gate** on the report day's closing NBBO for the Largest ITM, the
    Smallest OTM and the contract bought. A failure is the Exclude Reason
    `Spread Wide: <group>`, and the row's option columns stay filled so the owners can see
    the quotes.
 5. **The max ITM contract**: always 0028's Largest ITM, named in the table and in JSON as
    `buy`. The workbook template's columns do not change.
 6. **`options check --at 12:00|15:00`**: a registry command that reads current quotes and
-   says, for each event due for entry today, `enter` or why not (the live $0.05 re-check),
-   and for each open paper position, `hold`, `take_profit`, `stop_loss` or `time_exit`.
+   says, for each open paper position, `hold`, `take_profit`, `stop_loss` or `time_exit`.
    It never records a position or a closure and never places an order.
 7. **Saved at record:** `options position record` also stores the target call price and the
    max projected profit, so later checks use the values fixed at entry.
@@ -82,7 +82,8 @@ trade cheap to enter and exit.
 9. **`options liquid-universe`**: today's liquidity scan over `nyse-nasdaq`, writing a dated
    JSON list of the names that pass the gate on a fixed reference expiry.
 10. **Strategy `max-itm-call` v1** in `core/backtest_lab/`, with `strategies/max-itm-call-v1.toml`.
-    It replays the rules above at the 12:00 and 15:00 checks, with `--universe-file` taking
+    It enters at the report close and replays the exits at the 12:00 and 15:00 checks, with
+    `--universe-file` taking
     the liquidity scan. Fills cost half the gate's spread, $0.025, per side plus commission.
 11. **At-least-$1,000 sizing** for the `max-itm-call` backtest. It replaces 0018's sleeve
     and per-name cap for this strategy's replay only; `options check` does not size.
@@ -109,7 +110,7 @@ trade cheap to enter and exit.
   will likely look better than live trading. Every backtest report states this in its
   headline, not in a footnote (non-negotiable 4).
 - **Request volume.** `nyse-nasdaq` holds about 6,000 names. The daily scan reads chains only
-  for names with an event at `S-10` (tens per day), but `options liquid-universe` reads one
+  for names with an event at `S-11` (tens per day), but `options liquid-universe` reads one
   chain per name. It is bounded by 0025's request budget, checkpoints, and resumes.
 - **Intraday data entitlement.** Live checks need current quotes; a delayed feed is labelled
   with its delay. Historical NBBO at a time of day may not be in the Massive plan; the backtest

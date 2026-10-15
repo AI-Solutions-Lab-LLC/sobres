@@ -169,14 +169,8 @@ def t_minus(calendar: SessionCalendar, event: EarningsEventVersion, k: int) -> d
     return calendar.session_before(release_date(event), k)
 
 
-REPORT_OFFSET = 10
-"""Sessions from a scan-report's run date to the reaction session of its events.
-
-0028 D7 set eleven; 0031 sets ten, so the scan runs after the close of ``S-10`` and the
-entry check is the next session, ``S-9`` (T-9 for a release before the open, T-8 after it).
-"""
-ENTRY_OFFSET = 9
-"""Sessions before the reaction session of the 12:00 ET entry check (0031 D6)."""
+REPORT_OFFSET = 11
+"""Sessions from a scan-report's run date to the reaction session of its events (0028 D7)."""
 
 
 def reaction_session(calendar: SessionCalendar, event: EarningsEventVersion) -> date:
@@ -192,17 +186,12 @@ def reaction_session(calendar: SessionCalendar, event: EarningsEventVersion) -> 
 
 
 def report_date(calendar: SessionCalendar, event: EarningsEventVersion) -> date:
-    """The run date whose scan-report lists ``event``: 10 sessions before its reaction (0031).
+    """The run date whose scan-report lists ``event``: 11 sessions before its reaction.
 
-    A BO release on D is therefore on the report 10 sessions before D, and an AC release
-    on D on the report 9 sessions before D. 0028 used eleven (D7, D15).
+    A BO release on D is therefore on the report 11 sessions before D, and an AC release
+    on D on the report 10 sessions before D (0028 D7, D15).
     """
     return calendar.session_before(reaction_session(calendar, event), REPORT_OFFSET)
-
-
-def entry_session(calendar: SessionCalendar, event: EarningsEventVersion) -> date:
-    """The session of the 12:00 ET entry check: ``S-9`` (0031 MX5)."""
-    return calendar.session_before(reaction_session(calendar, event), ENTRY_OFFSET)
 
 
 def report_events(

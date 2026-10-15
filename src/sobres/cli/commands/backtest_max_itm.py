@@ -51,13 +51,16 @@ SURVIVORSHIP = (
     "in the past and are not now are left out, so results may look better than live trading."
 )
 DAILY_CLOSE = (
-    "price_basis: daily_close. The options source has no intraday quotes, so every trade "
-    "enters at the S-9 close and is checked once per session at the close, not at 12:00 and "
-    "15:00 ET."
+    "price_basis: daily_close. The options source has no intraday quotes, so every trade is "
+    "checked once per session at the close, not at 12:00 and 15:00 ET; entries are at the "
+    "report's close either way."
 )
 INTRADAY = (
-    "price_basis: intraday (the NBBO mid at or before 12:00 and 15:00 ET, else the last trade)"
+    "price_basis: intraday (entries at the report's closing mid; exits at the NBBO mid at or "
+    "before 12:00 and 15:00 ET, else the last trade)"
 )
+ENTRY_CLOSES = range(9, 12)
+"""Sessions before the reaction whose closes can be an entry (``entry_offset`` 9 to 11)."""
 
 
 def read_universe_file(path: Path) -> dict[str, Any]:
@@ -205,9 +208,13 @@ def max_itm_event(
     )
     if target is None:
         return mx.MaxItmEvent(**base, exclusion="invalid_target_iv")
-    marks: dict[mx.CheckKey, mx.Mark] = {}
+    marks: dict[mx.CheckKey, mx.Mark] = {(scan, mx.DAILY_CHECK): mx.Mark(mid, "close")}
     if options.capabilities.supports("intraday"):
         basis: mx.PriceBasis = "intraday"
+        for k in ENTRY_CLOSES:
+            day = calendar.session_before(reaction, k)
+            if day != scan and (price := _mid(options, vendor, day, budget)) is not None:
+                marks[(day, mx.DAILY_CHECK)] = mx.Mark(price, "close")
         for day in sessions[1:]:
             for label in mx.INTRADAY_CHECKS:
                 hour, minute = (int(x) for x in label.split(":"))

@@ -1094,8 +1094,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The 12:00 and 15:00 ET checks of the max in-the-money call: enter or skip the events whose entry session is today, and hold or exit each open paper position. Decides only; never records a position or sends an order. Research only.
-         * @description The 12:00 and 15:00 ET checks of the max in-the-money call: enter or skip the events whose entry session is today, and hold or exit each open paper position. Decides only; never records a position or sends an order. Research only.
+         * The 12:00 and 15:00 ET exit checks of the max in-the-money call: hold or exit each open paper position at its take-profit, stop or time exit. Entries are the scan report's, at the close. Decides only; never records a position or sends an order. Research only.
+         * @description The 12:00 and 15:00 ET exit checks of the max in-the-money call: hold or exit each open paper position at its take-profit, stop or time exit. Entries are the scan report's, at the close. Decides only; never records a position or sends an order. Research only.
          */
         post: operations["options_check_api_v1_options_check_post"];
         delete?: never;
@@ -1394,8 +1394,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The daily pre-earnings sheet: every universe company 10 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and the max in-the-money call to buy if both calls quote within $0.05. Research only.
-         * @description The daily pre-earnings sheet: every universe company 10 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and the max in-the-money call to buy if both calls quote within $0.05. Research only.
+         * The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced at today's close and projected to the last close before the print, and the max in-the-money call to buy at that close if both calls quote within $0.05 and it projects a profit. Research only.
+         * @description The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced at today's close and projected to the last close before the print, and the max in-the-money call to buy at that close if both calls quote within $0.05 and it projects a profit. Research only.
          */
         post: operations["options_scan_report_api_v1_options_scan_report_post"];
         delete?: never;
@@ -4175,32 +4175,10 @@ export interface components {
             as_of?: string | null;
             /**
              * At
-             * @description The check: 12:00 (entries for events whose S-9 is today, and exits) or 15:00 (exits; on S-1 the time exit). New York time. No default: the two times are the owner's (0031 D8).
+             * @description The check: 12:00 or 15:00 New York time; at 15:00 on S-1 every position still held exits on time. No default: the two times are the owner's (0031 D8).
              * @enum {string}
              */
             at: "12:00" | "15:00";
-            /**
-             * Cap Max
-             * @description Largest market cap for entries, USD. Default none.
-             */
-            cap_max?: number | null;
-            /**
-             * Cap Min
-             * @description Smallest market cap for entries, USD. Default none.
-             */
-            cap_min?: number | null;
-            /**
-             * Index
-             * @description Index the entry candidates come from. Default nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031).
-             * @default nyse-nasdaq
-             * @enum {string}
-             */
-            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
-            /**
-             * Tickers
-             * @description Restrict entries to these tickers. Default: every name the index admits.
-             */
-            tickers?: string[] | null;
         };
         /** OptionsEvaluateParams */
         OptionsEvaluateParams: {

@@ -79,33 +79,41 @@ positive bid, ask ≥ bid). It is applied to the **Largest ITM**, the **Smallest
 
 A missing Smallest OTM (no strike above the close) fails the gate: there is nothing to check.
 
-## 5. Timeline (D6, A1, A2)
+## 5. Timeline (D13, A2)
+
+Owner decision of 2026-10-15 (D13), replacing D6 and A1: the report keeps 0028's timing and is
+the list of that day's purchases, bought at that day's close.
 
 ```
-S-10 close    options scan-report lists the event; bracket, max ITM, target price and gate
-S-9  12:00    entry check: live gate, projected profit, then `enter`
-S-9  15:00 … S-2 15:00    exit checks at 12:00 and 15:00 each session
+S-11 close    options scan-report lists the event (T-11 BO, T-10 AC); bracket, max ITM,
+              target price and gate at the close; candidates are bought at that close's mid
+S-10 12:00 … S-2 15:00    exit checks at 12:00 and 15:00 each session
 S-1  12:00    exit check
 S-1  15:00    time exit, whatever the price
 ```
 
 Worked example (October 2026; Columbus Day trades):
 
-| Release | `S` | Scan `S-10` | Entry `S-9` 12:00 | Time exit `S-1` 15:00 |
-|---|---|---|---|---|
-| BO Wed 10/21 | Wed 10/21 | Wed 10/07 | Thu 10/08 (T-9) | Tue 10/20 |
-| AC Wed 10/21 | Thu 10/22 | Thu 10/08 | Fri 10/09 (T-8) | Wed 10/21 (before the print) |
+| Release | `S` | Report and entry: `S-11` close | Time exit `S-1` 15:00 |
+|---|---|---|---|
+| BO Wed 10/21 | Wed 10/21 | Tue 10/06 (T-11) | Tue 10/20 |
+| AC Wed 10/21 | Thu 10/22 | Wed 10/07 (T-10) | Wed 10/21 (before the print) |
 
-0028's membership moves from `S-11` to `S-10`: `report_date(event) = session_before(S, 10)`.
-Its target date stays `S-1`. The scan's 15-calendar-day release window still has slack.
+0028's membership (`report_date = session_before(S, 11)`) and its ramp window (`S-11` to
+`S-1`) are unchanged. The target date stays `S-1`. Because the entry is the report's own close,
+the gate, the target and the entry price all come from one closing NBBO: there is no separate
+entry check.
+
+Rejected: a scan after the `S-10` close and a 12:00 entry check on `S-9` (the first draft, D6
+and A1). It put a day between the target and the entry and needed a live re-check of the gate.
 
 ## 6. Projected profit and exit levels (D7)
 
 Fixed at entry and never recomputed:
 
 ```
-target    = 0028 Target Call Price of the bought contract, from the scan date's close and IV
-P0        = entry price            (live: the price recorded; backtest: mid at the entry check)
+target    = 0028 Target Call Price of the bought contract, from the report day's close and IV
+P0        = entry price            (live: the price recorded; report and backtest: the closing mid)
 M         = target − P0            max projected profit, per share
 TP        = P0 + 0.75 · M          take-profit level
 SL        = 0.70 · P0              stop level (30% loss)
@@ -127,32 +135,37 @@ Worked example: target 6.00, entry mid 4.00, so `M = 2.00`, `TP = 5.50`, `SL = 2
 
 | Check | Mid | Decision |
 |---|---|---|
-| S-9 15:00 | 4.30 | hold |
-| S-8 12:00 | 5.10 | hold |
-| S-8 15:00 | 5.50 | take_profit (equal to TP) |
+| S-10 12:00 | 4.30 | hold |
+| S-10 15:00 | 5.10 | hold |
+| S-9 12:00 | 5.50 | take_profit (equal to TP) |
 
-With 2.80 at S-8 12:00 instead, the decision is `stop_loss`. With no level reached, the
+With 2.80 at S-10 15:00 instead, the decision is `stop_loss`. With no level reached, the
 position exits at `S-1` 15:00.
 
 ## 7. Live checks: `options check`
 
-`sobres options check --at 12:00|15:00 [--as-of DATE] [--tickers ...] [--format ...]`.
+`sobres options check --at 12:00|15:00 [--as-of DATE] [--format ...]`.
 Registry key `options.check`, typed result, CLI/API/UI from the declaration.
 
-- **Entries** (`--at 12:00` only): the events whose `S-9` is today. They come from the same
-  membership rule as the scan report run for `S-10`, so the check needs no saved report.
-  Each row is `enter` (with P0 at the live mid, the ask, TP and SL that would follow) or `skip`
-  with its reason (`spread_wide`, `no_projected_profit`, `no_quote`).
+- **Exits only.** Entries are the scan report's candidates at its close (D13), so the check has
+  no entry rows and no universe flags. JSON `buy` on the report carries the entry price, the
+  take-profit and the stop (`excluded`, `no_quote`, `spread_wide` or `no_projected_profit` when
+  a row is not a candidate).
 - **Exits:** every open paper position recorded under `max-itm-call`, decided by section 6
-  with its saved `target` and `P0`.
-- **Quote time.** Each row carries `quoted_at` and the feed's delay. A quote more than 15
-  minutes from the check time logs a WARNING and is labelled `stale`.
+  with its saved `target` and `P0`. A position recorded before 0031, with `--strategy none`,
+  or with no target above its entry is `not_managed`.
+- **Quote age.** Each row carries `quoted_at` and `age_min`, the quote's age at the check
+  time. The provider reports no feed delay of its own, so the age is what the check can state.
+  A quote more than 15 minutes old, or none, logs a WARNING and is labelled `stale`.
+- **The time exit's date** is `S-1` of the position's event. If the calendar no longer has the
+  event, the position's recorded exit deadline stands in.
 - The command decides nothing on its own: it never records a position or a closure and never
   sends an order. The owner records with `options position record` and `close`, as now.
 - `position record` stores `target_price` and `strategy` with the position (a forward-only
-  migration; the conformance suite covers both columns and NULL for older rows). A position
-  recorded before 0031 has no saved target, so the check lists it as `not_managed` and decides
-  nothing for it.
+  migration; the conformance suite covers both columns and NULL for older rows). It defaults
+  to `--strategy max-itm-call` and computes the target as the report did, from the report day's
+  close; `--target-price` saves a value read off the Options Scanner instead, and
+  `--strategy none` records a position the check never manages.
 
 Scheduling is local (0021). The skill shows Windows Task Scheduler, cron and launchd entries
 for 12:00 and 15:00 ET on weekdays; the command itself skips non-sessions with exit 0.
@@ -199,12 +212,14 @@ A new kind in `core/backtest_lab/max_itm_call.py`, pure, reading through 0030's
 
 - **Event selection:** confirmed events with a known session whose ticker is in the universe
   file, with 0028's dividend and three-event history rules.
-- **Contract:** section 3, at the `S-10` close, on `after_10bd`.
+- **Contract:** section 3, at the `S-11` close, on `after_10bd`.
+- **Entry (D13):** at the close of `S - entry_offset`, as-is 11 (the report's own close), at
+  its closing mid; `entry_offset` searches 9 to 11. A later close is allowed, an earlier one
+  is not: the contract and target come from the `S-11` close.
 - **Spread gate:** not re-tested; the universe file stands in for it, and the report says so.
 - **Prices at a check (D10):** mid of the NBBO at or before the check, else the last trade at or
-  before it (`quote_at`). With no `intraday` capability, the whole run uses daily closes: entry
-  at the `S-9` close, one exit check per session at the close, and `price_basis: daily_close`
-  on every trade and in the report headline.
+  before it (`quote_at`). With no `intraday` capability, every exit check is a session's close,
+  and every trade and the report headline say `price_basis: daily_close`.
 - **Fills (A6):** entry at `P0 + 0.025`, exit at `p_c − 0.025`, plus $0.65 commission per
   contract per side. Levels compare the mid, not the fill. A `fill = mid_raw` sensitivity drops
   the half-spread and is labelled as such.
@@ -223,10 +238,9 @@ sizing rule (section 11) buys 3 contracts for 1,207.50, so the take-profit trade
 
 The strategy file `strategies/max-itm-call-v1.toml` declares these defaults as `as_is`, with
 search ranges for `take_profit_share` (0.50–1.00), `stop_loss` (0.20–0.50) and `entry_offset`
-(7–9), so 0030's optimizer can study them without changing the registered default.
-Implementation note: the first draft said 8–10 for `entry_offset`. An entry at 12:00 on `S-10`
-would come before the `S-10` close that fixes the contract and the target, which is lookahead,
-so the range ends at 9 and widens to 7 instead.
+(9–11, entry at that session's close), so 0030's optimizer can study them without changing the
+registered default. Under D13 the as-is entry is 11, the report's own close; an offset above 11
+would enter before the close that fixes the contract and the target.
 
 ## 11. Sizing: at least $1,000 per trade (D11)
 

@@ -18,9 +18,9 @@ check each box when its proving tests pass. A1 to A8 are confirmed in
 - [x] **3. Max ITM selection and the cents gate** in `core/options/max_itm.py` →
       `tests/core/test_max_itm.py::test_mx3_always_the_highest_itm_strike`,
       `::test_mx4_gate_in_cents`
-- [x] **4. Membership offset 10 and the timeline** in `core/options/calendar.py`; update 0028's
-      offset tests to the new rule → `tests/core/test_options_calendar.py::test_mx5_bo_and_ac_dates`,
-      `tests/cli/test_options_scan_report.py::test_mxr1_one_session_later_than_0028`
+- [x] **4. The timeline (D13: 0028's report day is the entry, at its close)**; 0028's membership
+      and ramp window unchanged → `tests/core/test_options_calendar.py::test_mx5_bo_and_ac_dates`,
+      `tests/cli/test_options_scan_report.py::test_mxr1_the_report_is_the_days_buy_list`
 - [x] **5. Levels and decisions** (target, `M`, take-profit, stop, time exit, `M ≤ 0`) →
       `tests/core/test_max_itm.py::test_mx6_take_profit`, `::test_mx7_stop_and_overshoot`,
       `::test_mx8_no_projected_profit`, `::test_mx9_time_exit_on_s_minus_1`
@@ -29,7 +29,8 @@ check each box when its proving tests pass. A1 to A8 are confirmed in
 
 - [x] **6. `buy` group and `Spread Wide: <group>` on the report**, workbook columns unchanged →
       `tests/cli/test_options_scan_report.py::test_mxr2_bought_group_and_wide_spread`,
-      `::test_mx4_scan_date_gate`, and the 0029 workbook tests still green
+      `::test_mx4_scan_date_gate`, `::test_mxr3_a_candidate_is_bought_at_the_closing_mid`,
+      `::test_mx8_no_projected_profit_at_the_close`, and the 0029 workbook tests still green
 
 ## Wave 4: data port and storage
 
@@ -43,7 +44,7 @@ check each box when its proving tests pass. A1 to A8 are confirmed in
 
 - [x] **9. `options check`** registry command, entries and exits, stale label →
       `tests/cli/test_options_check.py::test_mx10_two_check_times_only`,
-      `::test_mx11_enter_skip_and_stale`, `::test_mx16_saved_levels_drive_the_decision`,
+      `::test_mx11_stale_quotes_are_labelled`, `::test_mx16_saved_levels_drive_the_decision`,
       and the `tests/invariants/` parity suite
 - [x] **10. `position record` saves the target** →
       `tests/cli/test_options_position_tracker.py::test_mx16_record_saves_target_and_strategy`

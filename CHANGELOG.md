@@ -14,14 +14,16 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 ## [2.8.0] - 2026-10-15
 
 The max in-the-money call ([0031](openspec/changes/0031-max-itm-call-strategy/), #199): one rule
-set for the daily report, the 12:00 and 15:00 ET checks, and the backtest. Upgrading migrates the
+set for the daily report (that day's buy list, bought at its close), the 12:00 and 15:00 ET exit
+checks, and the backtest. Upgrading migrates the
 database to schema 7 (two nullable columns on paper positions) on first use, with a backup.
 
 ### Changed
 
-- `options scan-report` lists each event one session later: 10 sessions before its reaction
-  session (BO 10 sessions before the release, AC 9), not 11. The IV ramp is measured over the
-  same window. The header and JSON name the entry session.
+- `options scan-report` is that day's buy list: its timing is unchanged (BO 11 sessions before
+  the release, AC 10), and its candidates are bought at the run date's close. The header says
+  so, and JSON `buy` carries the entry decision (`candidate`, or `excluded`, `no_quote`,
+  `spread_wide`, `no_projected_profit`) with the entry price, take-profit and stop.
 - `options scan-report` defaults to `--index nyse-nasdaq` (every common stock with a primary
   NYSE or NASDAQ listing, from a bundled, dated snapshot) and no market-cap band; `--cap-min`
   and `--cap-max` still narrow it. Pass `--index nasdaq100 --cap-min 5e9 --cap-max 200e9` for
@@ -32,11 +34,10 @@ database to schema 7 (two nullable columns on paper positions) on first use, wit
 
 ### Added
 
-- `sobres options check --at 12:00|15:00`: enter or skip the events whose entry session is
-  today (the $0.05 gate on live quotes, and the target above the live mid), and hold or exit
-  each open `max-itm-call` paper position at a take-profit of 75% of the projected profit, a
-  30% stop, or 15:00 ET on `S-1`. Quotes more than 15 minutes old are labelled `stale`. It
-  never records anything or sends an order.
+- `sobres options check --at 12:00|15:00`: hold or exit each open `max-itm-call` paper position
+  at a take-profit of 75% of the projected profit, a 30% stop, or 15:00 ET on `S-1`. Each row
+  shows its quote's age; quotes more than 15 minutes old are labelled `stale`. It never records
+  anything or sends an order.
 - `options position record --strategy max-itm-call|none --target-price`: saves the strategy
   and the target price, computed by default as the report did.
 - `sobres options liquid-universe --out DIR`: today's names whose Largest ITM and Smallest OTM
@@ -44,8 +45,9 @@ database to schema 7 (two nullable columns on paper positions) on first use, wit
   a request budget and a resumable checkpoint.
 - The `max-itm-call` backtest kind and `strategies/max-itm-call-v1.toml`. `backtest run
   --universe-file` (required for it) tests only the file's names, and the report says first
-  that the universe was chosen by today's spreads. Marks are the NBBO mid at 12:00 and 15:00 ET,
-  else the last trade, else the daily close (labelled `daily_close`). Each trade buys the fewest
+  that the universe was chosen by today's spreads. Trades enter at the report close's mid; exit
+  marks are the NBBO mid at 12:00 and 15:00 ET, else the last trade, or the daily close when the
+  source has no intraday quotes (labelled `daily_close`). Each trade buys the fewest
   contracts whose premium is at least $1,000, and the report adds the dollar results of the
   sized trades.
 - The options port's `quote_at` (an intraday NBBO, else the last trade) with an `intraday`

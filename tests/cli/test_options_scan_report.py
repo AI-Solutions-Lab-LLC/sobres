@@ -1,11 +1,10 @@
 """``sobres options scan-report`` end to end over the synthetic options world (0028, 0031).
 
 The bundled world (``tests/fixtures/options/world.json``, synthetic and labelled so) has
-BRVO releasing before the open on 2026-08-12, so the 2026-07-29 report holds it: ten
-sessions from 07-29 reach 08-12 (0031; 0028 used eleven, from 07-28). Tests that need a
-second event move a copy of the world's own events; expected values are dates off the NYSE
-calendar, the owner's Options Scanner workbook cells, and arithmetic identities over the
-printed fields.
+BRVO releasing before the open on 2026-08-12, so the 2026-07-28 report holds it: eleven
+sessions from 07-28 reach 08-12. Tests that need a second event move a copy of the world's
+own events; expected values are dates off the NYSE calendar, the owner's Options Scanner
+workbook cells, and arithmetic identities over the printed fields.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ from sobres.registry import get_command
 from tests.conftest import FIXTURES
 
 Cli = Callable[..., Any]
-RUN = "2026-07-29"
+RUN = "2026-07-28"
 WORKBOOK = f"{RUN} - Options Scanner.xlsx"
 
 
@@ -82,7 +81,7 @@ def _run(
     sources = {} if world is None else {"options_world": world}
     ctx = make_context(sources=sources)
     ctx.sleep = lambda _s: None
-    return scan_report(OptionsScanReportParams(as_of=date(2026, 7, 29), **params), ctx)
+    return scan_report(OptionsScanReportParams(as_of=date(2026, 7, 28), **params), ctx)
 
 
 # --- registry ---------------------------------------------------------------------------
@@ -115,17 +114,17 @@ def test_sr22_help_shows_defaults(cli: Cli) -> None:
 
 def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[..., Any]) -> None:
     """Scenario: SR4 Universe parity with options scan."""
-    # DLTA (Health Care) releases BO 2026-08-10, so it is on the 2026-07-27 report
+    # DLTA (Health Care) releases BO 2026-08-10, so it is on the 2026-07-24 report
     tech = ("--sectors", "Information Technology")  # a sector filter both commands share
     # 0031 gives scan-report its own index and cap defaults (MX2); with the same flags the
     # gates are the same
     band = ("--index", "nasdaq100", "--cap-min", "5e9", "--cap-max", "200e9")
     report = cli(
-        "options", "scan-report", "--as-of", "2026-07-27", *tech, *band, "--format", "json"
+        "options", "scan-report", "--as-of", "2026-07-24", *tech, *band, "--format", "json"
     )
     doc = json.loads(report.stdout)
     universe = json.loads(
-        cli("options", "universe", "--as-of", "2026-07-27", *tech, "--format", "json").stdout
+        cli("options", "universe", "--as-of", "2026-07-24", *tech, "--format", "json").stdout
     )
     reasons = {r["ticker"]: r["reason"] for r in universe["rows"] if r["status"] != "included"}
     assert doc["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
@@ -176,10 +175,10 @@ def test_sr27_an_event_revised_after_the_close_stays_on_its_report(
     world = _world()
     for e in world.doc["events"]:  # BRVO's 2026-08-12 release, re-stamped that evening
         if e["security_id"] == "BRVO" and e["release_at"].startswith("2026-08-12"):
-            e["available_at"] = "2026-07-29T23:30:46+00:00"
+            e["available_at"] = "2026-07-28T23:30:46+00:00"
     late = make_context(sources={"options_world": world})
-    late.clock = lambda: _at("2026-07-30T14:00")
-    table = scan_report(OptionsScanReportParams(as_of=date(2026, 7, 29)), late)
+    late.clock = lambda: _at("2026-07-29T14:00")
+    table = scan_report(OptionsScanReportParams(as_of=date(2026, 7, 28)), late)
     assert [r["Ticker"] for r in table.rows] == ["BRVO"]
     assert table.coverage["revised_after_close"] == ["BRVO"]
     assert any("as known when the report was built" in n for n in table.notes)
@@ -199,8 +198,8 @@ def test_sr28_every_sector_by_default(cli: Cli) -> None:
 
     Scenario: SR28 Every sector by default.
     """
-    # DLTA (Health Care) releases BO 2026-08-10: on the 2026-07-27 report
-    base = ("options", "scan-report", "--as-of", "2026-07-27", "--format", "json")
+    # DLTA (Health Care) releases BO 2026-08-10: on the 2026-07-24 report
+    base = ("options", "scan-report", "--as-of", "2026-07-24", "--format", "json")
     default = cli(*base)
     doc = json.loads(default.stdout)
     assert "DLTA" in {r["Ticker"] for r in doc["rows"]}
@@ -213,27 +212,26 @@ def test_sr28_every_sector_by_default(cli: Cli) -> None:
     assert tech["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
 
 
-def test_mxr1_one_session_later_than_0028(cli: Cli) -> None:
-    """Scenario: MXR1 One session later than 0028.
+def test_mxr1_the_report_is_the_days_buy_list(cli: Cli) -> None:
+    """Scenario: MXR1 The report is that day's buy list (0031, D13).
 
-    Membership is pinned on the NYSE calendar in ``tests/core`` (SR1, MX5); here the report
-    for 2026-10-07 names its entry and target sessions, read off the same calendar.
+    Membership stays 0028's (pinned on the NYSE calendar by SR1); the report for 2026-10-07
+    names its own close as the entry, and the target date, read off the same calendar.
     """
     from sobres.core.options.calendar import nyse_calendar, report_events
     from tests.core.test_options_scan_report import _event
 
     cal = nyse_calendar([2026])
-    bo = _event("BO21", date(2026, 10, 21), "BMO")
     ac = _event("AC21", date(2026, 10, 21), "AMC")
-    assert report_events(cal, [bo, ac], date(2026, 10, 7)) == [bo]
-    assert report_events(cal, [bo, ac], date(2026, 10, 8)) == [ac]
+    bo = _event("BO22", date(2026, 10, 22), "BMO")
+    assert report_events(cal, [ac, bo], date(2026, 10, 7)) == [ac, bo]
     result = cli("options", "scan-report", "--as-of", "2026-10-07", "--format", "json")
     assert result.exit_code == 0, result.stderr
     doc = json.loads(result.stdout)
-    assert doc["parameters"]["entry_session"] == "2026-10-08"
-    assert doc["target_date"] == "2026-10-20" and doc["reaction_session"] == "2026-10-21"
+    assert doc["parameters"]["entry_session"] == "2026-10-07"
+    assert doc["target_date"] == "2026-10-21" and doc["reaction_session"] == "2026-10-22"
     table = cli("options", "scan-report", "--as-of", "2026-10-07", "--format", "table").stdout
-    assert "entry session 2026-10-08" in table and "target date 2026-10-20" in table
+    assert "buy at the 2026-10-07 close" in table and "target date 2026-10-21" in table
 
 
 def test_mxr2_bought_group_and_wide_spread() -> None:
@@ -277,10 +275,48 @@ def test_mx4_scan_date_gate() -> None:
     assert "Spread Wide: Smallest OTM" not in missing.reasons
     gated = buy(missing)
     assert gated is not None and gated["gate_failures"] == ["Smallest OTM"]
-    # both within $0.05: a candidate
-    ok = assemble_row(_inputs())
+    # both within $0.05 and a target above the closing mid: bought at that mid (MX8)
+    from sobres.core.options.features import RampHistory
+
+    ramp = RampHistory("ok", (30.0, 30.0, 30.0), 3, 30.0, 3)  # lifts the target over the mid
+    ok = assemble_row(_inputs(ramp=ramp))
     ok_buy = buy(ok)
     assert ok.reasons == () and ok_buy is not None and ok_buy["candidate"]
+    assert ok_buy["entry_price"] == pytest.approx(6.20) and ok_buy["reason"] is None
+    assert ok_buy["take_profit"] > 6.20 > ok_buy["stop"] == pytest.approx(0.70 * 6.20)
+
+
+def test_mxr3_a_candidate_is_bought_at_the_closing_mid() -> None:
+    """Scenario: MXR3 A candidate is bought at the closing mid: the worked row's 100 call at
+    6.18 / 6.22 (a 6.20 mid) with a 30-point ramp lifting its target above 6.20."""
+    from sobres.core.options.features import RampHistory
+    from sobres.core.options.scan_report import assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    ramp = RampHistory("ok", (30.0, 30.0, 30.0), 3, 30.0, 3)
+    bought = buy(assemble_row(_inputs(ramp=ramp)))
+    assert bought is not None and bought["candidate"] and bought["reason"] is None
+    assert bought["entry_price"] == pytest.approx(6.20)
+    assert bought["target_price"] > 6.20 and bought["take_profit"] > 6.20
+    assert bought["stop"] == pytest.approx(4.34)
+    no_history = buy(assemble_row(_inputs(ramp=RampHistory("insufficient_history"))))
+    assert no_history is not None and no_history["reason"] == "excluded"
+    assert not no_history["candidate"]
+
+
+def test_mx8_no_projected_profit_at_the_close() -> None:
+    """Scenario: MX8 No projected profit (0031, D13): the SR8 worked row's 100 call projects
+    4.93 against a 6.20 closing mid, so it is not bought."""
+    from sobres.core.options.scan_report import assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    row = assemble_row(_inputs())
+    bought = buy(row)
+    assert bought is not None and bought["target_price"] == pytest.approx(
+        4.93, abs=5e-3
+    )  # SR8 cents
+    assert (bought["candidate"], bought["reason"]) == (False, "no_projected_profit")
+    assert bought["take_profit"] is None and bought["stop"] is None
 
 
 def test_mx2_no_cap_band_by_default(make_context: Callable[..., Any]) -> None:
@@ -339,8 +375,8 @@ def test_sr10_one_target_date_per_report(make_context: Callable[..., Any]) -> No
     assert table.target_date == "2026-08-11" and table.reaction_session == "2026-08-12"
     lines = table.header_lines()
     assert lines[0] == (
-        "scan report 2026-07-29: releases AC 2026-08-11 and BO 2026-08-12 "
-        "(reaction session 2026-08-12, entry session 2026-07-30)"
+        "scan report 2026-07-28: releases AC 2026-08-11 and BO 2026-08-12 "
+        "(reaction session 2026-08-12; buy at the 2026-07-28 close)"
     )
     assert lines[1].startswith("target date 2026-08-11 close; rate ")
     assert any("holds the spot at the run date's close" in n and "mid" in n for n in lines)
@@ -354,7 +390,7 @@ def test_sr17_one_provider_failure_does_not_end_the_report(
     _move(world, "CHLI", "2026Q3", "2026-08-11T20:30:00+00:00")
     healthy = _run(make_context, world)
     ctx = make_context(sources={"options_world": world, "options": _Failing(world, {"CHLI"})})
-    table = scan_report(OptionsScanReportParams(as_of=date(2026, 7, 29)), ctx)
+    table = scan_report(OptionsScanReportParams(as_of=date(2026, 7, 28)), ctx)
     by = {r["Ticker"]: r for r in table.rows}
     chli = by["CHLI"]
     assert chli["Exclude Reason"] == "Provider Error"
@@ -369,7 +405,7 @@ def test_sr17_one_provider_failure_does_not_end_the_report(
         sources={"options_world": world, "options": _Failing(world, {"CHLI", "BRVO"})}
     )
     with pytest.raises(ProviderError):
-        scan_report(OptionsScanReportParams(as_of=date(2026, 7, 29)), every)
+        scan_report(OptionsScanReportParams(as_of=date(2026, 7, 28)), every)
 
 
 def test_sr11_rate_is_sourced_dated_and_never_zero(

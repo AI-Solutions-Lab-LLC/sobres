@@ -197,11 +197,11 @@ in the terminal.
 ([0028](../openspec/changes/0028-daily-earnings-report/),
 [0029](../openspec/changes/0029-excel-template-exports/),
 [0031](../openspec/changes/0031-max-itm-call-strategy/)). It lists every universe company whose
-first trading session after its earnings release is 10 sessions after the run date: a company
-reporting before the open on day D is on the report run 10 sessions before D, and one reporting
-after the close on D is on the report run 9 sessions before D. Each company is on exactly one
-report, and its entry check is the next session at 12:00 New York time. (Before 2.8.0 the
-report ran one session earlier: 11 and 10 sessions.)
+first trading session after its earnings release is 11 sessions after the run date: a company
+reporting before the open on day D is on the report run 11 sessions before D, and one reporting
+after the close on D is on the report run 10 sessions before D. Each company is on exactly one
+report. The report is that day's buy list (0031): its candidates are bought at the run date's
+close, at the closing mid it priced.
 
 The default universe is every common stock with a primary NYSE or NASDAQ listing, from a dated
 snapshot of the Nasdaq Trader symbol directory that ships with sobres (`--index nyse-nasdaq`),
@@ -273,18 +273,19 @@ empty cell, and its reason (`No Quote`, `IV Unavailable`, `Dividend`, `Insuffici
 ### The 12:00 and 15:00 checks (`options check`)
 
 ```bash
-sobres options check --at 12:00    # entries for events whose entry session is today, and exits
+sobres options check --at 12:00    # exits
 sobres options check --at 15:00    # exits; on S-1 the time exit
 ```
 
-At 12:00 each event on the previous session's report is `enter` or `skip`. The gate is checked
-again on live quotes: `spread_wide`, `no_quote`, or `no_projected_profit` when the target is not
-above the live mid. An `enter` row shows the entry price (the Largest ITM's live mid), the
-take-profit (entry + 75% of target minus entry) and the stop (70% of the entry). At both times
-each open paper position recorded under `max-itm-call` is `hold`, `take_profit`, `stop_loss`,
-or `time_exit` at 15:00 on the session before the reaction, with the levels fixed when it was
-recorded. Older positions are `not_managed`. A quote more than 15 minutes from the check is
-labelled `stale`. The check decides only: it never records a position or a closure and never
+Entries are the report's: JSON `buy` says whether a row is bought at the close (both bracket
+calls within $0.05 and the target above the closing mid) or why not (`excluded`, `no_quote`,
+`spread_wide`, `no_projected_profit`), with the entry price, the take-profit (entry + 75% of
+target minus entry) and the stop (70% of the entry). From the next session, the checks decide
+each open paper position recorded under `max-itm-call`: `hold`, `take_profit`, `stop_loss`, or
+`time_exit` at 15:00 on the session before the reaction, with the levels fixed when it was
+recorded. Positions recorded before 2.8.0 or with `--strategy none` are `not_managed`. Each row
+shows its quote's age in minutes (`age_min`); a quote more than 15 minutes old is labelled
+`stale`. The check decides only: it never records a position or a closure and never
 sends an order. Record an entry with `options position record` (it saves the strategy and the
 target price, computed as the report did, or pass `--target-price`), and an exit with
 `options position close`.

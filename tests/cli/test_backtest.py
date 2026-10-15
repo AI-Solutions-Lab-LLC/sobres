@@ -332,8 +332,13 @@ def test_mx13_universe_file_required_and_stated(cli: Cli, tmp_path: Path) -> Non
     )  # fmt: skip
     trades = _ok(cli, "backtest", "trades", doc["run_id"])["rows"]
     assert trades and {r["ticker"] for r in trades} == {"BRVO"}
+    # every BRVO event is either replayed or excluded for a named reason; in the synthetic world
+    # the later ones project no profit at the report close (D13), the earlier lack history
+    assert {r["reason"] for r in trades if r["status"] == "excluded"} <= {
+        "insufficient_history", "no_projected_profit", "not_opened",
+    }  # fmt: skip
     traded = [r for r in trades if r["status"] == "resolved"]
-    assert traded and all(r["leg"] == "ITM:daily_close" for r in traded)
+    assert all(r["leg"] == "ITM:daily_close" for r in traded)
     for r in traded:  # at least $1,000 of premium with the fewest contracts (MX18)
         n = round(r["fees"] / 1.30)
         assert 100 * n * r["entry_price"] >= 1000 > 100 * (n - 1) * r["entry_price"]

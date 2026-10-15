@@ -112,14 +112,13 @@ def test_bad_offsets_and_non_sessions_are_usage_errors() -> None:
 
 
 def test_mx5_bo_and_ac_dates() -> None:
-    """Scenario: MX5 BO and AC dates (0031). Dates read off the NYSE calendar for October
-    2026, when Columbus Day trades: Wednesday 10/21 less ten sessions is Wednesday 10/07."""
+    """Scenario: MX5 BO and AC dates (0031, D13). Dates read off the NYSE calendar for October
+    2026, when Columbus Day trades: Wednesday 10/21 less eleven sessions is Tuesday 10/06."""
     bo = _event(datetime(2026, 10, 21, 7, 0, tzinfo=NY), "BMO")
     ac = _event(datetime(2026, 10, 21, 16, 30, tzinfo=NY), "AMC")
-    assert cal.report_date(CAL, bo) == date(2026, 10, 7)
-    assert cal.entry_session(CAL, bo) == date(2026, 10, 8)  # T-9
-    assert cal.report_date(CAL, ac) == date(2026, 10, 8)
-    assert cal.entry_session(CAL, ac) == date(2026, 10, 9)  # T-8
+    # the report date is the entry: bought at that day's close (T-11 BO, T-10 AC)
+    assert cal.report_date(CAL, bo) == date(2026, 10, 6)
+    assert cal.report_date(CAL, ac) == date(2026, 10, 7)
     # time exits at 15:00 ET on S-1: the day before a BO release, the release day for AC
     assert CAL.session_before(cal.reaction_session(CAL, bo), 1) == date(2026, 10, 20)
     assert CAL.session_before(cal.reaction_session(CAL, ac), 1) == date(2026, 10, 21)
