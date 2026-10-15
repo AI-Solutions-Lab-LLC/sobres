@@ -23,15 +23,15 @@ snapshot's date and source.
 
 ### Requirement: The max in-the-money call
 
-On the `after_10bd` expiry, the contract bought SHALL be the strike nearest the scan date's
-close among strikes within 1% of it (the edge included, ties to the lower strike), labelled
-`ATM`; with no such strike, it SHALL be the highest strike below the close, labelled
-`Largest ITM`. The comparison SHALL be made in cents. No other contract, leg or expiry SHALL be
-bought.
+On the `after_10bd` expiry, the contract bought SHALL always be the highest strike strictly
+below the scan date's close (0028's `Largest ITM`), compared in cents. A strike equal to the
+close SHALL NOT be bought. With no strike below the close, nothing SHALL be bought. No other
+contract, leg or expiry SHALL be bought.
 
-#### Scenario: MX3 Strike choice with the 1% band
-- **WHEN** the close is 101.30 with strikes 95, 100, 102.5 and 105; or 100.60 with 100 and 101; or 100.50 with 100 and 101; or 100.00 with 99 and 101
-- **THEN** the bought contract SHALL be 100 `Largest ITM`; 101 `ATM`; 100 `ATM`; and 99 `ATM` respectively
+#### Scenario: MX3 Always the highest in-the-money strike
+- **WHEN** the close is 101.30 with strikes 95, 100, 102.5 and 105; or 100.60 with 100 and 101; or 100.00 with 99, 100 and 101
+- **THEN** the bought contract SHALL be the 100, the 100 and the 99 strike respectively
+- **AND** with a close of 94.00 and strikes 95 and 100, nothing SHALL be bought and the row SHALL carry `No Strike: Largest ITM`
 - **AND** when the `after_10bd` bracket fails the spread gate, no other expiry SHALL be tried
 
 ### Requirement: The $0.05 spread gate

@@ -1,6 +1,6 @@
 # Design
 
-The owner's decisions are in [questions.md](questions.md) (D1 to D10, assumptions A1 to A7).
+The owner's decisions are in [questions.md](questions.md) (D1 to D12, assumptions A1 to A8).
 The spec deltas are the contract. This file says how, and what was rejected.
 
 Notation follows 0028: `S` is the reaction session (the release date for a BO release on a
@@ -41,26 +41,29 @@ little to time decay over an 8 to 9 session hold. The first weekly after the rel
 gain more from the build-up, but would decay faster and hit the 30% stop more often. A fixed
 rule with no fallback keeps the expiry "set beforehand" and the same in live use and replay.
 
-## 3. Contract: the max in-the-money call (D4)
+## 3. Contract: the max in-the-money call (D4, D12)
 
 On the `after_10bd` expiry, with `S0` the scan date's close, in cents:
 
 ```
-atm_band    = { K : 100 · |K − S0| ≤ S0 }          (|K − S0| ≤ 1% of S0, the edge included)
-max_itm     = argmin_{K ∈ atm_band} |K − S0|        ties go to the lower strike (A4)
-            = max { K : K < S0 }                    when atm_band is empty
+max_itm = max { K : K < S0 }        0028's Largest ITM; always this strike (D12)
 ```
 
-The bought group is `ATM` when `atm_band` is non-empty, else `Largest ITM`. 0028's three
-groups (exact ATM, Largest ITM, Smallest OTM) are still computed and shown. The bought contract
-is one of them or, when it is a 1% strike that is neither, an extra `ATM` entry.
+The bought contract is always 0028's `Largest ITM`. A strike equal to the close is at the money,
+not in the money, so it is never bought; the strike below it is. 0028's three groups (exact ATM,
+Largest ITM, Smallest OTM) are still computed and shown. With no strike below the close, the
+row has 0028's `No Strike: Largest ITM` and nothing is bought.
 
-| Close | Strikes | 1% band | Bought |
-|---|---|---|---|
-| 101.30 | 95, 100, 102.5, 105 | none (1.28%, 1.18%) | 100, `Largest ITM` |
-| 100.60 | 100, 101 | both (0.60%, 0.40%) | 101, `ATM` |
-| 100.50 | 100, 101 | both, tied at 0.50% | 100, `ATM` |
-| 100.00 | 99, 101 | both, exactly 1.00% | 99, `ATM` |
+| Close | Strikes | Bought |
+|---|---|---|
+| 101.30 | 95, 100, 102.5, 105 | 100 |
+| 100.60 | 100, 101 | 100 |
+| 100.00 | 99, 100, 101 | 99 (100 is at the money) |
+| 94.00 | 95, 100 | none: `No Strike: Largest ITM` |
+
+Rejected: the earlier reading of D4, the nearest strike within 1% of the close even when it is
+above the close. The owner replaced it on 2026-10-14 (D12): an out-of-the-money call has no
+intrinsic value and decays faster over the hold.
 
 ## 4. Liquidity gate (D2, D3)
 

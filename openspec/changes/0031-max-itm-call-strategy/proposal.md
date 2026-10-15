@@ -6,7 +6,7 @@ status: proposed
 
 # 0031. Max in-the-money call on all NYSE and NASDAQ names: one rule set, traded and backtested
 
-Issue: https://github.com/AI-Solutions-Lab-LLC/sobres/issues/199.
+Issue: https://github.com/AI-Solutions-Lab-LLC/sobres/issues/199 (implementation). Spec review: https://github.com/AI-Solutions-Lab-LLC/sobres/issues/200.
 Owner decisions: [questions.md](questions.md) (2026-10-14).
 Predecessors: [0018](../0018-pre-earnings-options-poc/) (strategy, $0.05 gate, paper state),
 [0026](../0026-us-listed-universe/) and [0027](../0027-timeouts-and-index-universe/) (listing
@@ -25,7 +25,7 @@ One rule set is used for the daily scan, the paper trade and the backtest:
 |---|---|
 | Universe | Every common stock with a primary listing on the **NYSE** or **NASDAQ**, any market cap |
 | Liquidity gate | The Largest ITM and Smallest OTM calls on the chosen expiry both quote a spread of **$0.05 or less**, on the scan date **and** at entry. The contract bought must pass as well |
-| Contract | The **max in-the-money call**: the strike nearest the close when one lies within **1%** of it (at the money), else the highest strike below the close |
+| Contract | The **max in-the-money call**: always the highest strike below the close (0028's Largest ITM) |
 | Expiry | 0028's `after_10bd`: the earliest listed expiry 10 or more sessions after the release. No fallback |
 | Scan | After the close of the session **10 sessions before the reaction session** |
 | Entry | **12:00 ET** on the session 9 sessions before the reaction session: **T-9** for a release before the open, **T-8** for one after the close |
@@ -68,8 +68,8 @@ trade cheap to enter and exit.
    Smallest OTM and the contract bought. A failure is the Exclude Reason
    `Spread Wide: <group>`, and the row's option columns stay filled so the owners can see
    the quotes.
-5. **The max ITM contract** with the 1% at-the-money rule, named in the table and in JSON as
-   `buy` (`ATM` or `Largest ITM`). The workbook template's columns do not change.
+5. **The max ITM contract**: always 0028's Largest ITM, named in the table and in JSON as
+   `buy`. The workbook template's columns do not change.
 6. **`options check --at 12:00|15:00`**: a registry command that reads current quotes and
    says, for each event due for entry today, `enter` or why not (the live $0.05 re-check),
    and for each open paper position, `hold`, `take_profit`, `stop_loss` or `time_exit`.

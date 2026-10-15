@@ -1,7 +1,7 @@
 # Tasks
 
 One branch, one implementation PR, closing #199 plus any sub-issues. Work in wave order and
-check each box when its proving tests pass. Before Wave 1, confirm A1 to A7 in
+check each box when its proving tests pass. A1 to A8 are confirmed in
 [questions.md](questions.md) with the owner; a changed answer changes the named scenario first.
 
 ## Wave 1: universe
@@ -16,7 +16,7 @@ check each box when its proving tests pass. Before Wave 1, confirm A1 to A7 in
 ## Wave 2: core rules (pure, known answers)
 
 - [ ] **3. Max ITM selection and the cents gate** in `core/options/max_itm.py` →
-      `tests/core/test_max_itm.py::test_mx3_strike_choice_with_the_1pct_band`,
+      `tests/core/test_max_itm.py::test_mx3_always_the_highest_itm_strike`,
       `::test_mx4_gate_in_cents`
 - [ ] **4. Membership offset 10 and the timeline** in `core/options/calendar.py`; update 0028's
       offset tests to the new rule → `tests/core/test_options_calendar.py::test_mx5_bo_and_ac_dates`,
