@@ -350,3 +350,4 @@ def test_mx13_universe_file_required_and_stated(cli: Cli, tmp_path: Path) -> Non
     # the manifest records the file's path, date and hash; the report's run table shows it
     digest = hashlib.sha256(universe.read_bytes()).hexdigest()
     assert digest in first and "2026-10-14" in first
+    assert "cap_max None" in first and "cap_min None" in first  # no cap band (MX2)

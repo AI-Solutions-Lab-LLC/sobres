@@ -24,4 +24,5 @@ vendor payloads. These files are research records, not trade recommendations.
 - [2026-10-10--bracket-call-v1--v2--2875cc792b60](2026-10-10--bracket-call-v1--v2--2875cc792b60/README.md)
 - [2026-10-10--bracket-call-v1--v2--681d56ce9503](2026-10-10--bracket-call-v1--v2--681d56ce9503/README.md)
 - [2026-10-10--bracket-call-v1--v2--bc1f6288e588](2026-10-10--bracket-call-v1--v2--bc1f6288e588/README.md)
+- [2026-10-15--max-itm-call-v1--v1--9281900931ee](2026-10-15--max-itm-call-v1--v1--9281900931ee/README.md)
 <!-- backtest-runs:end -->

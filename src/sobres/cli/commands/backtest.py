@@ -834,8 +834,14 @@ class BacktestRunParams(Params):
     )
     sectors: str = Field(default="all", description="GICS sectors, comma separated. Default all.")
     market: Literal["us", "any"] = Field(default="us", description="Listing venues. Default us.")
-    cap_min: float = Field(default=CAP_MIN, description="Market-cap floor. Default 5e9.")
-    cap_max: float | None = Field(default=CAP_MAX, description="Market-cap ceiling. Default 200e9.")
+    cap_min: float = Field(
+        default=CAP_MIN,
+        description="Market-cap floor. Default 5e9; max-itm-call applies none unless set (0031).",
+    )
+    cap_max: float | None = Field(
+        default=CAP_MAX,
+        description="Market-cap ceiling. Default 200e9; max-itm-call applies none unless set.",
+    )
     tickers: TickerList | None = Field(default=None, description="Restrict to these tickers.")
     universe_file: Path | None = Field(
         default=None,
@@ -1431,9 +1437,10 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
                 "Loaded": Loaded,
                 "admit": _admit,
                 "universe_config": _universe_config,
+                # max-itm-call has no cap band (0031 MX2): the bracket defaults mean "none"
                 "cap_band": (
-                    p.cap_min if "cap_min" in p.model_fields_set else None,
-                    p.cap_max if "cap_max" in p.model_fields_set else None,
+                    None if p.cap_min == CAP_MIN else p.cap_min,
+                    None if p.cap_max == CAP_MAX else p.cap_max,
                 ),
                 "closes": _closes,
                 "options": _options,
