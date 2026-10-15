@@ -430,12 +430,12 @@
               }
             ],
             "default": 200000000000.0,
-            "description": "Market-cap ceiling. Default 200e9.",
+            "description": "Market-cap ceiling. Default 200e9; max-itm-call applies none unless set.",
             "title": "Cap Max"
           },
           "cap_min": {
             "default": 5000000000.0,
-            "description": "Market-cap floor. Default 5e9.",
+            "description": "Market-cap floor. Default 5e9; max-itm-call applies none unless set (0031).",
             "title": "Cap Min",
             "type": "number"
           },

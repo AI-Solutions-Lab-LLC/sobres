@@ -2428,13 +2428,13 @@ export interface components {
         BacktestRunParams: {
             /**
              * Cap Max
-             * @description Market-cap ceiling. Default 200e9.
+             * @description Market-cap ceiling. Default 200e9; max-itm-call applies none unless set.
              * @default 200000000000
              */
             cap_max: number | null;
             /**
              * Cap Min
-             * @description Market-cap floor. Default 5e9.
+             * @description Market-cap floor. Default 5e9; max-itm-call applies none unless set (0031).
              * @default 5000000000
              */
             cap_min: number;
