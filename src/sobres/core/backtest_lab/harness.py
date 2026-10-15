@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from sobres.core.backtest_lab import bracket_call, buy_and_hold
+from sobres.core.backtest_lab import bracket_call, buy_and_hold, max_itm_call
 from sobres.core.backtest_lab.optimize import Optimizer
 from sobres.core.backtest_lab.overfit import OverfitReport
 from sobres.core.backtest_lab.params import (
@@ -66,6 +66,16 @@ KINDS: dict[str, Kind] = {
         lambda e: e.season,
         lambda e: e.event_id,
         (("fill", "ask_bid"), ("dividend_policy", "exclude")),
+    ),
+    max_itm_call.NAME: Kind(
+        max_itm_call.NAME,
+        "option",
+        max_itm_call.PARAMS,
+        max_itm_call.simulate,
+        lambda e: (e.sessions[0], e.sessions[-1]),
+        lambda e: e.season,
+        lambda e: e.event_id,
+        (("fill", "half_spread"),),
     ),
     buy_and_hold.NAME: Kind(
         buy_and_hold.NAME,

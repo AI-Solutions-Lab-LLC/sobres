@@ -32,6 +32,20 @@ sobres backtest strategy show bracket-call-v1
 
 An edited file under a stored name is refused; store it with `--new-version`.
 
+The 0031 strategy, the max in-the-money call, ships as `strategies/max-itm-call-v1.toml`. It
+is tested only on today's liquid names, so make that list first (about three requests per
+name; it resumes from a checkpoint when the request budget runs out):
+
+```bash
+sobres options liquid-universe --out runs/liquid-universe --format json > /tmp/liquid.json
+sobres backtest strategy add strategies/max-itm-call-v1.toml
+sobres backtest run max-itm-call-v1 --universe-file runs/liquid-universe/<date>.json --data-mode retrospective --start 2023-10-01 --out runs/backtest --format json > /tmp/backtest.json
+```
+
+Report the survivorship statement and the `price_basis` line from the report's first section
+word for word: the universe was chosen by today's spreads, and without intraday quotes the
+run used daily closes.
+
 ## Step 3. Run it
 
 Run from the sobres repo root so the report lands in `runs/backtest/`.

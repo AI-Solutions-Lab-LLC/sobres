@@ -22,7 +22,8 @@ from typing import Any, ClassVar, Literal, cast
 from pydantic import Field, model_validator
 
 from sobres.__about__ import __version__
-from sobres.cli.commands.options import _admit, _universe_config, parse_sectors
+from sobres.cli.commands.backtest_max_itm import load_max_itm, read_universe_file
+from sobres.cli.commands.options import IndexName, _admit, _universe_config, parse_sectors
 from sobres.cli.commands.options_scan_report import (
     DIVIDEND_HISTORY_DAYS,
     EXPIRY_LOOKAHEAD_DAYS,
@@ -33,6 +34,7 @@ from sobres.cli.commands.options_scan_report import (
 from sobres.cli.context import Context
 from sobres.core.backtest_lab import bracket_call as bc
 from sobres.core.backtest_lab import buy_and_hold as bh
+from sobres.core.backtest_lab import max_itm_call as mx
 from sobres.core.backtest_lab.harness import (
     RunResult,
     Split,
@@ -303,6 +305,8 @@ class Loaded:
     sample_rows: list[dict[str, Any]] = field(default_factory=list)
     checkpoints: list[dict[str, Any]] = field(default_factory=list)
     status: str = "complete"
+    headline: list[str] = field(default_factory=list)
+    """Statements the report's first section carries (0031 MX13, MX14)."""
 
 
 def _jsonable(value: Any) -> Any:
@@ -823,7 +827,7 @@ class BacktestRunParams(Params):
     )
     start: date | None = Field(default=None, description=_START)
     end: date | None = Field(default=None, description="Last release date. Default: today.")
-    index: Literal["nasdaq100", "sp500", "all"] = Field(
+    index: IndexName = Field(
         default="sp500",
         description="Index the universe starts from. Default sp500: about 500 names across "
         "every sector, so a few years give well over 500 events. Membership is today's list.",
@@ -833,6 +837,13 @@ class BacktestRunParams(Params):
     cap_min: float = Field(default=CAP_MIN, description="Market-cap floor. Default 5e9.")
     cap_max: float | None = Field(default=CAP_MAX, description="Market-cap ceiling. Default 200e9.")
     tickers: TickerList | None = Field(default=None, description="Restrict to these tickers.")
+    universe_file: Path | None = Field(
+        default=None,
+        description=(
+            "An `options liquid-universe` file: only its tickers are tested. Required by "
+            "max-itm-call strategies (0031); ignored by the others. Default none."
+        ),
+    )
     holdout_seasons: int = Field(
         default=2, ge=0, description="Latest seasons kept from the search. Default 2."
     )
@@ -1212,6 +1223,7 @@ def _render(ctx: Context, run_rec: BacktestRunRecord) -> str:
         sobres_version=run_rec.sobres_version,
         git_sha=run_rec.git_sha,
         requests=run_rec.summary.get("requests"),
+        headline=run_rec.summary.get("headline", []),
         notes=[
             *CAVEATS,
             *run_rec.summary.get("notes", []),
@@ -1350,7 +1362,12 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
         raise UsageError("retired strategies cannot start new runs")
     d = _definition(record)
     kind = kind_of(d)
-    if kind.name == bc.NAME and p.data_mode == "strict":
+    if kind.name == mx.NAME and p.universe_file is None:
+        raise UsageError(
+            f"{d.name} needs --universe-file: the names whose calls quote within $0.05 today",
+            hint="make one with: sobres options liquid-universe --out <dir>",
+        )
+    if kind.name in (bc.NAME, mx.NAME) and p.data_mode == "strict":
         raise UsageError(
             (
                 "strict backtesting unavailable: historical index membership, "
@@ -1401,6 +1418,31 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
             source_run.selection_seasons,
             source_run.holdout_seasons,
             tuple(source_run.summary.get("purged", [])),
+        )
+    elif kind.name == mx.NAME:
+        assert p.universe_file is not None
+        loaded = load_max_itm(
+            ctx,
+            p,
+            start,
+            end,
+            universe=read_universe_file(p.universe_file),
+            tools={
+                "Loaded": Loaded,
+                "admit": _admit,
+                "universe_config": _universe_config,
+                "cap_band": (
+                    p.cap_min if "cap_min" in p.model_fields_set else None,
+                    p.cap_max if "cap_max" in p.model_fields_set else None,
+                ),
+                "closes": _closes,
+                "options": _options,
+                "listed": _listed,
+                "ramp_cache": _RampCache,
+                "prior_ramp": _prior_ramp,
+                "rate_block": _rate_block,
+                "dividend_history_days": DIVIDEND_HISTORY_DAYS,
+            },
         )
     else:
         loaded = (_load_bracket if kind.name == bc.NAME else _load_equity)(ctx, p, start, end)
@@ -1505,6 +1547,7 @@ def backtest_run(p: BacktestRunParams, ctx: Context) -> BacktestTable:
             "requests": loaded.requests,
             "cache_hits": loaded.cache_hits,
             "notes": loaded.notes,
+            "headline": loaded.headline,
             "purged": list(parts.purged),
             "resamples": p.resamples,
             "min_trades": p.min_trades,

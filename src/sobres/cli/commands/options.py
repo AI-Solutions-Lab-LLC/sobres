@@ -202,11 +202,15 @@ _MARKET = (
     "excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every "
     "venue that passes the cap band and sector."
 )
+IndexName = Literal["nasdaq100", "sp500", "nyse-nasdaq", "all"]
+"""``--index`` values; the list matches ``sobres.data.indexes.INDEXES``."""
+
 _INDEX = (
     "Index whose constituents the universe starts from, applied before any per-name lookup "
     "and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 "
     "list bundled with sobres, dated in the output (about 100 names instead of every name "
-    "on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. "
+    "on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a "
+    "primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. "
     "Ignored when --tickers is given. Membership is as of the file date, not point-in-time."
 )
 _DIVERSIFIER = (
@@ -285,7 +289,7 @@ class SectorParams(Params):
     diversifier_sector: str = Field(default="none", description=_DIVERSIFIER)
     sectors: str = Field(default="all", description=_SECTORS)
     market: Literal["us", "any"] = Field(default="us", description=_MARKET)
-    index: Literal["nasdaq100", "sp500", "all"] = Field(default="nasdaq100", description=_INDEX)
+    index: IndexName = Field(default="nasdaq100", description=_INDEX)
 
     @field_validator("diversifier_sector")
     @classmethod
@@ -533,7 +537,7 @@ def _universe_config(
     sector: str,
     history_start: date,
     market: str = "us",
-    cap_min: float = CAP_MIN,
+    cap_min: float | None = CAP_MIN,
     cap_max: float | None = CAP_MAX,
 ) -> UniverseConfig:
     sectors = DEFAULT_SECTORS if sector in ("all", "none") else parse_sectors(sector)
@@ -2863,7 +2867,7 @@ def _recommendation_state(
 _COLUMNS_POSITION = [
     "id", "ticker", "quarter", "contract", "contracts", "entry", "entry_price", "exit_by",
     "status", "committed", "exit", "exit_price", "net", "iv_at_purchase", "target_iv",
-    "iv_source", "iv_note", "actor", "note",
+    "iv_source", "iv_note", "strategy", "target_price", "actor", "note",
 ]  # fmt: skip
 
 
@@ -2894,6 +2898,8 @@ def _position_row(pos: PaperPositionRecord, as_of: date) -> dict[str, Any]:
             else None
         ),
         "iv_note": pos.iv_note,
+        "strategy": pos.strategy,
+        "target_price": pos.target_price,
         "actor": pos.actor,
         "note": pos.note or None,
     }
@@ -2918,6 +2924,8 @@ class OptionsPositionTable(OptionsTable):
         "target_iv": "value",
         "iv_source": "text",
         "iv_note": "text",
+        "strategy": "text",
+        "target_price": "price",
         "actor": "text",
         "note": "text",
     }
@@ -2938,6 +2946,22 @@ class OptionsPositionRecordParams(Params):
     )
     note: str = Field(default="", description="Free text. Default empty.")
     actor: str | None = Field(default=None, description=_ACTOR)
+    strategy: Literal["max-itm-call", "none"] = Field(
+        default="max-itm-call",
+        description=(
+            "Strategy whose exit rules manage the position. Default max-itm-call (0031): "
+            "`options check` decides its take-profit, stop and time exit. none: record only."
+        ),
+    )
+    target_price: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "The Target Call Price fixed at entry, per share. Default: computed as the scan "
+            "report did, from the call's close and IV at the scan date (S-10) plus the median "
+            "IV ramp, valued at S-1."
+        ),
+    )
 
     @field_validator("ticker")
     @classmethod
@@ -2946,6 +2970,8 @@ class OptionsPositionRecordParams(Params):
 
     @model_validator(mode="after")
     def _deadline_after_entry(self) -> OptionsPositionRecordParams:
+        if self.target_price is not None and self.strategy == "none":
+            raise ValueError("--target-price needs --strategy max-itm-call")
         if self.exit_by < self.entry:
             raise ValueError("--exit-by cannot precede --entry")
         return self
@@ -2959,9 +2985,12 @@ class OptionsPositionRecordParams(Params):
     "--contracts 2 --entry 2026-09-01 --entry-price 3.10 --exit-by 2026-09-15",
 )
 def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPositionTable:
-    from sobres.cli.commands.options_position_tracker import entry_ivs
+    from sobres.cli.commands.options_position_tracker import entry_ivs, strategy_target
 
     ivs = entry_ivs(ctx, p.ticker, p.contract, p.entry, p.entry_price)
+    target, target_note = p.target_price, None
+    if p.strategy != "none" and target is None:
+        target, target_note = strategy_target(ctx, p.ticker, p.quarter, p.contract, p.entry)
     pos = PaperPositionRecord(
         id=uuid.uuid4().hex[:12],
         security_id=p.ticker,
@@ -2977,6 +3006,8 @@ def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPosi
         iv_at_purchase=ivs.iv_at_purchase,
         target_iv=ivs.target_iv,
         iv_note=ivs.note,
+        target_price=target,
+        strategy=None if p.strategy == "none" else p.strategy,
     )
     try:
         saved = ctx.storage.paper_positions.record(pos)
@@ -2985,7 +3016,18 @@ def position_record(p: OptionsPositionRecordParams, ctx: Context) -> OptionsPosi
     return OptionsPositionTable(
         rows=[_position_row(saved, ctx.today())],
         columns=_COLUMNS_POSITION,
-        notes=[NOT_A_BROKER, "it keeps using sleeve capacity until you close it"],
+        notes=[
+            NOT_A_BROKER,
+            "it keeps using sleeve capacity until you close it",
+            *(
+                [
+                    f"no target price saved ({target_note}): `options check` lists it as "
+                    "not_managed; record it again with --target-price from the Options Scanner"
+                ]
+                if p.strategy != "none" and target is None
+                else []
+            ),
+        ],
     )
 
 

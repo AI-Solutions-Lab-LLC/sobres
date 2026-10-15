@@ -56,7 +56,9 @@ class MassiveFixtureServer:
         if path == "/v3/reference/options/contracts":
             return self._contracts(request)
         if path.startswith("/v3/quotes/"):
-            return self._json(f"quotes_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
+            return self._intraday("quotes", request)
+        if path.startswith("/v3/trades/"):
+            return self._intraday("trades", request)
         if path.startswith("/v3/snapshot/options/"):
             return self._json(f"snapshot_{path.rsplit('/', 1)[1].removeprefix('O:')}.json", request)
         if path == "/benzinga/v1/earnings":
@@ -99,6 +101,28 @@ class MassiveFixtureServer:
             if body.get("next_url"):  # the real next_url carries the original query
                 body["next_url"] = f"{body['next_url']}&ticker.any_of={wanted}"
         return httpx.Response(200, json=body, request=request)
+
+    @staticmethod
+    def _intraday(kind: str, request: httpx.Request) -> httpx.Response:
+        """Like the real endpoints: the newest row at or before ``timestamp.lte`` (0031).
+
+        Quotes come from ``intraday.json`` and the end-of-day ``quotes_<ticker>.json``
+        together, so a close read sees the same payload as before and a noon read does not
+        see a quote stamped later that day.
+        """
+        ticker = request.url.path.rsplit("/", 1)[1]
+        rows = list(load("intraday.json")[kind].get(ticker, []))  # type: ignore[attr-defined]
+        if kind == "quotes":
+            eod = FIXTURES / f"quotes_{ticker.removeprefix('O:')}.json"
+            if eod.is_file():
+                rows += load(eod.name)["results"]  # type: ignore[arg-type]
+        lte = int(request.url.params.get("timestamp.lte", str(2**63 - 1)))
+        found = sorted(
+            (r for r in rows if int(r["sip_timestamp"]) <= lte),
+            key=lambda r: int(r["sip_timestamp"]),
+            reverse=True,
+        )
+        return httpx.Response(200, json={"status": "OK", "results": found[:1]}, request=request)
 
     @staticmethod
     def _json(name: str, request: httpx.Request) -> httpx.Response:

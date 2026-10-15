@@ -332,10 +332,15 @@ paper_position = Table(
     Column("iv_at_purchase", Float, nullable=True),
     Column("target_iv", Float, nullable=True),
     Column("iv_note", Text, nullable=True),
+    # 0031, added by migration 7: NULL for positions recorded before it
+    Column("target_price", Float, nullable=True),
+    Column("strategy", Text, nullable=True),
 )
 
 PAPER_POSITION_IV_COLUMNS: tuple[str, ...] = ("iv_at_purchase", "target_iv", "iv_note")
-"""The columns migration 5 adds to ``paper_position``."""
+"""The columns migration 6 adds to ``paper_position``."""
+PAPER_POSITION_STRATEGY_COLUMNS: tuple[str, ...] = ("target_price", "strategy")
+"""The columns migration 7 adds to ``paper_position`` (0031)."""
 
 job_lease = Table(
     "job_lease",

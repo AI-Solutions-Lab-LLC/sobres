@@ -73,18 +73,21 @@ def _event(ticker: str, day: date, session: str, status: str = "confirmed") -> E
 
 
 def test_sr1_bo_eleven_and_ac_ten_sessions_share_a_report() -> None:
-    """Scenario: SR1 BO 11 sessions out and AC 10 sessions out share one report."""
+    """Scenario: SR1 BO 11 sessions out and AC 10 sessions out share one report.
+
+    Revised by 0031 (MXR1): ten sessions to the reaction session, so BO 10 and AC 9 out.
+    """
     bo21 = _event("BO21", date(2026, 10, 21), "BMO")
     ac21 = _event("AC21", date(2026, 10, 21), "AMC")
     bo22 = _event("BO22", date(2026, 10, 22), "BMO")
     ac22 = _event("AC22", date(2026, 10, 22), "AMC")
     events = [bo21, ac21, bo22, ac22]
-    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 7))] == [
+    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 8))] == [
         "AC21",
         "BO22",
     ]
-    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 6))] == ["BO21"]
-    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 8))] == ["AC22"]
+    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 7))] == ["BO21"]
+    assert [e.security_id for e in report_events(CAL, events, date(2026, 10, 9))] == ["AC22"]
     # each company is on exactly one report
     for e in events:
         days = [
@@ -96,23 +99,23 @@ def test_sr1_bo_eleven_and_ac_ten_sessions_share_a_report() -> None:
 
 
 def test_sr2_holidays_weekends_and_non_session_releases() -> None:
-    """Scenario: SR2 Holidays and weekends."""
+    """Scenario: SR2 Holidays and weekends. Dates revised by 0031: ten sessions, not eleven."""
     thanksgiving_week = _event("BOTG", date(2026, 11, 30), "BMO")
     assert reaction_session(CAL, thanksgiving_week) == date(2026, 11, 30)
-    assert report_date(CAL, thanksgiving_week) == date(2026, 11, 12)
+    assert report_date(CAL, thanksgiving_week) == date(2026, 11, 13)
     ac_friday = _event("ACFR", date(2026, 10, 23), "AMC")
     assert reaction_session(CAL, ac_friday) == date(2026, 10, 26)
-    assert report_date(CAL, ac_friday) == date(2026, 10, 9)
+    assert report_date(CAL, ac_friday) == date(2026, 10, 12)
     bo_friday = _event("BOFR", date(2026, 10, 23), "BMO")
-    assert report_date(CAL, bo_friday) == date(2026, 10, 8)
+    assert report_date(CAL, bo_friday) == date(2026, 10, 9)
     # a BMO release on a Saturday reacts on the Monday, like an AMC release on the Friday
     saturday = _event("BOSA", date(2026, 10, 24), "BMO")
     assert reaction_session(CAL, saturday) == date(2026, 10, 26)
-    assert report_date(CAL, saturday) == date(2026, 10, 9)
-    # the worked table in design section 1
-    assert report_date(CAL, _event("A", date(2026, 10, 21), "BMO")) == date(2026, 10, 6)
-    assert report_date(CAL, _event("B", date(2026, 10, 21), "AMC")) == date(2026, 10, 7)
-    assert report_date(CAL, _event("C", date(2026, 10, 22), "BMO")) == date(2026, 10, 7)
+    assert report_date(CAL, saturday) == date(2026, 10, 12)
+    # the 0031 design section 5 table
+    assert report_date(CAL, _event("A", date(2026, 10, 21), "BMO")) == date(2026, 10, 7)
+    assert report_date(CAL, _event("B", date(2026, 10, 21), "AMC")) == date(2026, 10, 8)
+    assert report_date(CAL, _event("C", date(2026, 10, 22), "BMO")) == date(2026, 10, 8)
 
 
 def test_sr23_default_and_explicit_run_dates() -> None:
@@ -202,22 +205,26 @@ def test_sr25_unavailable_dividend_data() -> None:
 
 
 def test_sr12_ramp_offsets_follow_the_reaction_session() -> None:
-    """Scenario: SR12 Ramp offsets follow the reaction session."""
+    """Scenario: SR12 Ramp offsets follow the reaction session.
+
+    0031 moves the report, and with it the ramp's first session, to ten sessions before the
+    reaction (S-10); the target stays S-1.
+    """
     bo = _event("X", date(2026, 7, 21), "BMO")
     ac = _event("X", date(2026, 4, 23), "AMC")
     ac_jan = _event("X", date(2026, 1, 27), "AMC")
-    # BO: reaction is the release date; entry 11 sessions before it, target the day before
+    # BO: reaction is the release date; entry 10 sessions before it, target the day before
     assert reaction_session(CAL, bo) == date(2026, 7, 21)
-    assert ramp_window(CAL, date(2026, 7, 21)) == (date(2026, 7, 6), date(2026, 7, 20))
+    assert ramp_window(CAL, date(2026, 7, 21)) == (date(2026, 7, 7), date(2026, 7, 20))
     # AC: reaction is the next session; the target is the release date itself
     assert reaction_session(CAL, ac) == date(2026, 4, 24)
-    assert ramp_window(CAL, date(2026, 4, 24)) == (date(2026, 4, 9), date(2026, 4, 23))
+    assert ramp_window(CAL, date(2026, 4, 24)) == (date(2026, 4, 10), date(2026, 4, 23))
     assert reaction_session(CAL, ac_jan) == date(2026, 1, 28)
-    assert ramp_window(CAL, date(2026, 1, 28)) == (date(2026, 1, 12), date(2026, 1, 27))
+    assert ramp_window(CAL, date(2026, 1, 28)) == (date(2026, 1, 13), date(2026, 1, 27))
     priors = [
-        _prior(date(2026, 1, 27), "AMC", date(2026, 1, 12), date(2026, 1, 27), 0.431, "inverted"),
-        _prior(date(2026, 4, 23), "AMC", date(2026, 4, 9), date(2026, 4, 23), 0.396, "vendor"),
-        _prior(date(2026, 7, 21), "BMO", date(2026, 7, 6), date(2026, 7, 20), 0.422, "inverted"),
+        _prior(date(2026, 1, 27), "AMC", date(2026, 1, 13), date(2026, 1, 27), 0.431, "inverted"),
+        _prior(date(2026, 4, 23), "AMC", date(2026, 4, 10), date(2026, 4, 23), 0.396, "vendor"),
+        _prior(date(2026, 7, 21), "BMO", date(2026, 7, 7), date(2026, 7, 20), 0.422, "inverted"),
     ]
     assert [p.ramp for p in priors] == pytest.approx([3.1, -0.4, 2.2])
     from sobres.core.options.features import PriorEventIv
@@ -266,7 +273,7 @@ def test_sr16_reason_vocabulary_and_order() -> None:
     """Scenario: SR16 Vocabulary and combination."""
     lower = 101.30 - 100.0 * math.exp(-math.log(1.04) * 22 / DAILY)
     quotes = {
-        "Largest ITM": GroupQuote("itm", 100.0, lower - 0.20, lower - 0.10),  # impossible
+        "Largest ITM": GroupQuote("itm", 100.0, lower - 0.15, lower - 0.10),  # impossible
         "Smallest OTM": GroupQuote("otm", 105.0, None, None),  # no quote
     }
     row = assemble_row(_inputs(quotes=quotes))
@@ -278,7 +285,8 @@ def test_sr16_reason_vocabulary_and_order() -> None:
         "Dividend Data Unavailable",
         "No Expiry",
         "Provider Error",
-        *(f"{r}: {g}" for r in ("No Strike", "No Quote", "IV Unavailable", "Invalid Target IV")
+        *(f"{r}: {g}" for r in ("No Strike", "No Quote", "IV Unavailable", "Invalid Target IV",
+                                "Spread Wide")
           for g in ("ATM", "Largest ITM", "Smallest OTM")),
     }  # fmt: skip
     for reason in row.reasons:
@@ -351,7 +359,7 @@ def _option_columns() -> list[str]:
 
 def _quotes(*strikes: float) -> dict[str, GroupQuote]:
     return {
-        "Smallest OTM": GroupQuote("otm", strikes[0], 3.80, 3.90),
+        "Smallest OTM": GroupQuote("otm", strikes[0], 3.83, 3.87),
     }
 
 
@@ -372,8 +380,8 @@ def _inputs(**changes: Any) -> RowInputs:
         "expiry": date(2026, 11, 6),
         "bracket": Bracket(None, 100.0, 105.0),
         "quotes": {
-            "Largest ITM": GroupQuote("O:TEST261106C00100000", 100.0, 6.15, 6.25),
-            "Smallest OTM": GroupQuote("O:TEST261106C00105000", 105.0, 3.80, 3.90),
+            "Largest ITM": GroupQuote("O:TEST261106C00100000", 100.0, 6.18, 6.22),
+            "Smallest OTM": GroupQuote("O:TEST261106C00105000", 105.0, 3.83, 3.87),
         },
     }
     base.update(changes)

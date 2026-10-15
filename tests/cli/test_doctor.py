@@ -87,6 +87,57 @@ def test_xl7_excel_templates_line(cli: Callable[..., Any], monkeypatch: pytest.M
     assert result.exit_code == 1
 
 
+def test_mx1_snapshot_age_line(cli: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario: MX1, the doctor half: warn past 90 days and name the refresh script."""
+    from datetime import timedelta
+
+    from sobres import doctor
+    from sobres.data.indexes import load_index
+
+    snap = load_index("nyse-nasdaq")
+    assert snap is not None
+
+    def line() -> dict[str, Any]:
+        out = json.loads(cli("doctor", "--offline", "--format", "json").stdout)["checks"]
+        return {c["name"]: c for c in out}["nyse-nasdaq-snapshot"]
+
+    monkeypatch.setattr(doctor, "_today", lambda: snap.as_of + timedelta(days=90))
+    fresh = line()
+    assert fresh["status"] == "ok" and snap.as_of.isoformat() in fresh["message"]
+    monkeypatch.setattr(doctor, "_today", lambda: snap.as_of + timedelta(days=91))
+    old = line()
+    assert old["status"] == "warn" and "older than 90 days" in old["message"]
+    assert "scripts/refresh_index_constituents.py --only nyse-nasdaq" in old["fix_hint"]
+
+
+def test_mx17_intraday_entitlement_line(
+    make_context: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: MX17, the doctor half: say whether the Massive key can read intraday trades."""
+    import httpx
+
+    from sobres.data import massive
+    from sobres.doctor import run_checks
+
+    real_client = httpx.Client
+
+    def plan_without_trades(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/v3/trades/"):
+            return httpx.Response(403, json={})
+        return httpx.Response(200, json={"results": []})
+
+    monkeypatch.setattr(
+        massive.httpx,
+        "Client",
+        lambda **kw: real_client(transport=httpx.MockTransport(plan_without_trades)),
+    )
+    ctx = make_context(environ={"SOBRES_MASSIVE_API_KEY": "SENTINEL-intraday"})
+    [line] = run_checks(ctx, only=["setting-live:massive_entitlements"])
+    assert line.status == "warn"
+    assert "options intraday: key is valid but the plan lacks this dataset" in line.message
+    assert "SENTINEL-intraday" not in line.message
+
+
 def test_offline_skips_rather_than_fails(cli: Callable[..., Any]) -> None:
     result = cli("doctor", "--offline", "--format", "json")
     checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}

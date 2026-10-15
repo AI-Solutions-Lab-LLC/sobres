@@ -668,6 +668,22 @@ class OptionsOperationalConformance:
         listed = {p.id: p for p in storage.paper_positions.list()}
         assert listed["p3"].iv_note == "Dividend" and listed["p2"].target_iv is None
 
+    def test_paper_position_target_and_strategy_round_trip(self, storage: Storage) -> None:
+        """0031 MX16 storage: the target price and strategy saved at record round-trip and
+        survive a close; a position recorded without them reads back NULL."""
+        from dataclasses import replace
+
+        managed = storage.paper_positions.record(
+            replace(_position("m1"), target_price=6.0, strategy="max-itm-call")
+        )
+        assert (managed.target_price, managed.strategy) == (6.0, "max-itm-call")
+        bare = storage.paper_positions.record(_position("m2"))
+        assert (bare.target_price, bare.strategy) == (None, None)
+        closed = storage.paper_positions.close(
+            "m1", exit_session=date(2026, 10, 20), exit_price=5.5, actor="jj"
+        )
+        assert (closed.target_price, closed.strategy) == (6.0, "max-itm-call")
+
     def test_job_lease_claim_heartbeat_and_takeover(self, storage: Storage) -> None:
         for jid in ("j1", "j2"):
             storage.jobs.create(JobRecord(jid, "options.sweep", {}))

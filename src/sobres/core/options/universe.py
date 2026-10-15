@@ -35,7 +35,8 @@ CEILING_REPORT = (200e9, 500e9, None)
 
 @dataclass(frozen=True)
 class UniverseConfig:
-    cap_min: float = CAP_MIN
+    cap_min: float | None = CAP_MIN
+    """Smallest market cap admitted; None applies no floor (0031's default)."""
     cap_max: float | None = CAP_MAX
     sectors: tuple[str, ...] = DEFAULT_SECTORS
     study_start: date = STUDY_START
@@ -67,7 +68,7 @@ def exclusion_reason(member: UniverseMember, config: UniverseConfig) -> str | No
             return "not_us_listed"
     if member.sector not in config.sectors:
         return "sector_excluded"
-    if member.market_cap < config.cap_min:
+    if config.cap_min is not None and member.market_cap < config.cap_min:
         return "cap_below_band"
     if config.cap_max is not None and member.market_cap > config.cap_max:
         return "cap_above_band"

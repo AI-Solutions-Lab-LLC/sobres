@@ -87,7 +87,7 @@ def test_massive_entitlement_probe_names_each_dataset(monkeypatch: pytest.Monkey
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     outcomes = probe_entitlements("SENTINEL-key", client=client)
-    assert [o.ok for o in outcomes] == [True, True, False]
+    assert [o.ok for o in outcomes] == [True, True, False, True]
     assert "plan lacks this dataset" in outcomes[2].message
     assert all("SENTINEL-key" not in o.message for o in outcomes)
 

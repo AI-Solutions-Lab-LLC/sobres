@@ -1,0 +1,6 @@
+ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol
+JPM|JP Morgan Chase & Co. Common Stock|N|JPM|N|40|N|JPM
+ACCS|ACCESS Newswire Inc. Common Stock|A|ACCS|N|100|N|ACCS
+SPY|State Street SPDR S&P 500 ETF Trust|P|SPY|Y|40|N|SPY
+AMPX.W|Amprius Technologies, Inc. Warrants to purchase one share of Common Stock at an exercise price of $11.50 per share|N|AMPX.WS|N|100|N|AMPX+
+File Creation Time: 1014202621:31||||||

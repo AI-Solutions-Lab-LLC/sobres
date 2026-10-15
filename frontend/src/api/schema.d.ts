@@ -1084,6 +1084,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/options/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The 12:00 and 15:00 ET checks of the max in-the-money call: enter or skip the events whose entry session is today, and hold or exit each open paper position. Decides only; never records a position or sends an order. Research only.
+         * @description The 12:00 and 15:00 ET checks of the max in-the-money call: enter or skip the events whose entry session is today, and hold or exit each open paper position. Decides only; never records a position or sends an order. Research only.
+         */
+        post: operations["options_check_api_v1_options_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options/evaluate": {
         parameters: {
             query?: never;
@@ -1138,6 +1158,26 @@ export interface paths {
          * @description 30-day constant-maturity ATM implied volatility, with IV rank and percentile.
          */
         post: operations["options_iv_api_v1_options_iv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options/liquid_universe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Today's names whose Largest ITM and Smallest OTM calls on the reference monthly expiry quote within $0.05: the backtest universe of the max in-the-money call. Research only.
+         * @description Today's names whose Largest ITM and Smallest OTM calls on the reference monthly expiry quote within $0.05: the backtest universe of the max in-the-money call. Research only.
+         */
+        post: operations["options_liquid_universe_api_v1_options_liquid_universe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1354,8 +1394,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.
-         * @description The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.
+         * The daily pre-earnings sheet: every universe company 10 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and the max in-the-money call to buy if both calls quote within $0.05. Research only.
+         * @description The daily pre-earnings sheet: every universe company 10 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and the max in-the-money call to buy if both calls quote within $0.05. Research only.
          */
         post: operations["options_scan_report_api_v1_options_scan_report_post"];
         delete?: never;
@@ -2422,7 +2462,7 @@ export interface components {
              * @default sp500
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Keep Trades
              * @description Trades stored per trial. Default all, needed to regenerate the report.
@@ -2534,6 +2574,11 @@ export interface components {
              * @default 1
              */
             trials: number;
+            /**
+             * Universe File
+             * @description An `options liquid-universe` file: only its tickers are tested. Required by max-itm-call strategies (0031); ignored by the others. Default none.
+             */
+            universe_file?: string | null;
             /**
              * Vary Costs
              * @description Let the search change cost assumptions (fill). Default off: every searched trial pays ask in and bid out; the as-is strategy is also scored at each other fill to show what the spread costs, and only ask/bid trials can be ranked best.
@@ -3997,11 +4042,11 @@ export interface components {
             expiry: "after_14d" | "first_after";
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
@@ -4121,6 +4166,42 @@ export interface components {
              */
             to: string;
         };
+        /** OptionsCheckParams */
+        OptionsCheckParams: {
+            /**
+             * As Of
+             * @description The session checked. Default: today in New York; a non-session exits 0 and says so.
+             */
+            as_of?: string | null;
+            /**
+             * At
+             * @description The check: 12:00 (entries for events whose S-9 is today, and exits) or 15:00 (exits; on S-1 the time exit). New York time. No default: the two times are the owner's (0031 D8).
+             * @enum {string}
+             */
+            at: "12:00" | "15:00";
+            /**
+             * Cap Max
+             * @description Largest market cap for entries, USD. Default none.
+             */
+            cap_max?: number | null;
+            /**
+             * Cap Min
+             * @description Smallest market cap for entries, USD. Default none.
+             */
+            cap_min?: number | null;
+            /**
+             * Index
+             * @description Index the entry candidates come from. Default nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031).
+             * @default nyse-nasdaq
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
+            /**
+             * Tickers
+             * @description Restrict entries to these tickers. Default: every name the index admits.
+             */
+            tickers?: string[] | null;
+        };
         /** OptionsEvaluateParams */
         OptionsEvaluateParams: {
             /**
@@ -4201,6 +4282,38 @@ export interface components {
              * @description Underlying ticker, e.g. ALFA.
              */
             ticker: string;
+        };
+        /** OptionsLiquidUniverseParams */
+        OptionsLiquidUniverseParams: {
+            /**
+             * As Of
+             * @description Scan date. Default: the last closed NYSE session.
+             */
+            as_of?: string | null;
+            /**
+             * Index
+             * @description Index scanned. Default nyse-nasdaq: every NYSE and NASDAQ common stock (0031).
+             * @default nyse-nasdaq
+             * @enum {string}
+             */
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
+            /**
+             * Out
+             * Format: path
+             * @description Directory for <date>.json and its checkpoint. Required.
+             */
+            out: string;
+            /**
+             * Overwrite
+             * @description Replace an existing <date>.json. Default off: a finished day is never replaced.
+             * @default false
+             */
+            overwrite: boolean;
+            /**
+             * Tickers
+             * @description Scan only these tickers. Default: every member of the index.
+             */
+            tickers?: string[] | null;
         };
         /** OptionsModelsParams */
         OptionsModelsParams: {
@@ -4313,6 +4426,18 @@ export interface components {
              * @description Fiscal quarter of the earnings event, e.g. 2026Q2.
              */
             quarter: string;
+            /**
+             * Strategy
+             * @description Strategy whose exit rules manage the position. Default max-itm-call (0031): `options check` decides its take-profit, stop and time exit. none: record only.
+             * @default max-itm-call
+             * @enum {string}
+             */
+            strategy: "max-itm-call" | "none";
+            /**
+             * Target Price
+             * @description The Target Call Price fixed at entry, per share. Default: computed as the scan report did, from the call's close and IV at the scan date (S-10) plus the median IV ramp, valued at S-1.
+             */
+            target_price?: number | null;
             /**
              * Ticker
              * @description Underlying ticker of the position.
@@ -4429,11 +4554,11 @@ export interface components {
             horizon_days?: number | null;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
@@ -4649,11 +4774,11 @@ export interface components {
             horizon_days?: number | null;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
@@ -4761,16 +4886,14 @@ export interface components {
             as_of?: string | null;
             /**
              * Cap Max
-             * @description Largest market cap admitted, in USD. Default 200e9: the band options scan uses. See --no-cap-ceiling.
-             * @default 200000000000
+             * @description Largest market cap admitted, in USD. Default none: no ceiling (0031).
              */
-            cap_max: number;
+            cap_max?: number | null;
             /**
              * Cap Min
-             * @description Smallest market cap admitted, in USD. Default 5e9: below it quotes are thin.
-             * @default 5000000000
+             * @description Smallest market cap admitted, in USD. Default none: every market cap (0031); the $0.05 spread gate, not size, decides liquidity.
              */
-            cap_min: number;
+            cap_min?: number | null;
             /**
              * Diversifier Sector
              * @description Deprecated (0030): every GICS sector is admitted by default, so this flag changes nothing and logs a warning. Use --sectors to filter. Default none.
@@ -4779,11 +4902,11 @@ export interface components {
             diversifier_sector: string;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
-             * @default nasdaq100
+             * @description Index whose constituents the universe starts from. Default nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing, from a dated snapshot bundled with sobres (0031). nasdaq100 and sp500: those lists. all: every name on the earnings calendar. Ignored when --tickers is given.
+             * @default nyse-nasdaq
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Market
              * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
@@ -4793,7 +4916,7 @@ export interface components {
             market: "us" | "any";
             /**
              * No Cap Ceiling
-             * @description Admit any market cap above --cap-min. Default off.
+             * @description Ignore --cap-max. Default off; with no --cap-max there is no ceiling anyway.
              * @default false
              */
             no_cap_ceiling: boolean;
@@ -4847,11 +4970,11 @@ export interface components {
             end?: string | null;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Market
              * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
@@ -4942,11 +5065,11 @@ export interface components {
             exploration: boolean;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Kelly Fraction
              * @description Fraction of full Kelly, read only with --sizing kelly. Default 0.25: quarter Kelly, because overbetting compounds worse than underbetting.
@@ -5084,11 +5207,11 @@ export interface components {
             diversifier_sector: string;
             /**
              * Index
-             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
+             * @description Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.
              * @default nasdaq100
              * @enum {string}
              */
-            index: "nasdaq100" | "sp500" | "all";
+            index: "nasdaq100" | "sp500" | "nyse-nasdaq" | "all";
             /**
              * Market
              * @description Listing venues the universe admits. Default us: only names whose primary listing is Nasdaq, NYSE, NYSE American, NYSE Arca or Cboe BZX; OTC and foreign listings are excluded as not_us_listed, and a name with no venue as listing_unknown. any: admit every venue that passes the cap band and sector.
@@ -7740,6 +7863,39 @@ export interface operations {
             };
         };
     };
+    options_check_api_v1_options_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsCheckParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     options_evaluate_api_v1_options_evaluate_post: {
         parameters: {
             query?: never;
@@ -7821,6 +7977,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_liquid_universe_api_v1_options_liquid_universe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsLiquidUniverseParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

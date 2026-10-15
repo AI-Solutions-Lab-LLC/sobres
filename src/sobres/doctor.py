@@ -692,6 +692,34 @@ def _excel_templates(ctx: Any) -> CheckResult:
 declare_check(Check("excel-templates", "runtime", _excel_templates))
 
 
+def _today() -> date:
+    return date.today()
+
+
+def _nyse_nasdaq_snapshot(ctx: Any) -> CheckResult:
+    """Age of the bundled ``nyse-nasdaq`` universe (0031 MX1): warn past 90 days."""
+    from sobres.data.indexes import NYSE_NASDAQ, SNAPSHOT_MAX_AGE_DAYS, load_index
+
+    snap = load_index(NYSE_NASDAQ)
+    assert snap is not None
+    age = (_today() - snap.as_of).days
+    message = (
+        f"nyse-nasdaq snapshot: {len(snap.tickers)} names as of {snap.as_of.isoformat()} "
+        f"({age} days old)"
+    )
+    if age > SNAPSHOT_MAX_AGE_DAYS:
+        return CheckResult(
+            "warn",
+            message + f", older than {SNAPSHOT_MAX_AGE_DAYS} days",
+            "refresh it from a checkout: python scripts/refresh_index_constituents.py "
+            "--only nyse-nasdaq (or upgrade: pip install --upgrade sobres)",
+        )
+    return CheckResult("ok", message)
+
+
+declare_check(Check("nyse-nasdaq-snapshot", "runtime", _nyse_nasdaq_snapshot))
+
+
 def _legacy_dirs(ctx: Any) -> CheckResult:
     found = [p for p in legacy_dirs() if p.exists()]
     if not found:

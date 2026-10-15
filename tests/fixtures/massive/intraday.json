@@ -1,0 +1,17 @@
+{
+  "note": "synthetic intraday NBBO quotes and trades for the 0031 quote_at conformance test (MX17); invented, not recorded",
+  "quotes": {
+    "O:XYZ261120C00105000": [
+      {"ticker": "O:XYZ261120C00105000", "bid_price": 1.0, "bid_size": 10, "ask_price": 1.04, "ask_size": 12, "sip_timestamp": 1792511520000000000, "participant_timestamp": 1792511520000000000, "bid_exchange": 300, "ask_exchange": 313, "sequence_number": 1},
+      {"ticker": "O:XYZ261120C00105000", "bid_price": 1.1, "bid_size": 10, "ask_price": 1.14, "ask_size": 12, "sip_timestamp": 1792512180000000000, "participant_timestamp": 1792512180000000000, "bid_exchange": 300, "ask_exchange": 313, "sequence_number": 2}
+    ]
+  },
+  "trades": {
+    "O:XYZ261120C00105000": [
+      {"price": 1.06, "size": 3, "sip_timestamp": 1792511880000000000, "exchange": 300, "conditions": [209]}
+    ],
+    "O:XYZ261120P00095000": [
+      {"price": 2.3, "size": 1, "sip_timestamp": 1792509600000000000, "exchange": 300, "conditions": [209]}
+    ]
+  }
+}

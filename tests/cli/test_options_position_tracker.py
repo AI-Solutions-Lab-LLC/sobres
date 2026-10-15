@@ -208,6 +208,51 @@ def test_pt3_ivs_saved_at_record_and_listed(
     assert payer.storage.paper_positions.get(row["id"]) is not None  # recorded anyway
 
 
+def _scan_quote(world: FixtureOptionsWorld) -> FixtureOptionsWorld:
+    """Add the 2026-10-08 scan date (S-10 of the BO 10/22 release): close 101.30 and the
+    100 call at 6.18 / 6.22, a 6.20 mid."""
+    world.doc["closes"]["PTWO"].append(["2026-10-08", 101.30])
+    world.doc["closes"]["PTWO"].sort()
+    row = [CONTRACT, "2026-11-06", "C", 100.0, 6.18, 6.22, 10, 10, None, None]
+    world.doc["quotes"]["PTWO"]["2026-10-08"] = [row]
+    return world
+
+
+def test_mx16_record_saves_target_and_strategy(
+    make_context: Callable[..., Any], four_percent: None
+) -> None:
+    """Scenario: MX16, the record half (0031): ``position record`` saves the strategy and the
+    target price the scan report computed.
+
+    Known answer from the closed form in an independent script: at the 2026-10-08 scan the
+    6.20 mid inverts to IV 0.462442 over 21 sessions (to 2026-11-06) with r = ln(1.04); plus
+    the 2.2-point median ramp, 0.484442, valued at S-1 (2026-10-21, 12 sessions) with the spot
+    held at 101.30: Black-Scholes 5.0235.
+    """
+    ctx = _ctx(make_context, _scan_quote(_world()))
+    row = _record(ctx).rows[0]
+    assert row["strategy"] == "max-itm-call"
+    assert row["target_price"] == pytest.approx(5.0235, abs=5e-4)  # stated to four places
+    stored = ctx.storage.paper_positions.get(row["id"])
+    assert stored.strategy == "max-itm-call"
+    assert stored.target_price == pytest.approx(5.0235, abs=5e-4)  # stated to four places
+    given = _record(ctx, target_price=6.0).rows[0]
+    assert given["target_price"] == 6.0  # read off the Options Scanner, saved as given
+    unmanaged = _record(ctx, strategy="none").rows[0]
+    assert (unmanaged["strategy"], unmanaged["target_price"]) == (None, None)
+    # no scan-date quote: recorded anyway, with no target and a note saying what to do
+    bare = _ctx(make_context, _world())
+    table = _record(bare)
+    assert table.rows[0]["target_price"] is None
+    assert any("no target price saved (No Quote)" in n for n in table.notes)
+    with pytest.raises(ValueError, match="--target-price needs --strategy max-itm-call"):
+        OptionsPositionRecordParams(
+            ticker="PTWO", quarter="2026Q3", contract=CONTRACT, contracts=1,
+            entry=date(2026, 10, 9), entry_price=6.2, exit_by=date(2026, 10, 21),
+            strategy="none", target_price=6.0,
+        )  # fmt: skip
+
+
 def test_pt3_a_provider_failure_never_blocks_recording(
     make_context: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

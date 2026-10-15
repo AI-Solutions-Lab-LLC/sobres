@@ -167,9 +167,14 @@ Returns, per contract, the NBBO at or before `at`, else the last trade at or bef
 tagged with `source` (`nbbo`, `last_trade`) and `quoted_at`. `at` in the future or now is the
 current snapshot. A new capability flag `intraday` says whether the source can answer at all.
 
-- **Massive:** historical NBBO from the quotes endpoint (`timestamp.lte`, newest first, limit 1);
-  last trade from hourly aggregates (the close of the bar ending at `at`); live from the option
-  snapshot. `probe_entitlements` gains an `options intraday` line, and `sobres doctor` shows it.
+- **Massive:** the NBBO from the quotes endpoint (`timestamp.lte`, newest first, limit 1) and,
+  only when there is none, the last trade from the trades endpoint with the same query: one or
+  two requests per contract. A current time reads the latest quote the plan's feed allows.
+  `probe_entitlements` gains an `options intraday` line (the trades read), and `sobres doctor`
+  shows it.
+  Implementation note: the trades endpoint replaced the first draft's hourly aggregates. It
+  answers "last trade at or before" exactly, where a bar close is only the last trade of an
+  hour.
 - **Fixture source:** recorded payloads under `tests/fixtures/`.
 - **Conformance:** an `at` between two quotes returns the earlier one; no quote returns the last
   trade; neither returns nothing, never a zero.
@@ -218,7 +223,10 @@ sizing rule (section 11) buys 3 contracts for 1,207.50, so the take-profit trade
 
 The strategy file `strategies/max-itm-call-v1.toml` declares these defaults as `as_is`, with
 search ranges for `take_profit_share` (0.50–1.00), `stop_loss` (0.20–0.50) and `entry_offset`
-(8–10), so 0030's optimizer can study them without changing the registered default.
+(7–9), so 0030's optimizer can study them without changing the registered default.
+Implementation note: the first draft said 8–10 for `entry_offset`. An entry at 12:00 on `S-10`
+would come before the `S-10` close that fixes the contract and the target, which is lookahead,
+so the range ends at 9 and widens to 7 instead.
 
 ## 11. Sizing: at least $1,000 per trade (D11)
 

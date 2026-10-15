@@ -46,6 +46,7 @@ from sobres.cli.excel import (
 from sobres.core.errors import ProviderError, SobresError
 from sobres.core.options.calendar import (
     NEW_YORK,
+    REPORT_OFFSET,
     SessionCalendar,
     last_closed_session,
     nyse_calendar,
@@ -54,11 +55,14 @@ from sobres.core.options.calendar import (
 )
 from sobres.core.options.eligibility import event_as_of
 from sobres.core.options.evaluation import DEFAULT_REGIME_START
+from sobres.core.options.max_itm import target_price
 from sobres.core.options.models import DividendSchedule, EarningsEventVersion
 from sobres.core.options.pricing import year_fraction
 from sobres.core.options.scan_report import (
+    INVALID_TARGET_IV,
     NO_QUOTE,
     PROVIDER_ERROR,
+    TARGET_OFFSET,
     describe,
     dividend_check,
 )
@@ -81,6 +85,8 @@ EVENT_LOOKBACK_DAYS = 30
 EVENT_LOOKAHEAD_DAYS = 120
 """Calendar days around a position's entry searched for its quarter's release."""
 UNPARSED_CONTRACT = "IV Unavailable"
+NO_EVENT = "No Event"
+"""``position record`` found no earnings event for the position's quarter (0031)."""
 
 _AS_OF = (
     "Run date: the session whose close prices the open positions. Default: the most recent "
@@ -202,12 +208,19 @@ def _event(
     src: _Sources, pos: PaperPositionRecord, run: date, now: datetime
 ) -> EarningsEventVersion | None:
     """The position's quarter's latest event version known at the run (design 4)."""
+    return _event_for(src, pos.security_id, pos.fiscal_quarter, pos.entry_session, run, now)
+
+
+def _event_for(
+    src: _Sources, ticker: str, quarter: str, around: date, run: date, now: datetime
+) -> EarningsEventVersion | None:
+    """``ticker``'s ``quarter`` event near ``around``: its latest version known at ``run``."""
     found = src.earnings_source().events(
-        pos.entry_session - timedelta(days=EVENT_LOOKBACK_DAYS),
-        pos.entry_session + timedelta(days=EVENT_LOOKAHEAD_DAYS),
-        tickers=[pos.security_id],
+        around - timedelta(days=EVENT_LOOKBACK_DAYS),
+        around + timedelta(days=EVENT_LOOKAHEAD_DAYS),
+        tickers=[ticker],
     )
-    mine = [v for v in found if v.fiscal_quarter == pos.fiscal_quarter]
+    mine = [v for v in found if v.fiscal_quarter == quarter]
     versions = group_versions(mine)
     if not versions:
         return None
@@ -301,6 +314,50 @@ def entry_ivs(
     except SobresError as exc:
         ctx.log.warning("position.ivs_unavailable", ticker=ticker, error=str(exc))
         return PositionIvs(None, None, PROVIDER_ERROR)
+
+
+def strategy_target(
+    ctx: Context, ticker: str, quarter: str, contract_id: str, entry: date
+) -> tuple[float | None, str | None]:
+    """The 0031 target price ``position record`` saves for a ``max-itm-call`` position.
+
+    0028's Target Call Price of the held call as the scan report computed it: the call's
+    closing mid at the scan date (``S-10``), its IV plus the median prior ramp, valued at
+    ``S-1`` with the spot held at the scan date's close. Like ``entry_ivs`` it never raises
+    for a data problem: it returns no target and the reason, and recording goes ahead.
+    """
+    held = parse_contract(contract_id)
+    if held is None or held.right != "C":
+        return None, UNPARSED_CONTRACT
+    try:
+        now = ctx.clock()
+        src = _sources(ctx, entry, DEFAULT_REGIME_START)
+        event = _event_for(src, ticker, quarter, entry, entry, now)
+        if event is None:
+            return None, NO_EVENT
+        reaction = reaction_session(src.calendar, event)
+        scan = src.calendar.session_before(reaction, REPORT_OFFSET)
+        target_day = src.calendar.session_before(reaction, TARGET_OFFSET)
+        vendor = _vendor_id(src, ticker, held, scan)
+        quote = None if vendor is None else _quote(src, vendor, scan)
+        mid = _mid(quote)
+        if mid is None:
+            return None, NO_QUOTE
+        ivs = _entry_ivs(src, ticker, held, scan, mid, now)
+        spot = src.closes_of(ticker, scan).get(scan)
+        if ivs.target_iv is None or spot is None:
+            return None, ivs.note or PROVIDER_ERROR
+        price = target_price(
+            spot=spot,
+            strike=held.strike,
+            years_target=year_fraction(src.calendar, target_day, held.expiry),
+            rate=src.rates.at(scan),
+            target_iv=ivs.target_iv,
+        )
+        return price, None if price is not None else INVALID_TARGET_IV
+    except SobresError as exc:
+        ctx.log.warning("position.target_unavailable", ticker=ticker, error=str(exc))
+        return None, PROVIDER_ERROR
 
 
 # --------------------------------------------------------------------------- #

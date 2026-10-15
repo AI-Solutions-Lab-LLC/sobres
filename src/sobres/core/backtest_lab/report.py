@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from sobres.core.backtest_lab import max_itm_call
 from sobres.core.backtest_lab.harness import RunResult, Trial, Verdict
 from sobres.core.backtest_lab.power import power_report
 from sobres.core.backtest_lab.stats import Summary, segment
@@ -33,6 +34,8 @@ class Header:
     git_sha: str
     requests: int | None = None
     notes: Sequence[str] = field(default_factory=tuple)
+    headline: Sequence[str] = field(default_factory=tuple)
+    """Statements the first section opens with: the universe's bias, the price basis."""
 
 
 def _pct(x: float | None, digits: int = 1) -> str:
@@ -138,6 +141,40 @@ def _segments(outcomes: Sequence[EventOutcome], key: str, title: str) -> list[st
     return [*out, ""]
 
 
+def sized_section(outcomes: Sequence[EventOutcome]) -> list[str]:
+    """Dollar results of trades sized to at least $1,000 of premium (0031 MX19)."""
+    s = max_itm_call.sized_trades(outcomes)
+    lines = [
+        "#### Sized trades: at least $1,000 of premium each, commissions on top",
+        "",
+        "Trades are unequal (one contract may cost up to almost $2,000), so the dollar results "
+        "and the premium-weighted return sit beside the per-trade statistics.",
+        "",
+        "| Measure | Value |",
+        "|---|---|",
+        f"| Trades | {len(s.trades)} |",
+        f"| Total premium | {_usd(s.total_premium)} |",
+        f"| Total P&L | {_usd(s.total_pnl)} |",
+        f"| Premium-weighted return (total P&L / total premium) | "
+        f"{_pct(s.premium_weighted_return)} |",
+        f"| Peak open trades | {s.peak_open_trades} |",
+        f"| Peak premium deployed | {_usd(s.peak_premium)} |",
+        "",
+    ]
+    if s.trades:
+        lines += [
+            "| Event | Entry | Exit | Contracts | Premium | P&L | Return on premium |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| {t.event_id} | {t.entry_date} | {t.exit_date} | {t.contracts} | "
+            f"{_usd(t.premium)} | {_usd(t.pnl)} | {_pct(t.return_on_premium)} |"
+            for t in s.trades
+        ]
+        lines.append("")
+    return lines
+
+
 def target_accuracy(outcomes: Sequence[EventOutcome]) -> dict[str, float] | None:
     pairs = [
         (t.target_price, t.exit_price)
@@ -177,6 +214,7 @@ def build(
         "",
         "## 1. Run",
         "",
+        *(line for h in header.headline for line in (f"> **{h}**", "")),
         "| Field | Value |",
         "|---|---|",
         f"| Run id | `{header.run_id}` |",
@@ -211,6 +249,8 @@ def build(
     lines += _segments(result.baseline.outcomes, "season", "By season")
     lines += _segments(result.baseline.outcomes, "leg", "By leg")
     lines += _segments(result.baseline.outcomes, "sector", "By sector")
+    if d.kind == max_itm_call.NAME:
+        lines += sized_section(result.baseline.outcomes)
     acc = target_accuracy(result.baseline.outcomes)
     if acc is not None:
         lines += [
