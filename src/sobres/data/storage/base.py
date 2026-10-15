@@ -352,6 +352,10 @@ class PaperPositionRecord:
     """IV at purchase plus the event's median prior ramp, saved at record (0029)."""
     iv_note: str | None = None
     """Why an IV could not be saved (``Dividend``, ``Insufficient History``, ...)."""
+    target_price: float | None = None
+    """0028's Target Call Price of the contract, fixed at entry (0031 D7)."""
+    strategy: str | None = None
+    """The strategy whose rules manage the position, e.g. ``max-itm-call`` (0031)."""
 
     def status(self, as_of: date) -> str:
         """``closed``, ``overdue`` (open past its deadline) or ``open``."""

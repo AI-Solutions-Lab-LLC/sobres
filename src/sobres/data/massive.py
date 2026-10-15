@@ -40,7 +40,10 @@ ENTITLEMENT_PROBES: tuple[tuple[str, str], ...] = (
     ("options reference", "/v3/reference/options/contracts"),
     ("options quotes", "/v3/quotes/O:SPY261218C00600000"),
     ("earnings calendar", "/benzinga/v1/earnings"),
+    ("options intraday", "/v3/trades/O:SPY261218C00600000"),
 )
+"""``options intraday`` is the last-trade read ``quote_at`` falls back to (0031 MX17); its
+NBBO half is the ``options quotes`` line."""
 
 
 def probe_entitlements(value: str, client: httpx.Client | None = None) -> list[LiveResult]:

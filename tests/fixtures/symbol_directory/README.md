@@ -1,0 +1,1 @@
+Excerpts of the Nasdaq Trader symbol directory (https://www.nasdaqtrader.com/dynamic/SymDir/), recorded 2026-10-14: nasdaqlisted.txt and otherlisted.txt, header, the rows MX1 needs and the footer, unchanged.

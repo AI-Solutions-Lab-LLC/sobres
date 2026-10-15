@@ -17,6 +17,11 @@ What each read costs and where it comes from:
   declares ``eod_quotes="aggregated"`` and every observation carries the requests it took
   (OD12). Flat Files are the cheaper path for a bulk backfill and belong to the import
   slice, not this adapter.
+* Intraday (0031): ``quote_at`` asks ``/v3/quotes/{options_ticker}`` for the last NBBO at
+  or before a time of day, and only when there is none ``/v3/trades/{options_ticker}`` for
+  the last trade at or before it: one or two requests per contract. A current time reads
+  the latest quote the plan's feed allows. Reference:
+  https://massive.com/docs/rest/options/trades-quotes
 * Open interest, IV and Greeks: ``GET /v3/snapshot/options/{underlying}/{contract}``. The
   snapshot describes the latest session only, so asking for an older session is refused as
   unavailable (OD10): a current value never stands in for a historical one.
@@ -277,7 +282,7 @@ class MassiveOptionsSource:
         )
         self._underlying_close = underlying_close
         self._clock = clock
-        self._caps = OptionsCapabilities(name=self.name, eod_quotes="aggregated")
+        self._caps = OptionsCapabilities(name=self.name, eod_quotes="aggregated", intraday=True)
 
     @property
     def capabilities(self) -> OptionsCapabilities:
@@ -372,8 +377,96 @@ class MassiveOptionsSource:
                 done.append(self._observation(cid, session, rows[0], cost))
         return QuoteBatch(tuple(done), spent)
 
-    def _observation(
+    def quote_at(
+        self, contract_ids: Sequence[str], at: datetime, budget: RequestBudget
+    ) -> QuoteBatch:
+        """The NBBO at or before ``at``, else the last trade at or before it (0031 MX17)."""
+        self._caps.require("intraday")
+        done: list[QuoteObservation] = []
+        spent = 0
+        at_ns = int(at.timestamp() * 1e9)
+        session = at.astimezone(NEW_YORK).date()
+        query = {"timestamp.lte": at_ns, "order": "desc", "limit": 1}
+        for index, cid in enumerate(contract_ids):
+            before = budget.spent
+            try:
+                body = self._api.get(
+                    f"/v3/quotes/{cid}",
+                    query,
+                    dataset="options quotes",
+                    entitlement_hint=self._upgrade,
+                    budget=budget,
+                )
+                quotes = (body.get("results") or [])[:1]
+                trades: list[Any] = []
+                if not quotes:
+                    body = self._api.get(
+                        f"/v3/trades/{cid}",
+                        query,
+                        dataset="options trades",
+                        entitlement_hint=self._upgrade,
+                        budget=budget,
+                    )
+                    trades = (body.get("results") or [])[:1]
+            except _BudgetExhaustedError:
+                spent += budget.spent - before
+                return QuoteBatch(
+                    tuple(done),
+                    spent,
+                    Checkpoint(
+                        covered=tuple(contract_ids[:index]),
+                        remaining=tuple(contract_ids[index:]),
+                        reason=budget.exhausted_reason,
+                    ),
+                )
+            cost = budget.spent - before
+            spent += cost
+            if quotes:
+                done.append(self._observation(cid, session, quotes[0], cost, live=True))
+            elif trades:
+                done.append(self._trade_observation(cid, session, trades[0], cost))
+        return QuoteBatch(tuple(done), spent)
+
+    def _underlying(self, cid: str, session: date, live: bool) -> float:
+        """The underlying's close; NaN for a live read whose session has not closed yet."""
+        try:
+            return float(self._underlying_close(_underlying_of(cid), session))
+        except Exception:  # a missing close never blocks an intraday quote
+            if live:
+                return float("nan")
+            raise
+
+    def _trade_observation(
         self, cid: str, session: date, row: Mapping[str, Any], cost: int
+    ) -> QuoteObservation:
+        try:
+            traded_at = datetime.fromtimestamp(int(row["sip_timestamp"]) / 1e9, tz=UTC)
+            price = float(row["price"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError(
+                f"trade for {cid} is missing a required field",
+                provider=self.name,
+                hint="the payload shape changed; run the network probes to confirm",
+            ) from exc
+        fetched = self._clock()
+        quote = OptionQuote(
+            cid,
+            session,
+            price,
+            price,
+            0,
+            0,
+            self._underlying(cid, session, live=True),
+            traded_at,
+            fetched,
+            source=self.name,
+        )
+        digest = content_hash(cid, session, price, traded_at)
+        provenance = Provenance(self.name, "options-trades", OPTIONS_ENTITLEMENT, fetched, digest)
+        return QuoteObservation(quote, provenance, requests_spent=cost, source="last_trade")
+
+    def _observation(
+        self, cid: str, session: date, row: Mapping[str, Any], cost: int, *, live: bool = False
     ) -> QuoteObservation:
         try:
             quoted_at = datetime.fromtimestamp(int(row["sip_timestamp"]) / 1e9, tz=UTC)
@@ -386,7 +479,6 @@ class MassiveOptionsSource:
                 hint="the payload shape changed; run the network probes to confirm",
             ) from exc
         fetched = self._clock()
-        underlying = _underlying_of(cid)
         quote = OptionQuote(
             cid,
             session,
@@ -394,7 +486,7 @@ class MassiveOptionsSource:
             ask,
             sizes[0],
             sizes[1],
-            float(self._underlying_close(underlying, session)),
+            self._underlying(cid, session, live),
             quoted_at,
             fetched,
             source=self.name,

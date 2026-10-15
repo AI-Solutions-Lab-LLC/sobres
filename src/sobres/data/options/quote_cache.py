@@ -76,6 +76,10 @@ class CachedOptionsSource:
     def open_interest(self, contract_ids: Sequence[str], session: date) -> dict[str, int]:
         return dict(self._inner.open_interest(contract_ids, session))
 
+    def quote_at(self, contract_ids: Sequence[str], at: datetime, budget: RequestBudget) -> Any:
+        """Intraday reads are not cached: a check wants the quote as of now (0031)."""
+        return self._inner.quote_at(contract_ids, at, budget)
+
     def _read(self, ids: Sequence[str], session: date) -> dict[str, OptionQuote | None]:
         frames = {}
         for name in (*(f"option_{f}" for f in FIELDS), MISSING):

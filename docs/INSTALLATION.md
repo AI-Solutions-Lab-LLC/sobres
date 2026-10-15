@@ -195,11 +195,19 @@ in the terminal.
 
 `sobres options scan-report` writes one Excel workbook per trading day
 ([0028](../openspec/changes/0028-daily-earnings-report/),
-[0029](../openspec/changes/0029-excel-template-exports/)). It lists every universe company whose
+[0029](../openspec/changes/0029-excel-template-exports/),
+[0031](../openspec/changes/0031-max-itm-call-strategy/)). It lists every universe company whose
 first trading session after its earnings release is 11 sessions after the run date: a company
 reporting before the open on day D is on the report run 11 sessions before D, and one reporting
 after the close on D is on the report run 10 sessions before D. Each company is on exactly one
-report.
+report. The report is that day's buy list (0031): its candidates are bought at the run date's
+close, at the closing mid it priced.
+
+The default universe is every common stock with a primary NYSE or NASDAQ listing, from a dated
+snapshot of the Nasdaq Trader symbol directory that ships with sobres (`--index nyse-nasdaq`),
+with no market-cap band. `--index nasdaq100` or `sp500`, and `--cap-min` / `--cap-max`, narrow
+it. `sobres doctor` warns when the snapshot is older than 90 days; refresh it with
+`python scripts/refresh_index_constituents.py --only nyse-nasdaq` from a checkout.
 
 ```bash
 sobres options scan-report --out ~/sobres-reports              # the last closed session's report
@@ -223,7 +231,13 @@ Market Cap is in dollars, shown in millions. A blank field is an empty cell:
 | Earnings Date, Before Open/ After Close | the release date and `BO` or `AC` |
 | Call Description, Call Price, Call IV | per group: the call (`AAPL 2026-11-06 105 C`), its closing mid, the Black-Scholes IV of that mid |
 | Target IV, Target Call Price | per group: IV plus the median IV ramp of the name's last three earnings, and Black-Scholes at that IV valued at the last close before the release |
-| Exclude Reason | why a row or group is blank (`Insufficient History`, `Dividend`, `Dividend Data Unavailable`, `No Expiry`, `Provider Error`, `No Strike: <group>`, `No Quote: <group>`, `IV Unavailable: <group>`, `Invalid Target IV: <group>`), joined by `; ` |
+| Exclude Reason | why a row or group is blank (`Insufficient History`, `Dividend`, `Dividend Data Unavailable`, `No Expiry`, `Provider Error`, `No Strike: <group>`, `No Quote: <group>`, `IV Unavailable: <group>`, `Invalid Target IV: <group>`), and `Spread Wide: <group>` when a bracket call is quoted more than $0.05 wide (it blanks nothing), joined by `; ` |
+
+**The call to buy (0031).** The max in-the-money call is always the Largest ITM: the highest
+strike below the close. A strike equal to the close is at the money and is not bought. A name is
+an entry candidate only when both the Largest ITM and the Smallest OTM quote a bid-ask spread of
+$0.05 or less, counted in cents. JSON `buy` names the contract, its target price, the groups
+that failed the gate, and whether the row is a candidate.
 
 Largest ITM is the highest strike below the close and Smallest OTM the lowest above it, on the
 earliest listed expiry 10 or more sessions after the release; ATM is filled only when a strike
@@ -256,10 +270,51 @@ labels them `computed` in JSON and never writes them back. A value that cannot b
 empty cell, and its reason (`No Quote`, `IV Unavailable`, `Dividend`, `Insufficient History`,
 `Provider Error`) is in the `Notes` column of the table and JSON.
 
+### The 12:00 and 15:00 checks (`options check`)
+
+```bash
+sobres options check --at 12:00    # exits
+sobres options check --at 15:00    # exits; on S-1 the time exit
+```
+
+Entries are the report's: JSON `buy` says whether a row is bought at the close (both bracket
+calls within $0.05 and the target above the closing mid) or why not (`excluded`, `no_quote`,
+`spread_wide`, `no_projected_profit`), with the entry price, the take-profit (entry + 75% of
+target minus entry) and the stop (70% of the entry). From the next session, the checks decide
+each open paper position recorded under `max-itm-call`: `hold`, `take_profit`, `stop_loss`, or
+`time_exit` at 15:00 on the session before the reaction, with the levels fixed when it was
+recorded. Positions recorded before 2.8.0 or with `--strategy none` are `not_managed`. Each row
+shows its quote's age in minutes (`age_min`); a quote more than 15 minutes old is labelled
+`stale`. The check decides only: it never records a position or a closure and never
+sends an order. Record an entry with `options position record` (it saves the strategy and the
+target price, computed as the report did, or pass `--target-price`), and an exit with
+`options position close`.
+
+### The liquid universe and the `max-itm-call` backtest
+
+```bash
+sobres options liquid-universe --out runs/liquid-universe       # today's names within $0.05
+sobres backtest strategy add strategies/max-itm-call-v1.toml
+sobres backtest run max-itm-call-v1 --universe-file runs/liquid-universe/<date>.json --data-mode retrospective --out runs/backtest
+```
+
+`options liquid-universe` gates each name's Largest ITM and Smallest OTM calls on the earliest
+standard monthly expiry 10 or more sessions out, on the last close, and writes the passing
+tickers to `<out>/<date>.json`. It reads about three requests per name, checkpoints every 100
+names, and resumes when run again after the request budget runs out. The backtest of
+`max-itm-call-v1` requires that file and tests only its names. **The universe is chosen by
+today's spreads**: names that were liquid in the past and are not now are left out, so results
+may look better than live trading, and the report says so first. Each trade buys the fewest
+whole contracts whose premium is at least $1,000. Fills pay $0.025 each way plus $0.65 per
+contract per side. Without intraday quotes the run uses daily closes and labels every trade
+`daily_close`.
+
 **Sending the workbooks.** sobres does not send email. Attach the two files from the `--out`
 directory to the email by hand.
 
-**Run it daily on your machine**, after 16:30 New York time on weekdays. The Massive key and the
+**Run it daily on your machine**, after 16:30 New York time on weekdays, and the checks at
+12:00 and 15:00 New York time (cron `0 12 * * 1-5` and `0 15 * * 1-5` in that time zone, or
+two more Windows Task Scheduler triggers). The Massive key and the
 database are local, so a cloud routine cannot run it.
 
 - macOS, `launchd`: save as `~/Library/LaunchAgents/com.sobres.scan-report.plist`, then

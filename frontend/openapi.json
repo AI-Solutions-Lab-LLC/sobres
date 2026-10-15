@@ -430,12 +430,12 @@
               }
             ],
             "default": 200000000000.0,
-            "description": "Market-cap ceiling. Default 200e9.",
+            "description": "Market-cap ceiling. Default 200e9; max-itm-call applies none unless set.",
             "title": "Cap Max"
           },
           "cap_min": {
             "default": 5000000000.0,
-            "description": "Market-cap floor. Default 5e9.",
+            "description": "Market-cap floor. Default 5e9; max-itm-call applies none unless set (0031).",
             "title": "Cap Min",
             "type": "number"
           },
@@ -475,6 +475,7 @@
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -661,6 +662,19 @@
             "minimum": 1.0,
             "title": "Trials",
             "type": "integer"
+          },
+          "universe_file": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `options liquid-universe` file: only its tickers are tested. Required by max-itm-call strategies (0031); ignored by the others. Default none.",
+            "title": "Universe File"
           },
           "vary_costs": {
             "default": false,
@@ -3181,10 +3195,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -3374,6 +3389,38 @@
         "title": "OptionsCalendarParams",
         "type": "object"
       },
+      "OptionsCheckParams": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The session checked. Default: today in New York; a non-session exits 0 and says so.",
+            "title": "As Of"
+          },
+          "at": {
+            "description": "The check: 12:00 or 15:00 New York time; at 15:00 on S-1 every position still held exits on time. No default: the two times are the owner's (0031 D8).",
+            "enum": [
+              "12:00",
+              "15:00"
+            ],
+            "title": "At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "OptionsCheckParams",
+        "type": "object"
+      },
       "OptionsEvaluateParams": {
         "additionalProperties": false,
         "properties": {
@@ -3512,6 +3559,70 @@
           "ticker"
         ],
         "title": "OptionsIvParams",
+        "type": "object"
+      },
+      "OptionsLiquidUniverseParams": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Scan date. Default: the last closed NYSE session.",
+            "title": "As Of"
+          },
+          "index": {
+            "default": "nyse-nasdaq",
+            "description": "Index scanned. Default nyse-nasdaq: every NYSE and NASDAQ common stock (0031).",
+            "enum": [
+              "nasdaq100",
+              "sp500",
+              "nyse-nasdaq",
+              "all"
+            ],
+            "title": "Index",
+            "type": "string"
+          },
+          "out": {
+            "description": "Directory for <date>.json and its checkpoint. Required.",
+            "format": "path",
+            "title": "Out",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace an existing <date>.json. Default off: a finished day is never replaced.",
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Scan only these tickers. Default: every member of the index.",
+            "title": "Tickers"
+          }
+        },
+        "required": [
+          "out"
+        ],
+        "title": "OptionsLiquidUniverseParams",
         "type": "object"
       },
       "OptionsModelsParams": {
@@ -3685,6 +3796,29 @@
             "description": "Fiscal quarter of the earnings event, e.g. 2026Q2.",
             "title": "Quarter",
             "type": "string"
+          },
+          "strategy": {
+            "default": "max-itm-call",
+            "description": "Strategy whose exit rules manage the position. Default max-itm-call (0031): `options check` decides its take-profit, stop and time exit. none: record only.",
+            "enum": [
+              "max-itm-call",
+              "none"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          },
+          "target_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Target Call Price fixed at entry, per share. Default: computed as the scan report did, from the call's close and IV at the scan date (S-10) plus the median IV ramp, valued at S-1.",
+            "title": "Target Price"
           },
           "ticker": {
             "description": "Underlying ticker of the position.",
@@ -3900,10 +4034,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -4269,10 +4404,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -4447,18 +4583,30 @@
             "title": "As Of"
           },
           "cap_max": {
-            "default": 200000000000.0,
-            "description": "Largest market cap admitted, in USD. Default 200e9: the band options scan uses. See --no-cap-ceiling.",
-            "exclusiveMinimum": 0.0,
-            "title": "Cap Max",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Largest market cap admitted, in USD. Default none: no ceiling (0031).",
+            "title": "Cap Max"
           },
           "cap_min": {
-            "default": 5000000000.0,
-            "description": "Smallest market cap admitted, in USD. Default 5e9: below it quotes are thin.",
-            "exclusiveMinimum": 0.0,
-            "title": "Cap Min",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest market cap admitted, in USD. Default none: every market cap (0031); the $0.05 spread gate, not size, decides liquidity.",
+            "title": "Cap Min"
           },
           "diversifier_sector": {
             "default": "none",
@@ -4467,11 +4615,12 @@
             "type": "string"
           },
           "index": {
-            "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "default": "nyse-nasdaq",
+            "description": "Index whose constituents the universe starts from. Default nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing, from a dated snapshot bundled with sobres (0031). nasdaq100 and sp500: those lists. all: every name on the earnings calendar. Ignored when --tickers is given.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -4489,7 +4638,7 @@
           },
           "no_cap_ceiling": {
             "default": false,
-            "description": "Admit any market cap above --cap-min. Default off.",
+            "description": "Ignore --cap-max. Default off; with no --cap-max there is no ceiling anyway.",
             "title": "No Cap Ceiling",
             "type": "boolean"
           },
@@ -4582,10 +4731,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -4721,10 +4871,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -4940,10 +5091,11 @@
           },
           "index": {
             "default": "nasdaq100",
-            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
+            "description": "Index whose constituents the universe starts from, applied before any per-name lookup and sent to the earnings calendar as a ticker filter. Default nasdaq100: the Nasdaq-100 list bundled with sobres, dated in the output (about 100 names instead of every name on the calendar). sp500: the S&P 500 list. nyse-nasdaq: every common stock with a primary NYSE or NASDAQ listing (0031). all: every name on the earnings calendar. Ignored when --tickers is given. Membership is as of the file date, not point-in-time.",
             "enum": [
               "nasdaq100",
               "sp500",
+              "nyse-nasdaq",
               "all"
             ],
             "title": "Index",
@@ -8669,6 +8821,46 @@
         ]
       }
     },
+    "/api/v1/options/check": {
+      "post": {
+        "description": "The 12:00 and 15:00 ET exit checks of the max in-the-money call: hold or exit each open paper position at its take-profit, stop or time exit. Entries are the scan report's, at the close. Decides only; never records a position or sends an order. Research only.",
+        "operationId": "options_check_api_v1_options_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsCheckParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The 12:00 and 15:00 ET exit checks of the max in-the-money call: hold or exit each open paper position at its take-profit, stop or time exit. Entries are the scan report's, at the close. Decides only; never records a position or sends an order. Research only.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
     "/api/v1/options/evaluate": {
       "post": {
         "description": "Record whether a saved version passes a stated held-out rule, so it can be promoted. Terminal only.",
@@ -8784,6 +8976,46 @@
           }
         },
         "summary": "30-day constant-maturity ATM implied volatility, with IV rank and percentile.",
+        "tags": [
+          "options"
+        ]
+      }
+    },
+    "/api/v1/options/liquid_universe": {
+      "post": {
+        "description": "Today's names whose Largest ITM and Smallest OTM calls on the reference monthly expiry quote within $0.05: the backtest universe of the max in-the-money call. Research only.",
+        "operationId": "options_liquid_universe_api_v1_options_liquid_universe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsLiquidUniverseParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Today's names whose Largest ITM and Smallest OTM calls on the reference monthly expiry quote within $0.05: the backtest universe of the max in-the-money call. Research only.",
         "tags": [
           "options"
         ]
@@ -9191,7 +9423,7 @@
     },
     "/api/v1/options/scan_report": {
       "post": {
-        "description": "The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.",
+        "description": "The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced at today's close and projected to the last close before the print, and the max in-the-money call to buy at that close if both calls quote within $0.05 and it projects a profit. Research only.",
         "operationId": "options_scan_report_api_v1_options_scan_report_post",
         "requestBody": {
           "content": {
@@ -9223,7 +9455,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print. Research only.",
+        "summary": "The daily pre-earnings sheet: every universe company 11 sessions before its reaction session, with the bracketing calls priced at today's close and projected to the last close before the print, and the max in-the-money call to buy at that close if both calls quote within $0.05 and it projects a profit. Research only.",
         "tags": [
           "options"
         ]

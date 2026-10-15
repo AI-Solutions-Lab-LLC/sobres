@@ -31,13 +31,13 @@ were liquid in the past and are not now, so results may look better than live tr
 
 The replay SHALL price each check with the mid of the NBBO at or before it, else the last trade
 at or before it, from `quote_at`, and SHALL record each price's source. With no `intraday`
-capability the whole run SHALL use daily closes (entry at the `S-9` close, one exit check per
-session at the close), label every trade and the report headline `price_basis: daily_close`,
+capability every exit check SHALL be a session's close (the entry is the `S-11` close either
+way, D13), label every trade and the report headline `price_basis: daily_close`,
 and log one WARNING. A check with no price SHALL be skipped and counted.
 
 #### Scenario: MX14 Mid, last, daily
-- **WHEN** a replayed event has an NBBO 3.95 / 4.05 at 11:58 on `S-9`, only a 15:00 bar closing at 4.30, and no price at 12:00 on `S-8`
-- **THEN** the entry mark SHALL be 4.00 (`nbbo`), the 15:00 mark 4.30 (`last_trade`), and the `S-8` 12:00 check SHALL be skipped and counted
+- **WHEN** a replayed event closes 3.95 / 4.05 on `S-11`, has only a trade at 4.30 before 15:00 on `S-10`, and no price at 12:00 on `S-10`
+- **THEN** the entry mark SHALL be the 4.00 closing mid, the `S-10` 15:00 mark 4.30 (`last_trade`), and the `S-10` 12:00 check SHALL be skipped and counted
 - **AND** the same run on a source without `intraday` SHALL be labelled `daily_close` throughout
 
 ### Requirement: Fills with costs on

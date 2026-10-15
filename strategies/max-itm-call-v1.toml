@@ -1,0 +1,58 @@
+# The 0031 strategy: the max in-the-money call on NYSE and NASDAQ names, bought at the close
+# of the scan report that lists it (T-11 before the open, T-10 after the close) and sold at a
+# take-profit, a stop or S-1.
+# Make the universe first:  sobres options liquid-universe --out runs/liquid-universe
+# Add it once:              sobres backtest strategy add strategies/max-itm-call-v1.toml
+# Then test it:             sobres backtest run max-itm-call-v1 --universe-file runs/liquid-universe/<date>.json --data-mode retrospective --out runs/backtest
+
+[strategy]
+name = "max-itm-call-v1"
+version = 1
+kind = "max-itm-call"
+instrument = "option"
+title = "0031 max in-the-money call, fixed take-profit and stop, out by S-1"
+description = """
+For every confirmed earnings event with a known session (BO/AC) whose ticker is in the
+--universe-file (names whose calls near the money quoted within $0.05 on the day that file was
+made), at the close 11 NYSE sessions before the reaction session (0028's report day: T-11 for a
+release before the open, T-10 after the close) take the max in-the-money call: the highest
+strike below the close on the first listed expiry 10 or more sessions after the release. Its
+target is the 0028 Target Call Price from that close. Buy at that close's mid plus $0.025 when
+the target is above the mid, for the fewest whole contracts whose premium is at least $1,000.
+Sell at the first 12:00 or 15:00 ET check from the next session at which the mark is at or above
+entry + 75% of (target - entry), or at or below 70% of the entry, else at 15:00 on S-1; the fill
+is the mark minus $0.025, with $0.65 per contract per side. A mark is the NBBO mid at or before
+the check, else the last trade; without intraday data every check is a session's close and the
+run says so. Names with an ex-dividend date before expiry, or fewer than three prior events
+with a measured IV ramp, are skipped, as the 0028 report does.
+"""
+
+[parameters.take_profit_share]
+kind = "float"
+as_is = 0.75
+low = 0.50
+high = 1.00
+step = 0.05
+description = "Share of the max projected profit (target minus entry) at which the call is sold."
+
+[parameters.stop_loss]
+kind = "float"
+as_is = 0.30
+low = 0.20
+high = 0.50
+step = 0.05
+description = "Loss on the entry price at which the call is sold."
+
+[parameters.entry_offset]
+kind = "int"
+as_is = 11
+low = 9
+high = 11
+step = 1
+description = "Entry at a close, sessions before the reaction session; 11 is the report's own close (T-11 BO / T-10 AC). At most 11: the contract and target come from that close."
+
+[parameters.fill]
+kind = "categorical"
+as_is = "half_spread"
+choices = ["half_spread", "mid_raw"]
+description = "Cost: the mark plus or minus half the gate's $0.05 spread (honest default), or the raw mark (a labelled sensitivity)."

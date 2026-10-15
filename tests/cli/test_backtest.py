@@ -305,3 +305,49 @@ def test_replay_uses_retained_inputs_without_providers(
     assert again["summary"]["replay_source"] == first["run_id"]
     held = cli("backtest", "holdout", again["run_id"], "--trial", "0")
     assert held.exit_code == 2 and "selection-only" in held.stderr
+
+
+MAX_ITM = ROOT / "strategies" / "max-itm-call-v1.toml"
+
+
+def test_mx13_universe_file_required_and_stated(cli: Cli, tmp_path: Path) -> None:
+    """Scenario: MX13 Universe file required and stated (0031).
+
+    The synthetic world has no intraday quotes, so the run is also MX14's daily-close case.
+    BRVO reports before the open, so its prior events have quotes through ``S-1`` in the
+    synthetic world (an after-close name's ``S-1`` is its release day, which the world lacks).
+    """
+    import hashlib
+
+    _ok(cli, "backtest", "strategy", "add", str(MAX_ITM))
+    missing = cli("backtest", "run", "max-itm-call-v1", *RUN, "--out", str(tmp_path))
+    assert missing.exit_code == 2 and "options liquid-universe" in missing.stderr
+    universe = tmp_path / "2026-10-14.json"
+    universe.write_text(
+        json.dumps({"date": "2026-10-14", "tickers": ["BRVO"], "failures": {}}), encoding="utf-8"
+    )
+    doc = _ok(
+        cli, "backtest", "run", "max-itm-call-v1", *RUN, "--out", str(tmp_path),
+        "--universe-file", str(universe),
+    )  # fmt: skip
+    trades = _ok(cli, "backtest", "trades", doc["run_id"])["rows"]
+    assert trades and {r["ticker"] for r in trades} == {"BRVO"}
+    # every BRVO event is either replayed or excluded for a named reason; in the synthetic world
+    # the later ones project no profit at the report close (D13), the earlier lack history
+    assert {r["reason"] for r in trades if r["status"] == "excluded"} <= {
+        "insufficient_history", "no_projected_profit", "not_opened",
+    }  # fmt: skip
+    traded = [r for r in trades if r["status"] == "resolved"]
+    assert all(r["leg"] == "ITM:daily_close" for r in traded)
+    for r in traded:  # at least $1,000 of premium with the fewest contracts (MX18)
+        n = round(r["fees"] / 1.30)
+        assert 100 * n * r["entry_price"] >= 1000 > 100 * (n - 1) * r["entry_price"]
+    report = Path(doc["report_path"]).read_text(encoding="utf-8")
+    first = report.split("## 2.")[0]
+    assert "chosen by today's spreads (2026-10-14 universe file)" in first
+    assert "price_basis: daily_close" in first
+    assert "Sized trades" in report and "Premium-weighted return" in report
+    # the manifest records the file's path, date and hash; the report's run table shows it
+    digest = hashlib.sha256(universe.read_bytes()).hexdigest()
+    assert digest in first and "2026-10-14" in first
+    assert "cap_max None" in first and "cap_min None" in first  # no cap band (MX2)

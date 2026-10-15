@@ -59,6 +59,8 @@ class OptionsCapabilities:
     contracts: bool = True
     greeks: bool = True
     open_interest: bool = True
+    intraday: bool = False
+    """``quote_at`` can answer for a time of day: NBBO, else the last trade (0031 MX17)."""
     unavailable: tuple[str, ...] = ()
     """Inputs the vendor cannot supply, surfaced to the user rather than emulated."""
 
@@ -97,12 +99,17 @@ class Provenance:
     content_hash: str
 
 
+QuoteSource = Literal["nbbo", "last_trade"]
+
+
 @dataclass(frozen=True)
 class QuoteObservation:
     quote: OptionQuote
     provenance: Provenance
     requests_spent: int = 0
     """Requests this observation cost. Zero for a bulk file; >0 when aggregated (OD12)."""
+    source: QuoteSource = "nbbo"
+    """What the price is (0031 MX17): an NBBO quote, or a last trade at bid = ask = price."""
 
 
 @dataclass(frozen=True)
@@ -193,6 +200,14 @@ class OptionsDataSource(Protocol):
         ...
 
     def open_interest(self, contract_ids: Sequence[str], session: date) -> dict[str, int]: ...
+
+    def quote_at(
+        self, contract_ids: Sequence[str], at: datetime, budget: RequestBudget
+    ) -> QuoteBatch:
+        """Per contract, the NBBO at or before ``at``, else the last trade at or before it
+        (0031 MX17). A contract with neither yields no observation, never a zero. A source
+        without the ``intraday`` capability raises before any request."""
+        ...
 
 
 class EarningsCalendarSource(Protocol):

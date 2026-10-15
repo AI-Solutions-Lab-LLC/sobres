@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from sobres.core.options.calendar import REPORT_OFFSET, SessionCalendar
 from sobres.core.options.features import RampHistory
+from sobres.core.options.max_itm import GATED_GROUPS, entry_decision, failed_groups, spread_ok
 from sobres.core.options.models import DividendSchedule
 from sobres.core.options.pricing import bs_call, implied_vol
 
@@ -54,6 +55,10 @@ NO_STRIKE = "No Strike"
 NO_QUOTE = "No Quote"
 IV_UNAVAILABLE = "IV Unavailable"
 INVALID_TARGET_IV = "Invalid Target IV"
+SPREAD_WIDE = "Spread Wide"
+"""0031's $0.05 gate failed on a quoted bracket call; it blanks nothing (MXR2)."""
+BUY_GROUP = "Largest ITM"
+"""The contract 0031 buys: always the highest strike below the close (D12)."""
 ROW_REASONS: tuple[str, ...] = (
     INSUFFICIENT_HISTORY,
     DIVIDEND,
@@ -61,7 +66,13 @@ ROW_REASONS: tuple[str, ...] = (
     NO_EXPIRY,
     PROVIDER_ERROR,
 )
-GROUP_REASONS: tuple[str, ...] = (NO_STRIKE, NO_QUOTE, IV_UNAVAILABLE, INVALID_TARGET_IV)
+GROUP_REASONS: tuple[str, ...] = (
+    NO_STRIKE,
+    NO_QUOTE,
+    IV_UNAVAILABLE,
+    INVALID_TARGET_IV,
+    SPREAD_WIDE,
+)
 REASON_SEPARATOR = "; "
 
 DIVIDEND_LOOKBACK_DAYS = 456
@@ -433,7 +444,70 @@ def assemble_row(inp: RowInputs) -> ReportRow:
     if inp.expiry is None or inp.bracket is None:
         return row([NO_EXPIRY])
     groups = [_group(inp, g, inp.ramp.median_ramp) for g in GROUPS]
-    return row([g.reason for g in groups if g.reason], groups)
+    reasons = [g.reason for g in groups if g.reason]
+    reasons += [f"{SPREAD_WIDE}: {g}" for g in _wide(groups)]
+    return row(reasons, groups)
+
+
+def _wide(groups: Sequence[GroupResult]) -> list[str]:
+    """Gated groups whose quote is there but wider than $0.05 (0031 MX4, MXR2).
+
+    A missing strike or quote already has its own reason; it also fails the gate (see
+    ``buy``), but is not named twice.
+    """
+    by_group = {g.group: g for g in groups}
+    wide: list[str] = []
+    for name in GATED_GROUPS:
+        g = by_group.get(name)
+        if g is None or g.bid is None or g.ask is None or g.bid <= 0 or g.ask < g.bid:
+            continue  # missing or invalid: already ``No Strike`` or ``No Quote``
+        if not spread_ok(g.bid, g.ask):
+            wide.append(name)
+    return wide
+
+
+def buy(row: ReportRow) -> dict[str, Any]:
+    """The entry decision at the run date's close for ``row`` (0031 MXR2, MX4, MX8, D13).
+
+    The report is for that day's purchases: the max in-the-money call (always the Largest
+    ITM) is bought at the close's mid when both bracket calls quote within $0.05 and the
+    target is above that mid. ``candidate`` says whether to buy; ``reason`` says why not
+    (``excluded`` for a row reason, else ``no_quote``, ``spread_wide`` or
+    ``no_projected_profit``), with the levels fixed from the entry when it is a candidate.
+    A row blanked by a row reason, or with no strike below the close, is ``excluded``.
+    """
+    g = next((x for x in row.groups if x.group == BUY_GROUP), None)
+    if g is None or g.strike is None:
+        return {
+            "group": BUY_GROUP,
+            "contract": None,
+            "strike": None,
+            "target_price": None,
+            "gate_failures": list(GATED_GROUPS),
+            "candidate": False,
+            "reason": "excluded",
+            "entry_price": None,
+            "take_profit": None,
+            "stop": None,
+        }
+    quotes = {
+        x.group: (None if x.bid is None or x.ask is None else (x.bid, x.ask)) for x in row.groups
+    }
+    decision = entry_decision(g.target_price, quotes)
+    excluded = any(r in ROW_REASONS for r in row.reasons)
+    lv = decision.levels
+    return {
+        "group": BUY_GROUP,
+        "contract": g.contract_id,
+        "strike": g.strike,
+        "target_price": g.target_price,
+        "gate_failures": failed_groups(quotes),
+        "candidate": not excluded and decision.action == "enter",
+        "reason": "excluded" if excluded else decision.reason,
+        "entry_price": decision.mid,
+        "take_profit": None if lv is None else lv.take_profit,
+        "stop": None if lv is None else lv.stop,
+    }
 
 
 def provider_error_row(

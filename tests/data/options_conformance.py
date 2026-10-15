@@ -11,7 +11,8 @@ and provider failure; OD12 EOD quotes by aggregation are labelled and budgeted.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -26,10 +27,32 @@ from sobres.data.options.base import (
 
 UNDERLYING = "XYZ"
 AS_OF = date(2026, 10, 20)
+NOON = datetime(2026, 10, 20, 12, 0, tzinfo=ZoneInfo("America/New_York"))
 
 
 class OptionsConformance:
     """Each method returns owned types with the same semantics on every adapter."""
+
+    def test_mx17_nbbo_then_last_then_nothing(self, options_source: OptionsDataSource) -> None:
+        """Scenario: MX17 NBBO, then last trade, then nothing (0031).
+
+        On every adapter's synthetic chain: the 105 call has NBBO quotes at 11:52 and 12:03
+        and a trade at 11:58, the 95 put only a trade at 11:20, the 110 call neither.
+        """
+        if not options_source.capabilities.supports("intraday"):
+            with pytest.raises(CapabilityUnavailableError):
+                options_source.quote_at(self._ids(options_source), NOON, RequestBudget())
+            return
+        call, put, far = self._ids(options_source)
+        batch = options_source.quote_at([call, put, far], NOON, RequestBudget())
+        by_id = {o.quote.contract_id: o for o in batch.observations}
+        assert set(by_id) == {call, put}
+        nbbo = by_id[call]
+        assert nbbo.source == "nbbo" and (nbbo.quote.bid, nbbo.quote.ask) == (1.00, 1.04)
+        assert nbbo.quote.quoted_at == datetime(2026, 10, 20, 11, 52, tzinfo=NOON.tzinfo)
+        last = by_id[put]
+        assert last.source == "last_trade" and last.quote.bid == last.quote.ask == 2.30
+        assert last.quote.quoted_at == datetime(2026, 10, 20, 11, 20, tzinfo=NOON.tzinfo)
 
     def _ids(self, source: OptionsDataSource) -> list[str]:
         return [c.vendor_id for c in source.contracts(UNDERLYING, AS_OF)]

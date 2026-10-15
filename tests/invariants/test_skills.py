@@ -271,3 +271,22 @@ def test_the_hook_reminds_only_after_an_unsaved_scan_report(tmp_path: Path) -> N
     (folder / "2026-10-07-options-scan-report.csv").write_text("x\n", encoding="utf-8")
     pending = _hook("sobres options scan-report --out runs/options-scan-report", tmp_path)
     assert "not committed yet: runs/options-scan-report/2026-10-07" in pending
+
+
+def test_mx_checks_scheduler_and_liquid_universe_in_the_skills() -> None:
+    """0031 task 14: the skill runs the 12:00 and 15:00 checks and schedules them; the backtest
+    skill makes the liquid universe before a max-itm-call run; neither records anything."""
+    text = _text()
+    commands = [" ".join(t) for t in _commands(text)]
+    assert any(c.startswith("sobres options check --at 12:00") for c in commands)
+    assert any(c.startswith("sobres options check --at 15:00") for c in commands)
+    automation = text.split("## Daily automation")[1].split("## Guardrails")[0]
+    for time_of_day in ("12:00", "15:00", "16:30", "0 12 * * 1-5", "0 15 * * 1-5"):
+        assert time_of_day in automation, time_of_day
+    step = text.split("## Step 8")[1].split("## Daily automation")[0]
+    assert "decides only" in step and "stale" in step
+    backtest = (REPO / ".claude" / "skills" / "backtest" / "SKILL.md").read_text(encoding="utf-8")
+    bt_commands = [" ".join(t) for t in _commands(backtest)]
+    liquid = next(i for i, c in enumerate(bt_commands) if "options liquid-universe" in c)
+    run = next(i for i, c in enumerate(bt_commands) if "backtest run max-itm-call-v1" in c)
+    assert liquid < run and "--universe-file" in bt_commands[run]

@@ -97,6 +97,7 @@ def test_v6_adds_position_ivs_as_null_to_older_rows(tmp_path: Path) -> None:
         old = store.paper_positions.get("old1")
         assert old is not None and old.entry_price == 6.2 and old.state == "open"
         assert (old.iv_at_purchase, old.target_iv, old.iv_note) == (None, None, None)
+        assert (old.target_price, old.strategy) == (None, None)  # 0031, migration 7
     finally:
         store.close()
 

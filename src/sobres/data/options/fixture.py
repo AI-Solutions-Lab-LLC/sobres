@@ -17,6 +17,11 @@ File layout::
     quotes    {ticker: {date: [[vendor_id, expiry, right, strike, bid, ask, bid_size,
                                 ask_size, delta, iv], ...]}}
     dividends {ticker: {history: [date, ...], declared: [date, ...]} | "error"}  (optional)
+    intraday  {contract_id: {underlying, quotes: [[timestamp, bid, ask, bid_size, ask_size]],
+                             trades: [[timestamp, price]]}}  (optional; 0031 ``quote_at``)
+
+The world can answer ``quote_at`` (the ``intraday`` capability) only when it has an
+``intraday`` section.
 """
 
 from __future__ import annotations
@@ -77,7 +82,7 @@ class FixtureOptionsWorld:
         self.doc: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         self._caps = OptionsCapabilities(
             name=NAME, eod_quotes="native", greeks=True, open_interest=False,
-            unavailable=("open_interest",),
+            intraday=bool(self.doc.get("intraday")), unavailable=("open_interest",),
         )  # fmt: skip
         self.quote_calls: list[tuple[str, date, int]] = []
 
@@ -167,6 +172,57 @@ class FixtureOptionsWorld:
     def open_interest(self, contract_ids: Sequence[str], session: date) -> dict[str, int]:
         self._caps.require("open_interest")
         return {}
+
+    def quote_at(
+        self, contract_ids: Sequence[str], at: datetime, budget: RequestBudget
+    ) -> QuoteBatch:
+        """NBBO at or before ``at``, else the last trade at or before it (0031 MX17)."""
+        self._caps.require("intraday")
+        table: dict[str, Any] = self.doc.get("intraday") or {}
+        session = at.astimezone(NEW_YORK).date()
+        done: list[QuoteObservation] = []
+        spent = 0
+        for index, cid in enumerate(contract_ids):
+            if not budget.can_spend(1):
+                return QuoteBatch(
+                    tuple(done),
+                    spent,
+                    Checkpoint(
+                        covered=tuple(contract_ids[:index]),
+                        remaining=tuple(contract_ids[index:]),
+                        reason=budget.exhausted_reason,
+                    ),
+                )
+            budget.spend(1)
+            spent += 1
+            entry = table.get(cid)
+            if not entry:
+                continue
+            close = self.close(str(entry.get("underlying", "")), session)
+            underlying = float("nan") if close is None else close
+            quotes = [q for q in entry.get("quotes", []) if _when(q[0]) <= at]
+            if quotes:
+                q = max(quotes, key=lambda r: _when(r[0]))
+                when = _when(q[0])
+                quote = OptionQuote(
+                    cid, session, float(q[1]), float(q[2]), int(q[3]), int(q[4]),
+                    underlying, when, at, source=NAME,
+                )  # fmt: skip
+                digest = content_hash(cid, when, quote.bid, quote.ask)
+                prov = Provenance(NAME, "options-quotes", "synthetic", at, digest)
+                done.append(QuoteObservation(quote, prov, requests_spent=1))
+                continue
+            trades = [t for t in entry.get("trades", []) if _when(t[0]) <= at]
+            if trades:
+                t = max(trades, key=lambda r: _when(r[0]))
+                when, price = _when(t[0]), float(t[1])
+                quote = OptionQuote(
+                    cid, session, price, price, 0, 0, underlying, when, at, source=NAME
+                )
+                digest = content_hash(cid, when, price)
+                prov = Provenance(NAME, "options-trades", "synthetic", at, digest)
+                done.append(QuoteObservation(quote, prov, requests_spent=1, source="last_trade"))
+        return QuoteBatch(tuple(done), spent)
 
     # ------------------------------------------------------------- universe port
     def members(

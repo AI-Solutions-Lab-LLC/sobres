@@ -1,6 +1,6 @@
 ---
 name: options-scan-report
-description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`) and the Position Tracker. It writes one Options Scanner workbook per trading day listing every universe company 11 sessions before its reaction session, with the bracketing calls priced today and projected to the last close before the print, and a Position Tracker workbook of the open paper positions. Use when asked to run today's scan report, check that the workbooks are complete, or summarize its exclusions. Research only; it never trades, never records positions and never changes settings.
+description: Run, check or summarize the daily pre-earnings options report (`sobres options scan-report`), the Position Tracker, and the 12:00 and 15:00 ET checks of the max in-the-money call (`sobres options check`). The report lists every universe company 11 sessions before its reaction session with the bracketing calls priced at the close and projected to the last close before the print, and is that day's buy list, naming the call to buy at the close when both quote within $0.05 and it projects a profit. Use when asked to run today's scan report, check that the workbooks are complete, summarize its exclusions, or run the noon or 3 pm check. Research only; it never trades, never records positions and never changes settings.
 ---
 
 # Daily pre-earnings options report
@@ -8,7 +8,8 @@ description: Run, check or summarize the daily pre-earnings options report (`sob
 This skill runs `sobres options scan-report`, checks the workbook it wrote, writes the
 Position Tracker, and summarizes both. The report is **research only**: not investment
 advice, no order, no position, no sizing. Specs: `openspec/changes/0028-daily-earnings-report/`
-and `openspec/changes/0029-excel-template-exports/`. The owner attaches the two workbooks to
+`openspec/changes/0029-excel-template-exports/` and
+`openspec/changes/0031-max-itm-call-strategy/` (the max in-the-money call and its checks). The owner attaches the two workbooks to
 email by hand; this skill never sends anything.
 
 ## Step 1. Confirm sobres is installed
@@ -42,7 +43,8 @@ sobres options scan-report --out runs/options-scan-report --format json > /tmp/s
 
 Add `--as-of YYYY-MM-DD` only when the user names a run date. Without it the run date is
 the most recent NYSE session whose close has passed. Read the run date from the JSON
-(`run_date`), never from the clock. It can take several minutes for `--index nasdaq100`.
+(`run_date`), never from the clock. The default universe is every NYSE and NASDAQ common
+stock (`--index nyse-nasdaq`), so it can take an hour or more; `--index nasdaq100` is faster.
 
 ## Step 4. When the day's file already exists
 
@@ -147,13 +149,34 @@ paraphrasing them:
 - **5, data or rate**: no risk-free rate or no data; the message names the fix (a FRED key or
   `--risk-free`).
 
+## Step 8. The 12:00 and 15:00 ET checks (0031)
+
+The max in-the-money call is bought at the report's close (JSON `buy`: `candidate`, the entry
+price, the take-profit and the stop) and exited at two checks a day. Run them at those times,
+never as a substitute for the report:
+
+```bash
+sobres options check --at 12:00 --format json > /tmp/check-1200.json
+sobres options check --at 15:00 --format json > /tmp/check-1500.json
+```
+
+In the report summary (Step 6), list the candidates: each row whose `buy.candidate` is true,
+with its entry price, take-profit and stop. At both checks each open paper position under
+`max-itm-call` is `hold`, `take_profit`, `stop_loss` or `time_exit`; older positions are
+`not_managed`. Report every exit decision, and name each row labelled `stale` (its quote is
+more than 15 minutes old, `age_min`). The check decides only: the owner records an entry or an
+exit in sobres themselves, and places any trade themselves. A non-session day exits 0 and says
+so.
+
 ## Daily automation
 
-Run the command itself on a local scheduler after 16:30 New York time, on weekdays:
+Run the commands themselves on a local scheduler, on weekdays, in New York time:
 
+- the report after 16:30; the checks at 12:00 and at 15:00;
 - macOS: `launchd` (a LaunchAgent with `StartCalendarInterval`) or `cron`;
-- Linux: `cron` (`30 16 * * 1-5` in the New York time zone);
-- Windows: Windows Task Scheduler, a daily trigger at 16:30 Eastern.
+- Linux: `cron` (`30 16 * * 1-5`, `0 12 * * 1-5` and `0 15 * * 1-5` in the New York time
+  zone);
+- Windows: Windows Task Scheduler, daily triggers at 12:00, 15:00 and 16:30 Eastern.
 
 A cloud routine is out of scope (0021): it has no access to the local Massive key or the
 local database, so the report must run on the machine that holds them.

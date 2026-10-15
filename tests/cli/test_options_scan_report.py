@@ -1,4 +1,4 @@
-"""``sobres options scan-report`` end to end over the synthetic options world (0028).
+"""``sobres options scan-report`` end to end over the synthetic options world (0028, 0031).
 
 The bundled world (``tests/fixtures/options/world.json``, synthetic and labelled so) has
 BRVO releasing before the open on 2026-08-12, so the 2026-07-28 report holds it: eleven
@@ -98,7 +98,7 @@ def test_sr22_help_shows_defaults(cli: Cli) -> None:
     assert "Default off: an existing file is never replaced" in text
     assert "Default: the most recent NYSE session" in text
     assert "Default 2025-01-20" in text
-    assert "Default nasdaq100" in text
+    assert "Default nyse-nasdaq" in text  # 0031 MX2
     # the API route, the generated client and the UI form derive from the same declaration
     repo = FIXTURES.parents[1]
     assert command.route == "/api/v1/options/scan_report"
@@ -116,7 +116,12 @@ def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[
     """Scenario: SR4 Universe parity with options scan."""
     # DLTA (Health Care) releases BO 2026-08-10, so it is on the 2026-07-24 report
     tech = ("--sectors", "Information Technology")  # a sector filter both commands share
-    report = cli("options", "scan-report", "--as-of", "2026-07-24", *tech, "--format", "json")
+    # 0031 gives scan-report its own index and cap defaults (MX2); with the same flags the
+    # gates are the same
+    band = ("--index", "nasdaq100", "--cap-min", "5e9", "--cap-max", "200e9")
+    report = cli(
+        "options", "scan-report", "--as-of", "2026-07-24", *tech, *band, "--format", "json"
+    )
     doc = json.loads(report.stdout)
     universe = json.loads(
         cli("options", "universe", "--as-of", "2026-07-24", *tech, "--format", "json").stdout
@@ -132,11 +137,13 @@ def test_sr4_universe_parity_with_options_scan(cli: Cli, make_context: Callable[
     mine = " ".join(cli("options", "scan-report", "--help").stdout.split())
     for flag in ("--index", "--sectors", "--diversifier-sector", "--market"):
         assert flag in scan and flag in mine
-    for phrase in ("Default nasdaq100", "Default all: every one of the eleven", "Default us"):
+    for phrase in ("Default all: every one of the eleven", "Default us"):
         assert phrase in scan and phrase in mine, phrase
+    assert "Default nasdaq100" in scan and "Default nyse-nasdaq" in mine
     universe_help = " ".join(cli("options", "universe", "--help").stdout.split())
     for phrase in ("Default 5e9", "Default 200e9"):
-        assert phrase in universe_help and phrase in mine, phrase
+        assert phrase in universe_help, phrase
+    assert "Default none: every market cap" in mine and "Default none: no ceiling" in mine
 
 
 # --- membership and rows ----------------------------------------------------------------
@@ -205,6 +212,135 @@ def test_sr28_every_sector_by_default(cli: Cli) -> None:
     assert tech["coverage"]["universe_excluded_names"] == {"DLTA": "sector_excluded"}
 
 
+def test_mxr1_the_report_is_the_days_buy_list(cli: Cli) -> None:
+    """Scenario: MXR1 The report is that day's buy list (0031, D13).
+
+    Membership stays 0028's (pinned on the NYSE calendar by SR1); the report for 2026-10-07
+    names its own close as the entry, and the target date, read off the same calendar.
+    """
+    from sobres.core.options.calendar import nyse_calendar, report_events
+    from tests.core.test_options_scan_report import _event
+
+    cal = nyse_calendar([2026])
+    ac = _event("AC21", date(2026, 10, 21), "AMC")
+    bo = _event("BO22", date(2026, 10, 22), "BMO")
+    assert report_events(cal, [ac, bo], date(2026, 10, 7)) == [ac, bo]
+    result = cli("options", "scan-report", "--as-of", "2026-10-07", "--format", "json")
+    assert result.exit_code == 0, result.stderr
+    doc = json.loads(result.stdout)
+    assert doc["parameters"]["entry_session"] == "2026-10-07"
+    assert doc["target_date"] == "2026-10-21" and doc["reaction_session"] == "2026-10-22"
+    table = cli("options", "scan-report", "--as-of", "2026-10-07", "--format", "table").stdout
+    assert "buy at the 2026-10-07 close" in table and "target date 2026-10-21" in table
+
+
+def test_mxr2_bought_group_and_wide_spread() -> None:
+    """Scenario: MXR2 Bought group and a wide spread on the same row (0031)."""
+    from sobres.core.options.scan_report import Bracket, GroupQuote, assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    quotes = {
+        "Largest ITM": GroupQuote("O:TEST261106C00100000", 100.0, 2.40, 2.48),
+        "Smallest OTM": GroupQuote("O:TEST261106C00101000", 101.0, 1.20, 1.25),
+    }
+    row = assemble_row(_inputs(close=100.60, bracket=Bracket(None, 100.0, 101.0), quotes=quotes))
+    bought = buy(row)
+    assert bought is not None
+    assert bought["group"] == "Largest ITM" and bought["strike"] == 100.0
+    assert bought["contract"] == "O:TEST261106C00100000" and not bought["candidate"]
+    values = row.values()
+    assert values["Exclude Reason"] == "Spread Wide: Largest ITM"
+    assert values["Largest ITM Call Price"] == pytest.approx(2.44)
+    assert values["Largest ITM Call IV"] is not None
+    assert values["Largest ITM Target IV"] is not None
+
+
+def test_mx4_scan_date_gate() -> None:
+    """Scenario: MX4 Gate on the bracket at scan and entry (the scan-date half)."""
+    from sobres.core.options.scan_report import Bracket, GroupQuote, assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    quotes = {
+        "Largest ITM": GroupQuote("itm", 100.0, 3.10, 3.15),
+        "Smallest OTM": GroupQuote("otm", 105.0, 1.20, 1.26),
+    }
+    row = assemble_row(_inputs(bracket=Bracket(None, 100.0, 105.0), quotes=quotes))
+    assert row.values()["Exclude Reason"] == "Spread Wide: Smallest OTM"
+    assert row.values()["Smallest OTM Call Price"] == pytest.approx(1.23)  # still filled
+    bought = buy(row)
+    assert bought is not None and bought["gate_failures"] == ["Smallest OTM"]
+    assert not bought["candidate"]
+    # a missing Smallest OTM fails the gate too, with its own reason only
+    missing = assemble_row(_inputs(quotes={"Largest ITM": quotes["Largest ITM"]}))
+    assert "Spread Wide: Smallest OTM" not in missing.reasons
+    gated = buy(missing)
+    assert gated is not None and gated["gate_failures"] == ["Smallest OTM"]
+    # both within $0.05 and a target above the closing mid: bought at that mid (MX8)
+    from sobres.core.options.features import RampHistory
+
+    ramp = RampHistory("ok", (30.0, 30.0, 30.0), 3, 30.0, 3)  # lifts the target over the mid
+    ok = assemble_row(_inputs(ramp=ramp))
+    ok_buy = buy(ok)
+    assert ok.reasons == () and ok_buy is not None and ok_buy["candidate"]
+    assert ok_buy["entry_price"] == pytest.approx(6.20) and ok_buy["reason"] is None
+    assert ok_buy["take_profit"] > 6.20 > ok_buy["stop"] == pytest.approx(0.70 * 6.20)
+
+
+def test_mxr3_a_candidate_is_bought_at_the_closing_mid() -> None:
+    """Scenario: MXR3 A candidate is bought at the closing mid: the worked row's 100 call at
+    6.18 / 6.22 (a 6.20 mid) with a 30-point ramp lifting its target above 6.20."""
+    from sobres.core.options.features import RampHistory
+    from sobres.core.options.scan_report import assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    ramp = RampHistory("ok", (30.0, 30.0, 30.0), 3, 30.0, 3)
+    bought = buy(assemble_row(_inputs(ramp=ramp)))
+    assert bought is not None and bought["candidate"] and bought["reason"] is None
+    assert bought["entry_price"] == pytest.approx(6.20)
+    assert bought["target_price"] > 6.20 and bought["take_profit"] > 6.20
+    assert bought["stop"] == pytest.approx(4.34)
+    no_history = buy(assemble_row(_inputs(ramp=RampHistory("insufficient_history"))))
+    assert no_history is not None and no_history["reason"] == "excluded"
+    assert not no_history["candidate"]
+
+
+def test_mx8_no_projected_profit_at_the_close() -> None:
+    """Scenario: MX8 No projected profit (0031, D13): the SR8 worked row's 100 call projects
+    4.93 against a 6.20 closing mid, so it is not bought."""
+    from sobres.core.options.scan_report import assemble_row, buy
+    from tests.core.test_options_scan_report import _inputs
+
+    row = assemble_row(_inputs())
+    bought = buy(row)
+    assert bought is not None and bought["target_price"] == pytest.approx(
+        4.93, abs=5e-3
+    )  # SR8 cents
+    assert (bought["candidate"], bought["reason"]) == (False, "no_projected_profit")
+    assert bought["take_profit"] is None and bought["stop"] is None
+
+
+def test_mx2_no_cap_band_by_default(make_context: Callable[..., Any]) -> None:
+    """Scenario: MX2 No cap band by default (0031)."""
+    world = _world()
+    caps = {"ALFA": 300e6, "BRVO": 40e9, "CHLI": 900e9}
+    for m in world.doc["members"]:
+        m["market_cap"] = caps.get(m["security_id"], m["market_cap"])
+    brvo = next(
+        e
+        for e in world.doc["events"]
+        if e["security_id"] == "BRVO" and e["fiscal_quarter"] == "2026Q3"
+    )
+    for ticker, quarter in (("ALFA", "2026Q3"), ("CHLI", "2026Q3")):
+        _move(world, ticker, quarter, brvo["release_at"], session=brvo["session"])
+    table = _run(make_context, world)
+    assert {"ALFA", "BRVO", "CHLI"} <= {r["Ticker"] for r in table.rows}
+    assert table.parameters["cap_band"] is None
+    assert table.parameters["index"] == "nyse-nasdaq"
+    banded = _run(make_context, world, cap_min=1e9)
+    assert banded.coverage["universe_excluded_names"] == {"ALFA": "cap_below_band"}
+    assert banded.parameters["cap_band"] == {"cap_min": 1e9, "cap_max": None}
+
+
 def test_sr29_file_csv_and_json_share_the_rank_order(
     cli: Cli, make_context: Callable[..., Any], tmp_path: Path
 ) -> None:
@@ -240,7 +376,7 @@ def test_sr10_one_target_date_per_report(make_context: Callable[..., Any]) -> No
     lines = table.header_lines()
     assert lines[0] == (
         "scan report 2026-07-28: releases AC 2026-08-11 and BO 2026-08-12 "
-        "(reaction session 2026-08-12)"
+        "(reaction session 2026-08-12; buy at the 2026-07-28 close)"
     )
     assert lines[1].startswith("target date 2026-08-11 close; rate ")
     assert any("holds the spot at the run date's close" in n and "mid" in n for n in lines)

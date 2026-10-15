@@ -51,6 +51,7 @@ OPTIONS_ADAPTERS: dict[str, Any] = {
     "fake-native": lambda: FakeOptionsSource(),
     "fake-aggregated": lambda: FakeOptionsSource(eod_quotes="aggregated"),
     "fake-no-open-interest": lambda: FakeOptionsSource(open_interest=False),
+    "fake-no-intraday": lambda: FakeOptionsSource(intraday=False),
     "massive": lambda: _massive_options(),
 }
 EARNINGS_ADAPTERS: dict[str, Any] = {

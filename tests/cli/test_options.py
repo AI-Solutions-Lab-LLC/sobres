@@ -79,6 +79,8 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
         "options.position.list",
         "options.position.close",
         "options.position.tracker",
+        "options.check",
+        "options.liquid_universe",
     }
     for name in names:
         assert get_command(name).example, name
@@ -89,6 +91,8 @@ def test_the_family_is_declared_with_examples_and_long_running_where_needed() ->
         "options.score",
         "options.scan_report",
         "options.position.tracker",
+        "options.check",
+        "options.liquid_universe",
     }
 
 

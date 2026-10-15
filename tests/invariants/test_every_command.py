@@ -281,6 +281,17 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     ],
     "options.position.list": ["options", "position", "list", "--as-of", "2026-09-10"],
     "options.position.tracker": ["options", "position", "tracker", "--as-of", "2026-07-28"],
+    # a Saturday: the check says it is not a session before reading any quote (0031 MX10)
+    "options.check": ["options", "check", "--at", "15:00", "--as-of", "2026-07-25"],
+    "options.liquid_universe": [
+        "options",
+        "liquid-universe",
+        "--as-of",
+        "2026-07-28",
+        "--out",
+        "{tmp}",
+        "--overwrite",
+    ],
     "options.position.record": [
         "options",
         "position",

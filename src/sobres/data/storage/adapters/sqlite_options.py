@@ -703,6 +703,8 @@ def _position(row: Any) -> PaperPositionRecord:
         iv_at_purchase=None if row.iv_at_purchase is None else float(row.iv_at_purchase),
         target_iv=None if row.target_iv is None else float(row.target_iv),
         iv_note=row.iv_note,
+        target_price=None if row.target_price is None else float(row.target_price),
+        strategy=row.strategy,
     )
 
 
@@ -739,6 +741,8 @@ class _PaperPositions:
                     iv_at_purchase=position.iv_at_purchase,
                     target_iv=position.target_iv,
                     iv_note=position.iv_note,
+                    target_price=position.target_price,
+                    strategy=position.strategy,
                 )
             )
             return 1

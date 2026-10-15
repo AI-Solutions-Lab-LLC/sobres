@@ -266,7 +266,7 @@ def test_sr16_reason_vocabulary_and_order() -> None:
     """Scenario: SR16 Vocabulary and combination."""
     lower = 101.30 - 100.0 * math.exp(-math.log(1.04) * 22 / DAILY)
     quotes = {
-        "Largest ITM": GroupQuote("itm", 100.0, lower - 0.20, lower - 0.10),  # impossible
+        "Largest ITM": GroupQuote("itm", 100.0, lower - 0.15, lower - 0.10),  # impossible
         "Smallest OTM": GroupQuote("otm", 105.0, None, None),  # no quote
     }
     row = assemble_row(_inputs(quotes=quotes))
@@ -278,7 +278,8 @@ def test_sr16_reason_vocabulary_and_order() -> None:
         "Dividend Data Unavailable",
         "No Expiry",
         "Provider Error",
-        *(f"{r}: {g}" for r in ("No Strike", "No Quote", "IV Unavailable", "Invalid Target IV")
+        *(f"{r}: {g}" for r in ("No Strike", "No Quote", "IV Unavailable", "Invalid Target IV",
+                                "Spread Wide")
           for g in ("ATM", "Largest ITM", "Smallest OTM")),
     }  # fmt: skip
     for reason in row.reasons:
@@ -351,7 +352,7 @@ def _option_columns() -> list[str]:
 
 def _quotes(*strikes: float) -> dict[str, GroupQuote]:
     return {
-        "Smallest OTM": GroupQuote("otm", strikes[0], 3.80, 3.90),
+        "Smallest OTM": GroupQuote("otm", strikes[0], 3.83, 3.87),
     }
 
 
@@ -372,8 +373,8 @@ def _inputs(**changes: Any) -> RowInputs:
         "expiry": date(2026, 11, 6),
         "bracket": Bracket(None, 100.0, 105.0),
         "quotes": {
-            "Largest ITM": GroupQuote("O:TEST261106C00100000", 100.0, 6.15, 6.25),
-            "Smallest OTM": GroupQuote("O:TEST261106C00105000", 105.0, 3.80, 3.90),
+            "Largest ITM": GroupQuote("O:TEST261106C00100000", 100.0, 6.18, 6.22),
+            "Smallest OTM": GroupQuote("O:TEST261106C00105000", 105.0, 3.83, 3.87),
         },
     }
     base.update(changes)

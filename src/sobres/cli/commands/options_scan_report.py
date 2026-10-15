@@ -23,6 +23,7 @@ from pydantic import Field, model_validator
 
 from sobres.cli.commands.options import (
     _REGIME,
+    IndexName,
     OptionsTable,
     SectorParams,
     _admit,
@@ -76,6 +77,7 @@ from sobres.core.options.scan_report import (
     assemble_row,
     best_projected_return,
     bracket,
+    buy,
     dividend_check,
     ex_date_between,
     excluded_by_reason,
@@ -88,7 +90,6 @@ from sobres.core.options.scan_report import (
     sort_rows,
 )
 from sobres.core.options.strategy import ChainQuote, select_contract, select_expiry
-from sobres.core.options.universe import CAP_MAX, CAP_MIN
 from sobres.data.options.base import RequestBudget
 from sobres.data.options.research import STRIKE_BAND, _nearest_strikes, group_versions
 from sobres.registry import TickerList, register
@@ -133,26 +134,42 @@ _RISK_FREE = (
     "date. Converted once to continuous compounding as ln(1 + y)."
 )
 _TICKERS = "Restrict to these tickers. Default: every name the index and universe admit."
+_REPORT_INDEX = (
+    "Index whose constituents the universe starts from. Default nyse-nasdaq: every common "
+    "stock with a primary NYSE or NASDAQ listing, from a dated snapshot bundled with sobres "
+    "(0031). nasdaq100 and sp500: those lists. all: every name on the earnings calendar. "
+    "Ignored when --tickers is given."
+)
+
+
+def _cap_band(p: OptionsScanReportParams) -> dict[str, float | None] | None:
+    """The market-cap band in effect, or None when no band applies (0031 MX2)."""
+    cap_max = None if p.no_cap_ceiling else p.cap_max
+    if p.cap_min is None and cap_max is None:
+        return None
+    return {"cap_min": p.cap_min, "cap_max": cap_max}
 
 
 class OptionsScanReportParams(SectorParams):
+    index: IndexName = Field(default="nyse-nasdaq", description=_REPORT_INDEX)
     as_of: date | None = Field(default=None, description=_AS_OF)
     tickers: TickerList | None = Field(default=None, description=_TICKERS)
-    cap_min: float = Field(
-        default=CAP_MIN,
-        gt=0,
-        description="Smallest market cap admitted, in USD. Default 5e9: below it quotes are thin.",
-    )
-    cap_max: float = Field(
-        default=CAP_MAX,
+    cap_min: float | None = Field(
+        default=None,
         gt=0,
         description=(
-            "Largest market cap admitted, in USD. Default 200e9: the band options scan uses. "
-            "See --no-cap-ceiling."
+            "Smallest market cap admitted, in USD. Default none: every market cap (0031); the "
+            "$0.05 spread gate, not size, decides liquidity."
         ),
     )
+    cap_max: float | None = Field(
+        default=None,
+        gt=0,
+        description="Largest market cap admitted, in USD. Default none: no ceiling (0031).",
+    )
     no_cap_ceiling: bool = Field(
-        default=False, description="Admit any market cap above --cap-min. Default off."
+        default=False,
+        description="Ignore --cap-max. Default off; with no --cap-max there is no ceiling anyway.",
     )
     all_sectors: bool = Field(
         default=False,
@@ -170,7 +187,12 @@ class OptionsScanReportParams(SectorParams):
     def _report_rules(self) -> OptionsScanReportParams:
         if self.overwrite and self.out is None:
             raise ValueError("--overwrite requires --out")
-        if not self.no_cap_ceiling and self.cap_max < self.cap_min:
+        if (
+            not self.no_cap_ceiling
+            and self.cap_min is not None
+            and self.cap_max is not None
+            and self.cap_max < self.cap_min
+        ):
             raise ValueError("--cap-max must not be below --cap-min")
         if self.as_of is not None:
             calendar = nyse_calendar(range(self.as_of.year - 1, self.as_of.year + 2))
@@ -194,6 +216,8 @@ class OptionsScanReportTable(OptionsTable):
     run_date: str
     target_date: str
     reaction_session: str
+    entry_session: str = ""
+    """The session whose close buys the report's calls: the run date (0031 D13, MXR1)."""
     releases: list[str] = Field(default_factory=list)
     rate: dict[str, Any] = Field(default_factory=dict)
     coverage: dict[str, Any] = Field(default_factory=dict)
@@ -206,7 +230,7 @@ class OptionsScanReportTable(OptionsTable):
         released = " and ".join(self.releases) if self.releases else "none"
         lines = [
             f"scan report {self.run_date}: releases {released} "
-            f"(reaction session {self.reaction_session})",
+            f"(reaction session {self.reaction_session}; buy at the {self.entry_session} close)",
             f"target date {self.target_date} close; rate {r.get('continuous', 0):.2%} cont. "
             f"({r.get('source', '')}, {r.get('observed', '')}); Act/252",
         ]
@@ -577,6 +601,7 @@ def _detail(
         "dividend_basis": check.basis,
         "projected_ex_date": None if check.projected is None else check.projected.isoformat(),
         "best_projected_return": best_projected_return(row),
+        "buy": buy(row),
         "groups": {
             g.group: {
                 "projected_return": projected_return(g),
@@ -636,8 +661,9 @@ def _workbook_row(values: dict[str, Any]) -> dict[str, Any]:
 @register(
     "options.scan_report",
     "The daily pre-earnings sheet: every universe company 11 sessions before its reaction "
-    "session, with the bracketing calls priced today and projected to the last close before "
-    "the print. Research only.",
+    "session, with the bracketing calls priced at today's close and projected to the last "
+    "close before the print, and the max in-the-money call to buy at that close if both "
+    "calls quote within $0.05 and it projects a profit. Research only.",
     result=OptionsScanReportTable,
     long_running=True,
     example="options scan-report --as-of 2026-10-07 --out ./options-scan-reports",
@@ -650,6 +676,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         raise UsageError(f"--regime-start {p.regime_start} is after the run date {run}")
     reaction = calendar.session_after(run, REPORT_OFFSET)
     target = calendar.session_before(reaction, TARGET_OFFSET)
+    entry = run  # the report is for that day's purchases, at its close (0031 D13)
     path = None if p.out is None else _report_path(p.out, run)
     if path is not None:
         refuse_existing(path, p.overwrite)
@@ -774,7 +801,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
                         release_date(event),
                         event.session,
                     ),
-                    {"ticker": ticker, "error": _short(str(exc))},
+                    {"ticker": ticker, "error": _short(str(exc)), "buy": None},
                 )
             pairs.append(pair)
             progress((index + 1) / len(events), f"priced {ticker}")
@@ -818,10 +845,12 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         "run_date": run.isoformat(),
         "target_date": target.isoformat(),
         "reaction_session": reaction.isoformat(),
+        "entry_session": entry.isoformat(),
         "release_window": [window[0].isoformat(), window[1].isoformat()],
         "diversifier_sector": p.diversifier_sector,
         "market": p.market,
         "index": p.index,
+        "cap_band": _cap_band(p),
         "regime_start": p.regime_start.isoformat(),
         "sectors": p.sectors,
         "calendar_version": CALENDAR_VERSION,
@@ -836,6 +865,7 @@ def scan_report(p: OptionsScanReportParams, ctx: Context) -> OptionsScanReportTa
         run_date=run.isoformat(),
         target_date=target.isoformat(),
         reaction_session=reaction.isoformat(),
+        entry_session=entry.isoformat(),
         releases=releases,
         rate=rates.payload(),
         coverage=coverage,

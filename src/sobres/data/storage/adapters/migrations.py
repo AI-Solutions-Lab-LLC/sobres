@@ -91,13 +91,25 @@ def _v6_position_ivs(conn: Any) -> None:
     ``ALTER TABLE ... ADD COLUMN`` with a nullable column is portable across SQLite,
     PostgreSQL and DuckDB.
     """
-    table = schema.paper_position
+    _add_missing_columns(conn, schema.paper_position, schema.PAPER_POSITION_IV_COLUMNS)
+
+
+def _v7_position_strategy(conn: Any) -> None:
+    """0031: the target price fixed at entry and the strategy a paper position belongs to.
+
+    Positions recorded before it keep NULL in both, which ``options check`` lists as
+    ``not_managed``. Same portable ``ADD COLUMN`` as version 6.
+    """
+    _add_missing_columns(conn, schema.paper_position, schema.PAPER_POSITION_STRATEGY_COLUMNS)
+
+
+def _add_missing_columns(conn: Any, table: sa.Table, names: tuple[str, ...]) -> None:
+    """Add each nullable column in ``names`` that ``table`` lacks; a fresh database has them."""
     present = {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
-    for name in schema.PAPER_POSITION_IV_COLUMNS:
+    for name in names:
         if name in present:
             continue
-        column = table.c[name]
-        kind = column.type.compile(dialect=conn.dialect)
+        kind = table.c[name].type.compile(dialect=conn.dialect)
         conn.execute(sa.text(f"ALTER TABLE {table.name} ADD COLUMN {name} {kind}"))
 
 
@@ -108,6 +120,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(4, "options-operational", _v4_options_operational),
     Migration(5, "backtesting", _v5_backtesting),
     Migration(6, "paper-position-ivs", _v6_position_ivs),
+    Migration(7, "paper-position-strategy", _v7_position_strategy),
 )
 
 CURRENT_VERSION = MIGRATIONS[-1].version
