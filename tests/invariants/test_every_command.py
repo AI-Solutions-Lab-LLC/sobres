@@ -848,7 +848,7 @@ def test_disclaimer_rule_per_command(name: str, cli: Callable[..., Any], tmp_pat
 
 @pytest.mark.parametrize("name", ["data.prices", "data.macro", "data.factors", "data.fx"])
 def test_data_stdout_bytes_stable_with_fixed_state(
-    name: str, cli: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+    name: str, cli: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     """Scenario: Stable data output under instrumentation (0001)."""
     from sobres.data.cache import ObservationCache
@@ -860,7 +860,8 @@ def test_data_stdout_bytes_stable_with_fixed_state(
         original_init(self, store, clock=lambda: FROZEN_NOW)
 
     monkeypatch.setattr(ObservationCache, "__init__", fixed_clock)
-    args = [*SAMPLE_ARGS[name], "--format", "json"]
+    # an output folder goes under tmp_path, never the working directory
+    args = [a.replace("{tmp}", str(tmp_path)) for a in [*SAMPLE_ARGS[name], "--format", "json"]]
     cli(*args, env_extra=ENV)  # Every measured run starts from the same warm cache.
     quiet = cli(*args, env_extra=ENV)
     loud = cli("-vv", *args, env_extra=ENV)
