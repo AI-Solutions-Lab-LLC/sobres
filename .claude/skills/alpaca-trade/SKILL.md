@@ -61,7 +61,7 @@ Never `--type market`, `--type stop` or `--type trailing_stop`, and never a bare
 
 ```bash
 sobres trade status
-sobres trade orders --open
+sobres trade open-orders
 ```
 
 If it is still open after about 30 minutes and the owner wants in, raise the limit one step
