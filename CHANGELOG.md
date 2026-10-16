@@ -11,6 +11,24 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+Every order type the broker accepts ([0032](openspec/changes/0032-alpaca-order-types/), #205).
+
+### Added
+
+- `trade order <SYMBOL>`: one order for a stock, ETF or single-leg option (OCC symbol), with
+  `--type` market, limit, stop, stop_limit or trailing_stop; `--order-class` simple, bracket,
+  oco or oto (`--take-profit`, `--stop-loss`, `--stop-loss-limit`); `--time-in-force` day,
+  gtc, opg, cls, ioc or fok; `--extended-hours`; `--qty` or `--notional`; `--client-order-id`.
+  `--type` defaults to `limit`, so a market order has to be asked for by name. Previewed and
+  confirmed like `trade close`; paper by default, live gated as before.
+- `trade open-orders`, `trade replace <id>` and `trade cancel <id>`, taking a Sobres or a broker
+  order id. Replaced and new orders are recorded, so `trade orders` and `trade status` see them.
+- `trade preview`/`trade execute --type limit --limit-offset-bps N` (each limit N basis points
+  through its quote, rounded away from the market to the tick) and
+  `trade close --type limit --limit-price P`. Market stays their default.
+- The broker's published order rules are model validators (`core/orders.py`): a combination it
+  would refuse exits 2 before any request, listing every problem.
+
 ## [2.8.0] - 2026-10-15
 
 The max in-the-money call ([0031](openspec/changes/0031-max-itm-call-strategy/), #199): one rule
