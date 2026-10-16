@@ -9,6 +9,15 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)\"/.claude/hooks/limit-orders-only.sh",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

@@ -11,6 +11,14 @@ describe. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Agents trade with limit orders only (#206): a Claude Code and Codex `PreToolUse` hook
+  (`.claude/hooks/limit-orders-only.sh`) denies market, stop and trailing-stop orders from
+  `sobres trade` and direct Alpaca `/v2/orders` calls, and the `alpaca-trade` skill walks an
+  agent through quote, mid, limit order, fill, walk-the-limit and recording the position. Rule:
+  `.claude/rules/limit-orders-only.md`.
+
 ## [2.8.0] - 2026-10-15
 
 The max in-the-money call ([0031](openspec/changes/0031-max-itm-call-strategy/), #199): one rule
