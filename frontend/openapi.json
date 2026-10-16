@@ -740,6 +740,34 @@
         "title": "CacheInfoParams",
         "type": "object"
       },
+      "CancelParams": {
+        "additionalProperties": false,
+        "properties": {
+          "live": {
+            "default": false,
+            "description": "Address the live account (gated).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "order": {
+            "description": "Order to cancel: Sobres order id or broker order id.",
+            "positional": true,
+            "title": "Order",
+            "type": "string"
+          },
+          "yes": {
+            "default": false,
+            "description": "Skip the confirmation prompt (paper only).",
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "title": "CancelParams",
+        "type": "object"
+      },
       "CarParams": {
         "additionalProperties": false,
         "properties": {
@@ -965,6 +993,19 @@
       "CloseParams": {
         "additionalProperties": false,
         "properties": {
+          "limit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit price of the closing sell (with --type limit).",
+            "title": "Limit Price"
+          },
           "live": {
             "default": false,
             "description": "Address the live account (gated).",
@@ -989,6 +1030,16 @@
             "minLength": 1,
             "positional": true,
             "title": "Symbol",
+            "type": "string"
+          },
+          "type": {
+            "default": "market",
+            "description": "Order type of the closing sell.",
+            "enum": [
+              "market",
+              "limit"
+            ],
+            "title": "Type",
             "type": "string"
           },
           "yes": {
@@ -1622,6 +1673,19 @@
             "title": "Budget",
             "type": "number"
           },
+          "limit_offset_bps": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With --type limit: each limit sits this many basis points through its quote (above to buy, below to sell).",
+            "title": "Limit Offset Bps"
+          },
           "live": {
             "default": false,
             "description": "Address the live account (gated).",
@@ -1650,6 +1714,16 @@
             ],
             "description": "Use the weights of this saved optimization run instead.",
             "title": "Run"
+          },
+          "type": {
+            "default": "market",
+            "description": "Order type for every order of the plan.",
+            "enum": [
+              "market",
+              "limit"
+            ],
+            "title": "Type",
+            "type": "string"
           },
           "yes": {
             "default": false,
@@ -3104,6 +3178,19 @@
           "fill"
         ],
         "title": "MarkowitzParams",
+        "type": "object"
+      },
+      "OpenOrdersParams": {
+        "additionalProperties": false,
+        "properties": {
+          "live": {
+            "default": false,
+            "description": "Address the live account (gated).",
+            "title": "Live",
+            "type": "boolean"
+          }
+        },
+        "title": "OpenOrdersParams",
         "type": "object"
       },
       "OpenParams": {
@@ -5151,6 +5238,221 @@
         "title": "OptionsUniverseParams",
         "type": "object"
       },
+      "OrderParams": {
+        "additionalProperties": false,
+        "properties": {
+          "client_order_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own unique order id (default: generated).",
+            "title": "Client Order Id"
+          },
+          "extended_hours": {
+            "default": false,
+            "description": "Also work pre-market and after hours (limit, day or gtc).",
+            "title": "Extended Hours",
+            "type": "boolean"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For limit and stop_limit.",
+            "title": "Limit Price"
+          },
+          "live": {
+            "default": false,
+            "description": "Address the live account (gated).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "notional": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dollar amount instead of --qty (stock market/day only).",
+            "title": "Notional"
+          },
+          "order_class": {
+            "default": "simple",
+            "description": "simple, bracket, oco or oto.",
+            "enum": [
+              "simple",
+              "bracket",
+              "oco",
+              "oto"
+            ],
+            "title": "Order Class",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shares, or whole contracts for an option.",
+            "title": "Qty"
+          },
+          "side": {
+            "description": "buy or sell.",
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "stop_loss": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bracket/oco/oto: the stop-loss stop price.",
+            "title": "Stop Loss"
+          },
+          "stop_loss_limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes the stop-loss leg a stop-limit at this price.",
+            "title": "Stop Loss Limit"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For stop and stop_limit.",
+            "title": "Stop Price"
+          },
+          "symbol": {
+            "description": "Stock or ETF symbol, or an OCC option symbol (DXCM261120C00090000).",
+            "minLength": 1,
+            "positional": true,
+            "title": "Symbol",
+            "type": "string"
+          },
+          "take_profit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bracket/oco/oto: the take-profit limit price.",
+            "title": "Take Profit"
+          },
+          "time_in_force": {
+            "default": "day",
+            "description": "Time in force.",
+            "enum": [
+              "day",
+              "gtc",
+              "opg",
+              "cls",
+              "ioc",
+              "fok"
+            ],
+            "title": "Time In Force",
+            "type": "string"
+          },
+          "trail_percent": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trailing_stop: percent from the high-water mark.",
+            "title": "Trail Percent"
+          },
+          "trail_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trailing_stop: dollars from the high-water mark.",
+            "title": "Trail Price"
+          },
+          "type": {
+            "default": "limit",
+            "description": "Order type; market only when asked for by name.",
+            "enum": [
+              "market",
+              "limit",
+              "stop",
+              "stop_limit",
+              "trailing_stop"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "yes": {
+            "default": false,
+            "description": "Skip the confirmation prompt (paper only).",
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "symbol",
+          "side"
+        ],
+        "title": "OrderParams",
+        "type": "object"
+      },
       "OrdersParams": {
         "additionalProperties": false,
         "properties": {
@@ -5283,6 +5585,19 @@
             "title": "Budget",
             "type": "number"
           },
+          "limit_offset_bps": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With --type limit: each limit sits this many basis points through its quote (above to buy, below to sell).",
+            "title": "Limit Offset Bps"
+          },
           "live": {
             "default": false,
             "description": "Address the live account (gated).",
@@ -5306,6 +5621,16 @@
             ],
             "description": "Use the weights of this saved optimization run instead.",
             "title": "Run"
+          },
+          "type": {
+            "default": "market",
+            "description": "Order type for every order of the plan.",
+            "enum": [
+              "market",
+              "limit"
+            ],
+            "title": "Type",
+            "type": "string"
           }
         },
         "required": [
@@ -5565,6 +5890,120 @@
           "anchor"
         ],
         "title": "RelativeParams",
+        "type": "object"
+      },
+      "ReplaceParams": {
+        "additionalProperties": false,
+        "properties": {
+          "client_order_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Id for the replacing order.",
+            "title": "Client Order Id"
+          },
+          "limit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New limit price.",
+            "title": "Limit Price"
+          },
+          "live": {
+            "default": false,
+            "description": "Address the live account (gated).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "order": {
+            "description": "Order to replace: Sobres order id or broker order id.",
+            "positional": true,
+            "title": "Order",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New quantity.",
+            "title": "Qty"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New stop price.",
+            "title": "Stop Price"
+          },
+          "time_in_force": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "gtc",
+                  "opg",
+                  "cls",
+                  "ioc",
+                  "fok"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New time in force.",
+            "title": "Time In Force"
+          },
+          "trail": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New trail (price or percent, as the order was placed).",
+            "title": "Trail"
+          },
+          "yes": {
+            "default": false,
+            "description": "Skip the confirmation prompt (paper only).",
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "title": "ReplaceParams",
         "type": "object"
       },
       "ReportParams": {
@@ -10499,6 +10938,46 @@
         ]
       }
     },
+    "/api/v1/trade/cancel": {
+      "post": {
+        "description": "Confirm and cancel an open order; the broker's answer is recorded as observed.",
+        "operationId": "trade_cancel_api_v1_trade_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm and cancel an open order; the broker's answer is recorded as observed.",
+        "tags": [
+          "trade"
+        ]
+      }
+    },
     "/api/v1/trade/close": {
       "post": {
         "description": "Preview, confirm and submit a sell that closes part or all of a position.",
@@ -10619,6 +11098,86 @@
         ]
       }
     },
+    "/api/v1/trade/open_orders": {
+      "post": {
+        "description": "Orders the broker still holds open, whoever placed them; reads never place orders.",
+        "operationId": "trade_open_orders_api_v1_trade_open_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenOrdersParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Orders the broker still holds open, whoever placed them; reads never place orders.",
+        "tags": [
+          "trade"
+        ]
+      }
+    },
+    "/api/v1/trade/order": {
+      "post": {
+        "description": "Preview, confirm and submit one order of any type, class and time in force: stocks, ETFs and single-leg options.",
+        "operationId": "trade_order_api_v1_trade_order_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview, confirm and submit one order of any type, class and time in force: stocks, ETFs and single-leg options.",
+        "tags": [
+          "trade"
+        ]
+      }
+    },
     "/api/v1/trade/orders": {
       "post": {
         "description": "Recorded orders with the broker state last observed.",
@@ -10734,6 +11293,46 @@
           }
         },
         "summary": "Size whole-share orders that move the account toward a saved portfolio. No side effects.",
+        "tags": [
+          "trade"
+        ]
+      }
+    },
+    "/api/v1/trade/replace": {
+      "post": {
+        "description": "Preview, confirm and replace an open order's quantity, prices, trail or time in force.",
+        "operationId": "trade_replace_api_v1_trade_replace_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview, confirm and replace an open order's quantity, prices, trail or time in force.",
         "tags": [
           "trade"
         ]

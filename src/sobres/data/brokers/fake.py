@@ -1,6 +1,8 @@
 """``FakeBroker``: a deterministic in-memory broker for tests, conformance and demos.
 
-It fills market orders immediately at the quotes it was given (a configurable
+It fills market orders immediately at the quotes it was given, and limit or stop
+orders only when that quote crosses them; others rest open until replaced or
+cancelled (0032). A configurable
 partial fill and a submission-timeout switch let tests exercise the honest
 lifecycle), keeps positions with average cost, and reports fills and cash flows.
 It is an adapter like any other: the application cannot tell it from a vendor.
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from sobres.core.errors import ProviderError, UsageError
@@ -22,6 +25,7 @@ from sobres.data.brokers.base import (
     Fill,
     OrderRequest,
     Quote,
+    ReplaceRequest,
     SubmissionUnresolvedError,
 )
 
@@ -58,6 +62,7 @@ class FakeBroker:
         """When True the next ``submit_order`` records the order and then raises
         ``SubmissionUnresolvedError`` — the request left, no answer came back."""
         self.submitted: list[OrderRequest] = []
+        self._requests: dict[str, OrderRequest] = {}
 
     # ---------------------------------------------------------------- helpers
     def tick(self, seconds: float = 1.0) -> None:
@@ -126,18 +131,37 @@ class FakeBroker:
         return out
 
     # ----------------------------------------------------------------- orders
+    @staticmethod
+    def _crosses(request: OrderRequest, price: float) -> bool:
+        buy = request.side == "buy"
+        if request.order_type == "trailing_stop":
+            return False
+        stop, limit = request.stop_price, request.limit_price
+        if request.order_type in ("stop", "stop_limit") and stop is not None:
+            triggered = price >= stop if buy else price <= stop
+            if not triggered:
+                return False
+        if request.order_type in ("limit", "stop_limit") and limit is not None:
+            return price <= limit if buy else price >= limit
+        return True
+
     def submit_order(self, request: OrderRequest) -> BrokerOrder:
         symbol = request.symbol.upper()
         if any(o.client_order_id == request.client_order_id for o in self._orders.values()):
             raise UsageError(f"client order id {request.client_order_id} was already submitted")
-        if not self._fractional and float(request.quantity) != int(request.quantity):
+        fractional = request.notional is not None or request.quantity != int(request.quantity)
+        if not self._fractional and fractional:
             raise UsageError(f"{self.name} does not support fractional shares ({request.quantity})")
         price = self._quotes.get(symbol)
         if price is None:
             raise UsageError(f"{symbol} is not tradable here")
+        if request.notional is not None:
+            request = replace(request, quantity=round(request.notional / price, 9), notional=None)
         self.submitted.append(request)
         self.tick()  # every order lands at a later instant, as at a real venue
         order_id = f"fake-{next(self._ids):04d}"
+        if not self._crosses(request, price):
+            return self._store(request, order_id, 0.0, None, "new")
         fill_qty = float(request.quantity)
         if symbol in self._partial:
             fill_qty = min(fill_qty, self._partial[symbol])
@@ -186,7 +210,12 @@ class FakeBroker:
             submitted_at=self._now,
             updated_at=self._now,
             raw={"fake": True},
+            order_type=request.order_type,
+            time_in_force=request.time_in_force,
+            limit_price=request.limit_price,
+            stop_price=request.stop_price,
         )
+        self._requests[order_id] = request
         self._orders[order_id] = order
         return order
 
@@ -210,6 +239,27 @@ class FakeBroker:
         )
         self._orders[broker_order_id] = cancelled
         return cancelled
+
+    def open_orders(self) -> list[BrokerOrder]:
+        return [o for o in self._orders.values() if not o.terminal]
+
+    def replace_order(self, broker_order_id: str, request: ReplaceRequest) -> BrokerOrder:
+        order = self._orders.get(broker_order_id)
+        if order is None or order.terminal:
+            raise UsageError(f"no open order {broker_order_id} to replace")
+        old = self._requests[broker_order_id]
+        changed = replace(
+            old,
+            client_order_id=request.client_order_id,
+            quantity=request.quantity if request.quantity is not None else old.quantity,
+            limit_price=request.limit_price if request.limit_price is not None else old.limit_price,
+            stop_price=request.stop_price if request.stop_price is not None else old.stop_price,
+            time_in_force=request.time_in_force or old.time_in_force,
+        )
+        self._orders[broker_order_id] = BrokerOrder(
+            **{**order.__dict__, "status": "cancelled", "updated_at": self._now}
+        )
+        return self.submit_order(changed)
 
     def fills(self, since: datetime | None = None) -> list[Fill]:
         return [f for f in self._fills if since is None or f.at >= since]

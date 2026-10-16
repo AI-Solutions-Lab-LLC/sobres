@@ -1899,6 +1899,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trade/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm and cancel an open order; the broker's answer is recorded as observed.
+         * @description Confirm and cancel an open order; the broker's answer is recorded as observed.
+         */
+        post: operations["trade_cancel_api_v1_trade_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trade/close": {
         parameters: {
             query?: never;
@@ -1959,6 +1979,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trade/open_orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Orders the broker still holds open, whoever placed them; reads never place orders.
+         * @description Orders the broker still holds open, whoever placed them; reads never place orders.
+         */
+        post: operations["trade_open_orders_api_v1_trade_open_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trade/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview, confirm and submit one order of any type, class and time in force: stocks, ETFs and single-leg options.
+         * @description Preview, confirm and submit one order of any type, class and time in force: stocks, ETFs and single-leg options.
+         */
+        post: operations["trade_order_api_v1_trade_order_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trade/orders": {
         parameters: {
             query?: never;
@@ -2013,6 +2073,26 @@ export interface paths {
          * @description Size whole-share orders that move the account toward a saved portfolio. No side effects.
          */
         post: operations["trade_preview_api_v1_trade_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trade/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview, confirm and replace an open order's quantity, prices, trail or time in force.
+         * @description Preview, confirm and replace an open order's quantity, prices, trail or time in force.
+         */
+        post: operations["trade_replace_api_v1_trade_replace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2613,6 +2693,26 @@ export interface components {
         };
         /** CacheInfoParams */
         CacheInfoParams: Record<string, never>;
+        /** CancelParams */
+        CancelParams: {
+            /**
+             * Live
+             * @description Address the live account (gated).
+             * @default false
+             */
+            live: boolean;
+            /**
+             * Order
+             * @description Order to cancel: Sobres order id or broker order id.
+             */
+            order: string;
+            /**
+             * Yes
+             * @description Skip the confirmation prompt (paper only).
+             * @default false
+             */
+            yes: boolean;
+        };
         /** CarParams */
         CarParams: {
             /**
@@ -2755,6 +2855,11 @@ export interface components {
         /** CloseParams */
         CloseParams: {
             /**
+             * Limit Price
+             * @description Limit price of the closing sell (with --type limit).
+             */
+            limit_price?: number | null;
+            /**
              * Live
              * @description Address the live account (gated).
              * @default false
@@ -2770,6 +2875,13 @@ export interface components {
              * @description The position to close.
              */
             symbol: string;
+            /**
+             * Type
+             * @description Order type of the closing sell.
+             * @default market
+             * @enum {string}
+             */
+            type: "market" | "limit";
             /**
              * Yes
              * @description Skip the confirmation prompt (paper only).
@@ -3145,6 +3257,11 @@ export interface components {
              */
             budget: number;
             /**
+             * Limit Offset Bps
+             * @description With --type limit: each limit sits this many basis points through its quote (above to buy, below to sell).
+             */
+            limit_offset_bps?: number | null;
+            /**
              * Live
              * @description Address the live account (gated).
              * @default false
@@ -3165,6 +3282,13 @@ export interface components {
              * @description Use the weights of this saved optimization run instead.
              */
             run?: string | null;
+            /**
+             * Type
+             * @description Order type for every order of the plan.
+             * @default market
+             * @enum {string}
+             */
+            type: "market" | "limit";
             /**
              * Yes
              * @description Skip the confirmation prompt (paper only).
@@ -3975,6 +4099,15 @@ export interface components {
              * @description Ticker symbols, e.g. AAPL MSFT NESN.SW (or use --portfolio).
              */
             tickers?: string[] | null;
+        };
+        /** OpenOrdersParams */
+        OpenOrdersParams: {
+            /**
+             * Live
+             * @description Address the live account (gated).
+             * @default false
+             */
+            live: boolean;
         };
         /** OpenParams */
         OpenParams: {
@@ -5221,6 +5354,109 @@ export interface components {
              */
             window_days: number;
         };
+        /** OrderParams */
+        OrderParams: {
+            /**
+             * Client Order Id
+             * @description Your own unique order id (default: generated).
+             */
+            client_order_id?: string | null;
+            /**
+             * Extended Hours
+             * @description Also work pre-market and after hours (limit, day or gtc).
+             * @default false
+             */
+            extended_hours: boolean;
+            /**
+             * Limit Price
+             * @description For limit and stop_limit.
+             */
+            limit_price?: number | null;
+            /**
+             * Live
+             * @description Address the live account (gated).
+             * @default false
+             */
+            live: boolean;
+            /**
+             * Notional
+             * @description Dollar amount instead of --qty (stock market/day only).
+             */
+            notional?: number | null;
+            /**
+             * Order Class
+             * @description simple, bracket, oco or oto.
+             * @default simple
+             * @enum {string}
+             */
+            order_class: "simple" | "bracket" | "oco" | "oto";
+            /**
+             * Qty
+             * @description Shares, or whole contracts for an option.
+             */
+            qty?: number | null;
+            /**
+             * Side
+             * @description buy or sell.
+             * @enum {string}
+             */
+            side: "buy" | "sell";
+            /**
+             * Stop Loss
+             * @description bracket/oco/oto: the stop-loss stop price.
+             */
+            stop_loss?: number | null;
+            /**
+             * Stop Loss Limit
+             * @description Makes the stop-loss leg a stop-limit at this price.
+             */
+            stop_loss_limit?: number | null;
+            /**
+             * Stop Price
+             * @description For stop and stop_limit.
+             */
+            stop_price?: number | null;
+            /**
+             * Symbol
+             * @description Stock or ETF symbol, or an OCC option symbol (DXCM261120C00090000).
+             */
+            symbol: string;
+            /**
+             * Take Profit
+             * @description bracket/oco/oto: the take-profit limit price.
+             */
+            take_profit?: number | null;
+            /**
+             * Time In Force
+             * @description Time in force.
+             * @default day
+             * @enum {string}
+             */
+            time_in_force: "day" | "gtc" | "opg" | "cls" | "ioc" | "fok";
+            /**
+             * Trail Percent
+             * @description trailing_stop: percent from the high-water mark.
+             */
+            trail_percent?: number | null;
+            /**
+             * Trail Price
+             * @description trailing_stop: dollars from the high-water mark.
+             */
+            trail_price?: number | null;
+            /**
+             * Type
+             * @description Order type; market only when asked for by name.
+             * @default limit
+             * @enum {string}
+             */
+            type: "market" | "limit" | "stop" | "stop_limit" | "trailing_stop";
+            /**
+             * Yes
+             * @description Skip the confirmation prompt (paper only).
+             * @default false
+             */
+            yes: boolean;
+        };
         /** OrdersParams */
         OrdersParams: {
             /**
@@ -5300,6 +5536,11 @@ export interface components {
              */
             budget: number;
             /**
+             * Limit Offset Bps
+             * @description With --type limit: each limit sits this many basis points through its quote (above to buy, below to sell).
+             */
+            limit_offset_bps?: number | null;
+            /**
              * Live
              * @description Address the live account (gated).
              * @default false
@@ -5315,6 +5556,13 @@ export interface components {
              * @description Use the weights of this saved optimization run instead.
              */
             run?: string | null;
+            /**
+             * Type
+             * @description Order type for every order of the plan.
+             * @default market
+             * @enum {string}
+             */
+            type: "market" | "limit";
         };
         /** PricesParams */
         PricesParams: {
@@ -5443,6 +5691,56 @@ export interface components {
              * @description Currency pair, e.g. USDGBP (units of quote per base).
              */
             pair: string;
+        };
+        /** ReplaceParams */
+        ReplaceParams: {
+            /**
+             * Client Order Id
+             * @description Id for the replacing order.
+             */
+            client_order_id?: string | null;
+            /**
+             * Limit Price
+             * @description New limit price.
+             */
+            limit_price?: number | null;
+            /**
+             * Live
+             * @description Address the live account (gated).
+             * @default false
+             */
+            live: boolean;
+            /**
+             * Order
+             * @description Order to replace: Sobres order id or broker order id.
+             */
+            order: string;
+            /**
+             * Qty
+             * @description New quantity.
+             */
+            qty?: number | null;
+            /**
+             * Stop Price
+             * @description New stop price.
+             */
+            stop_price?: number | null;
+            /**
+             * Time In Force
+             * @description New time in force.
+             */
+            time_in_force?: ("day" | "gtc" | "opg" | "cls" | "ioc" | "fok") | null;
+            /**
+             * Trail
+             * @description New trail (price or percent, as the order was placed).
+             */
+            trail?: number | null;
+            /**
+             * Yes
+             * @description Skip the confirmation prompt (paper only).
+             * @default false
+             */
+            yes: boolean;
         };
         /** ReportParams */
         ReportParams: {
@@ -9222,6 +9520,39 @@ export interface operations {
             };
         };
     };
+    trade_cancel_api_v1_trade_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trade_close_api_v1_trade_close_post: {
         parameters: {
             query?: never;
@@ -9321,6 +9652,72 @@ export interface operations {
             };
         };
     };
+    trade_open_orders_api_v1_trade_open_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenOrdersParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trade_order_api_v1_trade_order_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trade_orders_api_v1_trade_orders_post: {
         parameters: {
             query?: never;
@@ -9397,6 +9794,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PreviewParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trade_replace_api_v1_trade_replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceParams"];
             };
         };
         responses: {

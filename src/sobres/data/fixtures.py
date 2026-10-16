@@ -167,7 +167,8 @@ def fixture_source(provider: str, root: Path) -> Any:
 class FixtureAlpacaSource:
     """``<dir>/synthetic/alpaca/*.json`` — a simulated paper account in Alpaca's shapes.
 
-    Market orders fill at once at the fixture quote; positions, orders, fills and
+    Market orders fill at once at the fixture quote; resting orders fill when the mark
+    crosses them (0032, see ``_evaluate``); positions, orders, fills and
     cash update in ``state`` (a plain dict the caller persists between processes, so
     successive CLI invocations see one account). It is explicitly synthetic and says
     so in ``meta.json``; the parser it feeds is the production one.
@@ -195,6 +196,10 @@ class FixtureAlpacaSource:
         }
         self._account = base
         self._quotes = json.loads((self.root / "quotes.json").read_text(encoding="utf-8"))
+        contracts = self.root / "contracts.json"
+        self._contracts: dict[str, Any] = (
+            json.loads(contracts.read_text(encoding="utf-8")) if contracts.exists() else {}
+        )
         # The instant this simulated account represents: the newest quote it can
         # serve. A caller that stamps snapshots with the wall clock instead would
         # see these quotes age past any staleness threshold, and the simulator
@@ -210,7 +215,7 @@ class FixtureAlpacaSource:
             self._on_change(self.state)
 
     def _order_doc(self, order: dict[str, Any]) -> dict[str, Any]:
-        return dict(order)
+        return {k: v for k, v in order.items() if not k.startswith("_")}
 
     def request(
         self, method: str, url: str, *, params: dict[str, Any] | None = None, json: Any = None
@@ -218,10 +223,12 @@ class FixtureAlpacaSource:
         self.calls.append((method, url))
         path = url.split(".markets", 1)[-1]
         params = params or {}
+        if self._evaluate():  # a moved mark may have crossed a resting order
+            self._save()
         if method == "GET" and path == "/v2/account":
             positions = self.state["positions"]
             equity = self.state["cash"] + sum(
-                p["qty"] * self._price(sym) for sym, p in positions.items()
+                p["qty"] * self._price(sym) * self._multiplier(sym) for sym, p in positions.items()
             )
             return 200, {
                 **self._account,
@@ -241,8 +248,8 @@ class FixtureAlpacaSource:
                         "qty": str(p["qty"]),
                         "avg_entry_price": str(p["avg"]),
                         "current_price": str(price),
-                        "market_value": str(p["qty"] * price),
-                        "unrealized_pl": str((price - p["avg"]) * p["qty"]),
+                        "market_value": str(p["qty"] * price * self._multiplier(sym)),
+                        "unrealized_pl": str((price - p["avg"]) * p["qty"] * self._multiplier(sym)),
                     }
                 )
             return 200, out
@@ -257,6 +264,11 @@ class FixtureAlpacaSource:
             return 200, stamped
         if method == "POST" and path == "/v2/orders":
             return self._submit(json or {})
+        if method == "GET" and path == "/v2/orders":
+            working = [o for o in self.state["orders"] if o["status"] in self._OPEN]
+            return 200, [self._order_doc(o) for o in working]
+        if method == "PATCH" and path.startswith("/v2/orders/"):
+            return self._replace(path.rsplit("/", 1)[-1], json or {})
         if method == "GET" and path == "/v2/orders:by_client_order_id":
             cid = params.get("client_order_id")
             for order in self.state["orders"]:
@@ -267,8 +279,11 @@ class FixtureAlpacaSource:
             oid = path.rsplit("/", 1)[-1]
             for order in self.state["orders"]:
                 if order["id"] == oid:
-                    if method == "DELETE" and order["status"] not in ("filled", "canceled"):
+                    if method == "DELETE" and order["status"] in self._OPEN:
                         order["status"] = "canceled"
+                        for leg in self.state["orders"]:
+                            if leg.get("parent_id") == oid and leg["status"] in self._OPEN:
+                                leg["status"] = "canceled"
                         self._save()
                         return 204, None
                     return (200, self._order_doc(order)) if method == "GET" else (204, None)
@@ -296,69 +311,242 @@ class FixtureAlpacaSource:
         )
 
     def _price(self, symbol: str) -> float:
-        doc = self._quotes.get(symbol.upper())
-        return float(doc["trade"]["p"]) if doc else 0.0
+        return self._mark(symbol.upper()) or 0.0
 
-    def _submit(self, body: dict[str, Any]) -> tuple[int, Any]:
-        symbol = str(body.get("symbol", "")).upper()
-        if symbol not in self._quotes:
-            return 422, {"code": 40010001, "message": f"asset {symbol} not found"}
-        if any(o["client_order_id"] == body.get("client_order_id") for o in self.state["orders"]):
-            return 422, {"code": 40010001, "message": "client_order_id must be unique"}
-        qty = float(body.get("qty", 0))
-        price = self._price(symbol)
+    # ------------------------------------------------------------- order book
+    # Market orders fill at once at the mark. Limit, stop and stop-limit orders rest
+    # until the mark crosses them; a test moves the mark with ``state["marks"]``.
+    # Trailing stops rest (a static mark never trails). Bracket and OTO legs are
+    # held until the entry fills; OCO legs work at once; a filled leg cancels its
+    # sibling. Options fill whole contracts at the contract's mark x 100.
+
+    _OPEN = ("new", "accepted", "partially_filled", "held")
+
+    def _mark(self, symbol: str) -> float | None:
+        marks = self.state.get("marks") or {}
+        if symbol in marks:
+            return float(marks[symbol])
+        if symbol in self._quotes:
+            return float(self._quotes[symbol]["trade"]["p"])
+        contract = self._contracts.get(symbol)
+        return float(contract["mark"]) if contract else None
+
+    def _multiplier(self, symbol: str) -> float:
+        return 100.0 if symbol in self._contracts else 1.0
+
+    @staticmethod
+    def _crosses(order: dict[str, Any], price: float) -> bool:
+        buy = order["side"] == "buy"
+        kind = order.get("type", "market")
+        limit = float(order["limit_price"]) if order.get("limit_price") else None
+        stop = float(order["stop_price"]) if order.get("stop_price") else None
+        if kind == "market":
+            return True
+        if kind == "trailing_stop":
+            return False
+        if kind in ("stop", "stop_limit") and stop is not None:
+            triggered = price >= stop if buy else price <= stop
+            if not triggered:
+                return False
+        if kind in ("limit", "stop_limit") and limit is not None:
+            return price <= limit if buy else price >= limit
+        return True
+
+    def _fill(self, order: dict[str, Any], price: float) -> None:
+        symbol = order["symbol"]
+        qty = float(order["qty"])
+        notional = order.pop("_notional", None)
+        if notional is not None:
+            qty = round(float(notional) / price, 9)
+            order["qty"] = str(qty)
+        mult = self._multiplier(symbol)
+        pos = self.state["positions"].setdefault(symbol, {"qty": 0.0, "avg": 0.0})
+        when = self._stamp("2026-09-16T20:00:00.000000Z")
+        if order["side"] == "buy":
+            cost = qty * price * mult
+            if cost > self.state["cash"] + 1e-9:
+                order["status"] = "rejected"
+                return
+            self.state["cash"] -= cost
+            new_qty = pos["qty"] + qty
+            pos["avg"] = (pos["qty"] * pos["avg"] + qty * price) / new_qty
+            pos["qty"] = new_qty
+        else:
+            if qty > pos["qty"] + 1e-9:
+                order["status"] = "rejected"
+                return
+            self.state["cash"] += qty * price * mult
+            pos["qty"] -= qty
+        order.update(status="filled", filled_qty=str(qty), filled_avg_price=str(price))
+        order["updated_at"] = when
+        self.state["fills"].append(
+            {
+                "activity_type": "FILL",
+                "id": f"{when}::{order['id']}",
+                "order_id": order["id"],
+                "symbol": symbol,
+                "side": order["side"],
+                "qty": str(qty),
+                "price": str(price),
+                "transaction_time": when,
+                "type": "fill",
+            }
+        )
+
+    def _evaluate(self) -> bool:
+        """Fill every working order the mark crosses; wake and cancel legs. True on change."""
+        any_change = False
+        changed = True
+        while changed:
+            changed = False
+            for order in self.state["orders"]:
+                if order["status"] not in ("new", "accepted"):
+                    continue
+                price = self._mark(order["symbol"])
+                if price is None or not self._crosses(order, price):
+                    continue
+                self._fill(order, price)
+                changed = any_change = True
+                if order["status"] != "filled":
+                    continue
+                for other in self.state["orders"]:
+                    if other is order or other["status"] not in self._OPEN:
+                        continue
+                    if other.get("parent_id") == order["id"]:
+                        other["status"] = "new"  # the entry filled: its exits start working
+                    elif order.get("parent_id") and other.get("parent_id") == order["parent_id"]:
+                        other["status"] = "canceled"  # one exit filled: the other is cancelled
+                    elif other.get("oco_of") == order["id"] or order.get("oco_of") == other["id"]:
+                        other["status"] = "canceled"
+        return any_change
+
+    def _new_order(self, body: dict[str, Any], **extra: Any) -> dict[str, Any]:
         self.state["seq"] += 1
         oid = f"synthetic-order-{self.state['seq']:04d}"
         when = self._stamp("2026-09-16T20:00:00.000000Z")
-        pos = self.state["positions"].setdefault(symbol, {"qty": 0.0, "avg": 0.0})
-        status = "filled"
-        if body.get("side") == "buy":
-            cost = qty * price
-            if cost > self.state["cash"] + 1e-9:
-                status = "rejected"
-            else:
-                self.state["cash"] -= cost
-                new_qty = pos["qty"] + qty
-                pos["avg"] = (pos["qty"] * pos["avg"] + qty * price) / new_qty
-                pos["qty"] = new_qty
-        else:
-            if qty > pos["qty"] + 1e-9:
-                status = "rejected"
-            else:
-                self.state["cash"] += qty * price
-                pos["qty"] -= qty
-        filled = qty if status == "filled" else 0.0
-        order = {
+        order: dict[str, Any] = {
             "id": oid,
-            "client_order_id": body.get("client_order_id", ""),
-            "symbol": symbol,
+            "client_order_id": body.get("client_order_id") or f"synthetic-cid-{oid}",
+            "symbol": str(body.get("symbol", "")).upper(),
             "side": body.get("side"),
-            "qty": str(qty),
-            "filled_qty": str(filled),
-            "filled_avg_price": str(price) if filled else None,
-            "status": status,
+            "qty": str(float(body.get("qty") or 0)),
+            "notional": body.get("notional"),
+            "filled_qty": "0",
+            "filled_avg_price": None,
+            "status": "new",
             "type": body.get("type", "market"),
             "time_in_force": body.get("time_in_force", "day"),
+            "order_class": body.get("order_class") or "simple",
+            "limit_price": body.get("limit_price"),
+            "stop_price": body.get("stop_price"),
+            "trail_price": body.get("trail_price"),
+            "trail_percent": body.get("trail_percent"),
+            "extended_hours": bool(body.get("extended_hours", False)),
             "submitted_at": when,
             "updated_at": when,
+            **extra,
         }
+        if body.get("notional") is not None:
+            order["_notional"] = body["notional"]
         self.state["orders"].append(order)
-        if filled:
-            self.state["fills"].append(
+        return order
+
+    def _submit(self, body: dict[str, Any]) -> tuple[int, Any]:
+        symbol = str(body.get("symbol", "")).upper()
+        if self._mark(symbol) is None:
+            return 422, {"code": 40010001, "message": f"asset {symbol} not found"}
+        if any(o["client_order_id"] == body.get("client_order_id") for o in self.state["orders"]):
+            return 422, {"code": 40010001, "message": "client_order_id must be unique"}
+        if body.get("type") == "trailing_stop" and not (
+            body.get("trail_price") or body.get("trail_percent")
+        ):
+            return 422, {"code": 40010001, "message": "trail_price or trail_percent is required"}
+        order_class = body.get("order_class") or "simple"
+        exit_side = "sell" if body.get("side") == "buy" else "buy"
+        if order_class == "oco":
+            # The take-profit limit is the order; the stop-loss is its working sibling.
+            entry = self._new_order({**body, "limit_price": body["take_profit"]["limit_price"]})
+            loss = body["stop_loss"]
+            self._new_order(
                 {
-                    "activity_type": "FILL",
-                    "id": f"{when}::{oid}",
-                    "order_id": oid,
                     "symbol": symbol,
                     "side": body.get("side"),
-                    "qty": str(qty),
-                    "price": str(price),
-                    "transaction_time": when,
-                    "type": "fill",
-                }
+                    "qty": body.get("qty"),
+                    "type": "stop_limit" if loss.get("limit_price") else "stop",
+                    "time_in_force": body.get("time_in_force"),
+                    "stop_price": loss.get("stop_price"),
+                    "limit_price": loss.get("limit_price"),
+                },
+                oco_of=entry["id"],
+                leg=True,
             )
+        else:
+            entry = self._new_order(body)
+            legs = []
+            if body.get("take_profit"):
+                legs.append({"type": "limit", "limit_price": body["take_profit"]["limit_price"]})
+            if body.get("stop_loss"):
+                loss = body["stop_loss"]
+                legs.append(
+                    {
+                        "type": "stop_limit" if loss.get("limit_price") else "stop",
+                        "stop_price": loss.get("stop_price"),
+                        "limit_price": loss.get("limit_price"),
+                    }
+                )
+            for leg in legs:
+                self._new_order(
+                    {
+                        "symbol": symbol,
+                        "side": exit_side,
+                        "qty": body.get("qty"),
+                        "time_in_force": body.get("time_in_force"),
+                        **leg,
+                    },
+                    parent_id=entry["id"],
+                    leg=True,
+                    status="held",
+                )
+        self._evaluate()
         self._save()
         if self.timeout_next_post:
             self.timeout_next_post = False
             raise TimeoutError("ReadTimeout")
-        return 200, self._order_doc(order)
+        return 200, self._order_doc(entry)
+
+    def _replace(self, oid: str, body: dict[str, Any]) -> tuple[int, Any]:
+        old = next((o for o in self.state["orders"] if o["id"] == oid), None)
+        if old is None:
+            return 404, {"message": "order not found"}
+        if old["status"] not in self._OPEN:
+            return 422, {"code": 42210000, "message": f"order is {old['status']}, not open"}
+        cid = body.get("client_order_id")
+        if cid and any(o["client_order_id"] == cid for o in self.state["orders"]):
+            return 422, {"code": 40010001, "message": "client_order_id must be unique"}
+        fields = {k: v for k, v in old.items() if not k.startswith("_")}
+        fields.update(
+            {
+                "qty": body.get("qty", old["qty"]),
+                "limit_price": body.get("limit_price", old.get("limit_price")),
+                "stop_price": body.get("stop_price", old.get("stop_price")),
+                "time_in_force": body.get("time_in_force", old["time_in_force"]),
+                "client_order_id": cid,
+            }
+        )
+        if "trail" in body:
+            key = "trail_percent" if old.get("trail_percent") else "trail_price"
+            fields[key] = body["trail"]
+        for key in ("id", "submitted_at", "updated_at", "filled_qty", "filled_avg_price"):
+            fields.pop(key, None)
+        extra = {k: fields.pop(k) for k in ("parent_id", "leg", "oco_of") if k in fields}
+        status = fields.pop("status")
+        new = self._new_order(fields, replaces=old["id"], **extra)
+        new["status"] = status
+        old["status"] = "replaced"
+        old["replaced_by"] = new["id"]
+        for other in self.state["orders"]:
+            if other.get("parent_id") == old["id"]:
+                other["parent_id"] = new["id"]
+        self._evaluate()
+        self._save()
+        return 200, self._order_doc(new)

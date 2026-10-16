@@ -468,6 +468,21 @@ SAMPLE_ARGS: dict[str, list[str]] = {
     "trade.execute": ["trade", "execute", "core", "--budget", "1000", "--plan", "{plan}", "--yes"],
     "trade.history": ["trade", "history"],
     "trade.orders": ["trade", "orders"],
+    "trade.order": [
+        "trade",
+        "order",
+        "AAPL",
+        "--side",
+        "buy",
+        "--qty",
+        "1",
+        "--limit-price",
+        "99",
+        "--yes",
+    ],
+    "trade.open_orders": ["trade", "open-orders"],
+    "trade.replace": ["trade", "replace", "{open_order}", "--limit-price", "98", "--yes"],
+    "trade.cancel": ["trade", "cancel", "{open_order}", "--yes"],
     "trade.positions": ["trade", "positions"],
     "trade.preview": ["trade", "preview", "core", "--budget", "1000"],
     "trade.status": ["trade", "status"],
@@ -554,6 +569,23 @@ PREPARE: dict[str, list[list[str]]] = {
         ["trade", "execute", "core", "--budget", "1000", "--plan", "{plan}", "--yes"],
     ],
 }
+# A resting limit buy (AAPL marks 100) for the commands that act on an open order.
+# open-orders gets none: repeated runs on one database would each add one.
+for _name in ("trade.replace", "trade.cancel"):
+    PREPARE[_name] = [
+        [
+            "trade",
+            "order",
+            "AAPL",
+            "--side",
+            "buy",
+            "--qty",
+            "1",
+            "--limit-price",
+            "99",
+            "--yes",
+        ]
+    ]
 PLAN_SAMPLE = ["trade", "preview", "core", "--budget", "1000", "--format", "json"]
 RUN_SAMPLE = [
     "optimize",
@@ -637,6 +669,10 @@ def _prepare(name: str, cli: Callable[..., Any], tmp_path: Any) -> list[str]:
     args = _with_plan(list(SAMPLE_ARGS[name]), cli)
     if name == "backtest.run":
         args += ["--out", str(tmp_path / "backtest")]
+    if any("{open_order}" in a for a in args):
+        out = cli("trade", "open-orders", "--format", "json", env_extra=ENV)
+        newest = json.loads(out.stdout)["rows"][-1]["order_id"]
+        args = [a.replace("{open_order}", newest) for a in args]
     if any("{run}" in a for a in args):
         out = cli(*RUN_SAMPLE, env_extra=ENV)
         run_id = out.stderr.split("saved run ")[1].split(" ")[0]
@@ -721,6 +757,10 @@ STATEFUL = {
     "trade.history",
     "trade.orders",
     "trade.positions",
+    "trade.order",
+    "trade.open_orders",
+    "trade.replace",
+    "trade.cancel",
     "cache.clear",
     "db.export",
     "db.repair",

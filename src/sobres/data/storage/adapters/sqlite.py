@@ -1096,6 +1096,7 @@ class _Trades:
     def update_order(self, order_id: str, **changes: Any) -> TradeOrder:
         allowed = {
             "status",
+            "quantity",  # a notional order learns its quantity from the broker (0032)
             "broker_order_id",
             "filled_quantity",
             "filled_avg_price",
