@@ -10,7 +10,10 @@ credentials; the environment is part of every request and every record.
 Sources: https://docs.alpaca.markets/reference/getaccount-1,
 https://docs.alpaca.markets/reference/postorder, https://docs.alpaca.markets/reference/getallorders,
 https://docs.alpaca.markets/reference/getaccountactivities-1,
-https://docs.alpaca.markets/reference/stocklatesttradesingle (checked 2026-09-16).
+https://docs.alpaca.markets/reference/stocklatesttradesingle (checked 2026-09-16);
+https://docs.alpaca.markets/reference/patchorderbyorderid-1,
+https://docs.alpaca.markets/docs/orders-at-alpaca,
+https://docs.alpaca.markets/docs/options-trading (checked 2026-10-16, 0032).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from sobres.data.brokers.base import (
     Fill,
     OrderRequest,
     Quote,
+    ReplaceRequest,
     SubmissionUnresolvedError,
 )
 from sobres.settings import LiveResult
@@ -150,7 +154,47 @@ def parse_order(doc: dict[str, Any]) -> BrokerOrder:
         submitted_at=_when(doc.get("submitted_at")),
         updated_at=_when(doc.get("updated_at")),
         raw=dict(doc),
+        order_type=str(doc.get("type") or doc.get("order_type") or "market"),
+        time_in_force=str(doc.get("time_in_force") or "day"),
+        limit_price=_num(doc.get("limit_price")),
+        stop_price=_num(doc.get("stop_price")),
     )
+
+
+def _money(value: float) -> str:
+    """A decimal string as the API expects: no float noise, no exponent."""
+    return f"{value:.6f}".rstrip("0").rstrip(".")
+
+
+def order_body(request: OrderRequest) -> dict[str, Any]:
+    """``POST /v2/orders`` JSON for an owned request; only fields that are set are sent."""
+    body: dict[str, Any] = {
+        "symbol": request.symbol.upper(),
+        "side": request.side,
+        "type": request.order_type,
+        "time_in_force": request.time_in_force,
+        "client_order_id": request.client_order_id,
+    }
+    if request.notional is not None:
+        body["notional"] = _money(request.notional)
+    else:
+        body["qty"] = _money(request.quantity)
+    for key in ("limit_price", "stop_price", "trail_price", "trail_percent"):
+        value = getattr(request, key)
+        if value is not None:
+            body[key] = _money(value)
+    if request.extended_hours:
+        body["extended_hours"] = True
+    if request.order_class != "simple":
+        body["order_class"] = request.order_class
+    if request.take_profit is not None:
+        body["take_profit"] = {"limit_price": _money(request.take_profit)}
+    if request.stop_loss is not None:
+        leg = {"stop_price": _money(request.stop_loss)}
+        if request.stop_loss_limit is not None:
+            leg["limit_price"] = _money(request.stop_loss_limit)
+        body["stop_loss"] = leg
+    return body
 
 
 class AlpacaBroker:
@@ -191,7 +235,14 @@ class AlpacaBroker:
         # Fractional orders exist at Alpaca but only for market/day orders on eligible
         # assets; whole shares are the contract here until eligibility is modelled.
         return BrokerCapabilities(
-            name=self.name, environments=("paper", "live"), fractional_shares=False
+            name=self.name,
+            environments=("paper", "live"),
+            fractional_shares=False,
+            order_types=("market", "limit", "stop", "stop_limit", "trailing_stop"),
+            time_in_force=("day", "gtc", "opg", "cls", "ioc", "fok"),
+            order_classes=("simple", "bracket", "oco", "oto"),
+            fractional_orders=True,
+            options=True,
         )
 
     # ------------------------------------------------------------------ plumbing
@@ -265,16 +316,11 @@ class AlpacaBroker:
 
     # -------------------------------------------------------------------- orders
     def submit_order(self, request: OrderRequest) -> BrokerOrder:
-        if not self.capabilities.fractional_shares and request.quantity != int(request.quantity):
+        caps = self.capabilities
+        fractional = request.notional is not None or request.quantity != int(request.quantity)
+        if fractional and not (caps.fractional_shares or caps.fractional_orders):
             raise UsageError(f"{self.name} orders here are whole shares ({request.quantity})")
-        body = {
-            "symbol": request.symbol.upper(),
-            "qty": str(int(request.quantity)),
-            "side": request.side,
-            "type": request.order_type,
-            "time_in_force": request.time_in_force,
-            "client_order_id": request.client_order_id,
-        }
+        body = order_body(request)
         try:
             status, doc = self._source.request("POST", self._base + "/v2/orders", json=body)
         except TimeoutError as exc:
@@ -300,6 +346,29 @@ class AlpacaBroker:
         if order is None:
             raise UsageError(f"no order {broker_order_id} at Alpaca")
         return order
+
+    def open_orders(self) -> list[BrokerOrder]:
+        docs = self._get("/v2/orders", status="open", limit=500, nested="false") or []
+        return [parse_order(d) for d in docs]
+
+    def replace_order(self, broker_order_id: str, request: ReplaceRequest) -> BrokerOrder:
+        body: dict[str, Any] = {"client_order_id": request.client_order_id}
+        if request.quantity is not None:
+            body["qty"] = _money(request.quantity)
+        for key in ("limit_price", "stop_price", "trail"):
+            value = getattr(request, key)
+            if value is not None:
+                body[key] = _money(value)
+        if request.time_in_force is not None:
+            body["time_in_force"] = request.time_in_force
+        path = f"/v2/orders/{broker_order_id}"
+        status, doc = self._source.request("PATCH", self._base + path, json=body)
+        if status == 404:
+            raise UsageError(f"no open order {broker_order_id} at {self.name}")
+        doc = self._check(status, doc, path)
+        if not isinstance(doc, dict):
+            raise ProviderError("order payload is not an object", provider=self.name)
+        return parse_order(doc)
 
     def fills(self, since: datetime | None = None) -> list[Fill]:
         params: dict[str, Any] = {"activity_types": "FILL"}

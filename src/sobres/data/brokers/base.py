@@ -51,6 +51,12 @@ class BrokerCapabilities:
     time_in_force: tuple[str, ...] = ("day",)
     close_position: bool = True
     activities: bool = True
+    order_classes: tuple[str, ...] = ("simple",)
+    fractional_orders: bool = False
+    """An explicit order may carry a fractional quantity or a notional amount (0032).
+    Portfolio sizing still follows ``fractional_shares``."""
+    options: bool = False
+    """Single-leg listed options by OCC symbol (0032)."""
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,29 @@ class OrderRequest:
     quantity: float
     order_type: str = "market"
     time_in_force: str = "day"
+    limit_price: float | None = None
+    stop_price: float | None = None
+    trail_price: float | None = None
+    trail_percent: float | None = None
+    notional: float | None = None
+    """When set, a dollar amount replaces ``quantity`` (which is then 0)."""
+    extended_hours: bool = False
+    order_class: str = "simple"
+    take_profit: float | None = None
+    stop_loss: float | None = None
+    stop_loss_limit: float | None = None
+
+
+@dataclass(frozen=True)
+class ReplaceRequest:
+    """What a replace may change on an open order (0032). ``None`` keeps the value."""
+
+    client_order_id: str
+    quantity: float | None = None
+    limit_price: float | None = None
+    stop_price: float | None = None
+    trail: float | None = None
+    time_in_force: str | None = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +135,10 @@ class BrokerOrder:
     submitted_at: datetime | None
     updated_at: datetime | None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    order_type: str = "market"
+    time_in_force: str = "day"
+    limit_price: float | None = None
+    stop_price: float | None = None
 
     @property
     def terminal(self) -> bool:
@@ -168,6 +201,14 @@ class Broker(Protocol):
     def find_order(self, client_order_id: str) -> BrokerOrder | None: ...
 
     def cancel_order(self, broker_order_id: str) -> BrokerOrder: ...
+
+    def open_orders(self) -> list[BrokerOrder]:
+        """Every order the broker still holds open, whoever placed it."""
+        ...
+
+    def replace_order(self, broker_order_id: str, request: ReplaceRequest) -> BrokerOrder:
+        """Replace an open order; the answer is the new order, which has its own id."""
+        ...
 
     def fills(self, since: datetime | None = None) -> list[Fill]: ...
 

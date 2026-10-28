@@ -292,6 +292,25 @@ sobres trade positions && sobres trade history          # what the broker report
 sobres trade close AAPL --quantity 4                    # preview, confirm, submit a sell
 ```
 
+Single orders of any type, for stocks, ETFs and single-leg options by OCC symbol (0032).
+`--type` defaults to `limit`; a market order needs `--type market`:
+
+```bash
+sobres trade order DXCM261120C00090000 --side buy --qty 1 --type limit --limit-price 3.40
+sobres trade order AAPL --side buy --qty 10 --limit-price 100 \
+  --order-class bracket --take-profit 110 --stop-loss 95       # entry plus both exits
+sobres trade order AAPL --side sell --qty 5 --type trailing_stop --trail-percent 5 --time-in-force gtc
+sobres trade open-orders                                       # the broker's open orders, any origin
+sobres trade replace <order-id> --limit-price 3.60             # preview, confirm, replace
+sobres trade cancel <order-id>
+sobres trade close AAPL --type limit --limit-price 101
+sobres trade preview core --budget 1000 --type limit --limit-offset-bps 10
+```
+
+The order rules the broker publishes (which types take which time in force, extended hours
+only on a limit order, options in whole contracts, `day` or `gtc`, and no brackets) are
+checked before any request, and a broken one exits 2 naming every problem.
+
 The broker sits behind a Sobres-owned port (`data/brokers/base.py`); Alpaca is
 the first adapter and the shared workflow, storage, accounting and commands do
 not know its name. Sizing is whole shares from the saved weights, a budget,

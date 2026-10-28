@@ -22,6 +22,7 @@ from sobres.data.brokers.base import (
     BrokerCapabilities,
     BrokerOrder,
     OrderRequest,
+    ReplaceRequest,
 )
 
 
@@ -81,8 +82,9 @@ class BrokerConformance:
 
     def test_unsupported_capability_fails_before_side_effects(self, broker: Broker) -> None:
         """Scenario: Unsupported capability fails before side effects."""
-        if broker.capabilities.fractional_shares:
-            pytest.skip("this adapter supports fractional shares")
+        caps = broker.capabilities
+        if caps.fractional_shares or caps.fractional_orders:
+            pytest.skip("this adapter supports fractional orders")
         before = len(broker.fills())
         with pytest.raises(Exception, match=r"(?i)fraction|whole"):
             broker.submit_order(OrderRequest("conf-frac", "AAPL", "buy", 1.5))
@@ -96,3 +98,19 @@ class BrokerConformance:
         order = broker.submit_order(OrderRequest("conf-cancel", "MSFT", "buy", 1.0))
         cancelled = broker.cancel_order(order.id)
         assert cancelled.id == order.id and cancelled.status == "filled"  # already done
+
+    def test_resting_limit_is_listed_replaced_and_cancelled(self, broker: Broker) -> None:
+        """Scenario: OT16 Cancel an open order (on every adapter, 0032)."""
+        price = broker.quotes(["MSFT"])["MSFT"].price
+        rest = broker.submit_order(
+            OrderRequest("conf-rest", "MSFT", "buy", 1.0, order_type="limit", limit_price=price - 5)
+        )
+        assert rest.status in ("new", "accepted") and rest.filled_quantity == 0.0
+        assert rest.order_type == "limit" and rest.limit_price == price - 5
+        assert [o.id for o in broker.open_orders()] == [rest.id]
+        moved = broker.replace_order(rest.id, ReplaceRequest("conf-rest-2", limit_price=price - 4))
+        assert moved.id != rest.id and moved.client_order_id == "conf-rest-2"
+        assert broker.get_order(rest.id).status == "cancelled"  # type: ignore[union-attr]
+        assert [o.id for o in broker.open_orders()] == [moved.id]
+        assert broker.cancel_order(moved.id).status == "cancelled"
+        assert broker.open_orders() == [] and broker.fills() == []

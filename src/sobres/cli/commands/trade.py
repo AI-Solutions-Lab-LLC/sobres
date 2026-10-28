@@ -8,6 +8,11 @@ reconciles open and unresolved orders. ``execute`` and ``close`` are terminal
 commands: over HTTP they refuse before anything happens. Paper is the default;
 live needs the environment setting, the enablement setting, ``--live`` and a
 typed confirmation of the account id.
+
+0032 adds single orders of every type the broker port declares (``order``), the
+broker's open orders (``open-orders``), ``replace`` and ``cancel``, and limit
+orders for ``preview``/``execute``/``close``. The order rules are the model
+validators of the parameter models, delegating to ``core.orders``.
 """
 
 from __future__ import annotations
@@ -15,11 +20,12 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import UTC, datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from sobres.cli.context import Context
+from sobres.core import orders as od
 from sobres.core import trading as tr
 from sobres.core.errors import ConfigurationError, StorageConflictError, UsageError
 from sobres.data.brokers.base import (
@@ -30,6 +36,7 @@ from sobres.data.brokers.base import (
     BrokerPosition,
     Fill,
     OrderRequest,
+    ReplaceRequest,
     SubmissionUnresolvedError,
 )
 from sobres.data.storage.base import TradeFill, TradeIntent, TradeOrder, TradeRepository
@@ -38,6 +45,11 @@ from sobres.results import RecordsResult, Result
 from sobres.settings import ALPACA_ENVIRONMENT, TRADING_LIVE_ENABLED
 
 NOT_ATOMIC = "a multi-order plan is not atomic: every order carries its own broker state"
+
+OrderType = Literal["market", "limit", "stop", "stop_limit", "trailing_stop"]
+OrderClass = Literal["simple", "bracket", "oco", "oto"]
+TimeInForce = Literal["day", "gtc", "opg", "cls", "ioc", "fok"]
+PlanOrderType = Literal["market", "limit"]
 
 
 class TradeReport(Result):
@@ -143,6 +155,15 @@ def _snapshot(
     return account, positions, snaps
 
 
+def _limits(plan: tr.OrderPlan, p: PreviewParams) -> dict[str, float]:
+    """Each order's limit price, ``--limit-offset-bps`` through its quote (empty for market)."""
+    if p.type != "limit" or p.limit_offset_bps is None:
+        return {}
+    return {
+        o.symbol: od.offset_limit_price(o.price, o.side, p.limit_offset_bps) for o in plan.orders
+    }
+
+
 def _build_plan(
     p: PreviewParams, ctx: Context, broker: Broker
 ) -> tuple[tr.OrderPlan, BrokerAccount, str, dict[str, float]]:
@@ -160,13 +181,18 @@ def _build_plan(
         now=account.as_of,
     )
     fingerprint = plan.fingerprint(
-        account_id=account.id, environment=account.environment, broker=broker.name
+        account_id=account.id,
+        environment=account.environment,
+        broker=broker.name,
+        limits=_limits(plan, p),
     )
     return plan, account, fingerprint, weights
 
 
-def _plan_rows(plan: tr.OrderPlan, held: dict[str, float]) -> list[dict[str, Any]]:
-    return [
+def _plan_rows(
+    plan: tr.OrderPlan, held: dict[str, float], limits: dict[str, float] | None = None
+) -> list[dict[str, Any]]:
+    rows = [
         {
             "symbol": o.symbol,
             "side": o.side,
@@ -180,6 +206,10 @@ def _plan_rows(plan: tr.OrderPlan, held: dict[str, float]) -> list[dict[str, Any
         }
         for o in plan.orders
     ]
+    if limits:
+        for row in rows:
+            row["limit_price"] = limits[str(row["symbol"])]
+    return rows
 
 
 PLAN_COLUMNS = [
@@ -209,6 +239,28 @@ class PreviewParams(Params):
         default=None, description="Use the weights of this saved optimization run instead."
     )
     live: bool = Field(default=False, description="Address the live account (gated).")
+    type: PlanOrderType = Field(
+        default="market", description="Order type for every order of the plan."
+    )
+    limit_offset_bps: float | None = Field(
+        default=None,
+        ge=0,
+        description="With --type limit: each limit sits this many basis points through its "
+        "quote (above to buy, below to sell).",
+    )
+
+    @model_validator(mode="after")
+    def _limit_needs_offset(self) -> PreviewParams:
+        if self.type == "limit" and self.limit_offset_bps is None:
+            raise ValueError("--type limit needs --limit-offset-bps (0 = at the quote)")
+        if self.type == "market" and self.limit_offset_bps is not None:
+            raise ValueError("--limit-offset-bps needs --type limit")
+        return self
+
+    def order_flags(self) -> str:
+        if self.type == "limit":
+            return f" --type limit --limit-offset-bps {self.limit_offset_bps:g}"
+        return ""
 
 
 class PlanResult(TradeReport, RecordsResult):
@@ -222,6 +274,7 @@ class PlanResult(TradeReport, RecordsResult):
         "held": "value",
         "resulting_weight": "weight",
         "drift": "weight",
+        "limit_price": "price",
     }
     plan_hash: str
     broker: str
@@ -271,9 +324,10 @@ def preview(p: PreviewParams, ctx: Context) -> PlanResult:
     held = {x.symbol: x.quantity for x in broker.positions()}
     live_flag = " --live" if p.live else ""
     run_flag = f" --run {p.run}" if p.run else ""
+    limits = _limits(plan, p)
     return PlanResult(
-        rows=_plan_rows(plan, held),
-        columns=PLAN_COLUMNS,
+        rows=_plan_rows(plan, held, limits),
+        columns=[*PLAN_COLUMNS, "limit_price"] if limits else PLAN_COLUMNS,
         plan_hash=fingerprint,
         broker=broker.name,
         environment=account.environment,
@@ -292,7 +346,7 @@ def preview(p: PreviewParams, ctx: Context) -> PlanResult:
         run_id=p.run,
         next_step=(
             f"sobres trade execute {p.portfolio} --budget {p.budget:g} --plan {fingerprint}"
-            f"{run_flag}{live_flag}"
+            f"{run_flag}{p.order_flags()}{live_flag}"
         ),
     )
 
@@ -363,12 +417,21 @@ def _order_row(order: TradeOrder) -> dict[str, Any]:
 
 
 def _submit_all(
-    ctx: Context, broker: Broker, intent: TradeIntent, orders: list[TradeOrder]
+    ctx: Context,
+    broker: Broker,
+    intent: TradeIntent,
+    orders: list[TradeOrder],
+    requests: dict[str, OrderRequest] | None = None,
 ) -> list[TradeOrder]:
     trades = ctx.storage.trades
     out: list[TradeOrder] = []
     for order in orders:
-        request = OrderRequest(order.id, order.symbol, order.side, order.quantity)  # type: ignore[arg-type]
+        request = (requests or {}).get(order.id) or OrderRequest(
+            order.id,
+            order.symbol,
+            order.side,  # type: ignore[arg-type]
+            order.quantity,
+        )
         try:
             answer = broker.submit_order(request)
         except SubmissionUnresolvedError as exc:
@@ -430,11 +493,17 @@ def execute(p: ExecuteParams, ctx: Context) -> ExecutionResult:
         )
     _confirm_live(ctx, account, p.yes)
     if account.environment != "live" and not p.yes:
-        summary = ", ".join(f"{o.side} {o.quantity:g} {o.symbol}" for o in plan.orders)
+        priced = _limits(plan, p)
+        summary = ", ".join(
+            f"{o.side} {o.quantity:g} {o.symbol}"
+            + (f" limit {priced[o.symbol]:g}" if o.symbol in priced else "")
+            for o in plan.orders
+        )
         if not ctx.ask_confirm(
             f"Submit to the {account.environment} account {account.id}: {summary}?"
         ):
             raise UsageError("execution cancelled", hint="pass --yes to skip the prompt")
+    limits = _limits(plan, p)
     intent = TradeIntent(
         id=uuid.uuid4().hex[:12],
         kind="rebalance",
@@ -444,7 +513,8 @@ def execute(p: ExecuteParams, ctx: Context) -> ExecutionResult:
         plan_hash=fingerprint,
         plan={
             "budget": plan.budget,
-            "orders": _plan_rows(plan, {}),
+            "order_type": p.type,
+            "orders": _plan_rows(plan, {}, limits),
             "residual_cash": plan.residual_cash,
             "quotes_as_of": plan.quotes_as_of.isoformat(),
         },
@@ -467,7 +537,19 @@ def execute(p: ExecuteParams, ctx: Context) -> ExecutionResult:
         )
         for i, o in enumerate(plan.orders, start=1)
     ]
-    done = _submit_all(ctx, broker, intent, orders)
+    requests = {
+        o.id: OrderRequest(
+            o.id,
+            o.symbol,
+            o.side,  # type: ignore[arg-type]
+            o.quantity,
+            order_type="limit",
+            limit_price=limits[o.symbol],
+        )
+        for o in orders
+        if o.symbol in limits
+    }
+    done = _submit_all(ctx, broker, intent, orders, requests)
     _pull_fills(ctx, broker)
     return ExecutionResult(
         rows=[_order_row(o) for o in done],
@@ -795,6 +877,18 @@ class CloseParams(Params):
     )
     live: bool = Field(default=False, description="Address the live account (gated).")
     yes: bool = Field(default=False, description="Skip the confirmation prompt (paper only).")
+    type: PlanOrderType = Field(default="market", description="Order type of the closing sell.")
+    limit_price: float | None = Field(
+        default=None, gt=0, description="Limit price of the closing sell (with --type limit)."
+    )
+
+    @model_validator(mode="after")
+    def _limit_needs_price(self) -> CloseParams:
+        if self.type == "limit" and self.limit_price is None:
+            raise ValueError("--type limit needs --limit-price")
+        if self.type == "market" and self.limit_price is not None:
+            raise ValueError("--limit-price needs --type limit")
+        return self
 
 
 @register(
@@ -840,11 +934,15 @@ def close(p: CloseParams, ctx: Context) -> ExecutionResult:
         fractional=broker.capabilities.fractional_shares,
     )
     fingerprint = plan.fingerprint(
-        account_id=account.id, environment=account.environment, broker=broker.name
+        account_id=account.id,
+        environment=account.environment,
+        broker=broker.name,
+        limits={p.symbol: p.limit_price} if p.limit_price is not None else None,
     )
+    limit = f", limit {p.limit_price:g}" if p.limit_price is not None else ", market"
     ctx.note(
         f"close {p.symbol}: sell {quantity:g} @ {quote.price:.2f} "
-        f"(quote {quote.as_of.isoformat()}) ≈ {quantity * quote.price:,.2f} "
+        f"(quote {quote.as_of.isoformat()}{limit}) ≈ {quantity * quote.price:,.2f} "
         f"{account.currency} on the {account.environment} account"
     )
     _confirm_live(ctx, account, p.yes)
@@ -859,7 +957,13 @@ def close(p: CloseParams, ctx: Context) -> ExecutionResult:
         account_id=account.id,
         environment=account.environment,
         plan_hash=fingerprint,
-        plan={"symbol": p.symbol, "quantity": quantity, "price": quote.price},
+        plan={
+            "symbol": p.symbol,
+            "quantity": quantity,
+            "price": quote.price,
+            "order_type": p.type,
+            "limit_price": p.limit_price,
+        },
     )
     try:
         intent = trades.save_intent(intent)
@@ -877,7 +981,15 @@ def close(p: CloseParams, ctx: Context) -> ExecutionResult:
             quantity=float(quantity),
         )
     )
-    done = _submit_all(ctx, broker, intent, [order])
+    request = OrderRequest(
+        order.id,
+        p.symbol,
+        "sell",
+        float(quantity),
+        order_type=p.type,
+        limit_price=p.limit_price,
+    )
+    done = _submit_all(ctx, broker, intent, [order], {order.id: request})
     _pull_fills(ctx, broker)
     return ExecutionResult(
         rows=[_order_row(o) for o in done],
@@ -889,4 +1001,514 @@ def close(p: CloseParams, ctx: Context) -> ExecutionResult:
         submitted=sum(1 for o in done if o.status not in ("unresolved", "rejected")),
         unresolved=sum(1 for o in done if o.status == "unresolved"),
         rejected=sum(1 for o in done if o.status == "rejected"),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# trade order / open-orders / replace / cancel (0032)
+# --------------------------------------------------------------------------- #
+
+
+class OrderParams(Params):
+    symbol: Ticker = positional(
+        description="Stock or ETF symbol, or an OCC option symbol (DXCM261120C00090000)."
+    )
+    side: Literal["buy", "sell"] = Field(description="buy or sell.")
+    qty: float | None = Field(
+        default=None, gt=0, description="Shares, or whole contracts for an option."
+    )
+    notional: float | None = Field(
+        default=None, gt=0, description="Dollar amount instead of --qty (stock market/day only)."
+    )
+    type: OrderType = Field(
+        default="limit", description="Order type; market only when asked for by name."
+    )
+    limit_price: float | None = Field(default=None, gt=0, description="For limit and stop_limit.")
+    stop_price: float | None = Field(default=None, gt=0, description="For stop and stop_limit.")
+    trail_price: float | None = Field(
+        default=None, gt=0, description="trailing_stop: dollars from the high-water mark."
+    )
+    trail_percent: float | None = Field(
+        default=None, gt=0, description="trailing_stop: percent from the high-water mark."
+    )
+    time_in_force: TimeInForce = Field(default="day", description="Time in force.")
+    extended_hours: bool = Field(
+        default=False, description="Also work pre-market and after hours (limit, day or gtc)."
+    )
+    order_class: OrderClass = Field(default="simple", description="simple, bracket, oco or oto.")
+    take_profit: float | None = Field(
+        default=None, gt=0, description="bracket/oco/oto: the take-profit limit price."
+    )
+    stop_loss: float | None = Field(
+        default=None, gt=0, description="bracket/oco/oto: the stop-loss stop price."
+    )
+    stop_loss_limit: float | None = Field(
+        default=None, gt=0, description="Makes the stop-loss leg a stop-limit at this price."
+    )
+    client_order_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Your own unique order id (default: generated).",
+    )
+    live: bool = Field(default=False, description="Address the live account (gated).")
+    yes: bool = Field(default=False, description="Skip the confirmation prompt (paper only).")
+
+    def spec(self) -> od.OrderSpec:
+        return od.OrderSpec(
+            symbol=self.symbol,
+            side=self.side,
+            type=self.type,
+            time_in_force=self.time_in_force,
+            qty=self.qty,
+            notional=self.notional,
+            limit_price=self.limit_price,
+            stop_price=self.stop_price,
+            trail_price=self.trail_price,
+            trail_percent=self.trail_percent,
+            extended_hours=self.extended_hours,
+            order_class=self.order_class,
+            take_profit=self.take_profit,
+            stop_loss=self.stop_loss,
+            stop_loss_limit=self.stop_loss_limit,
+        )
+
+    @model_validator(mode="after")
+    def _order_rules(self) -> OrderParams:
+        problems = od.order_problems(self.spec())
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+def _capability_problems(broker: Broker, spec: od.OrderSpec) -> list[str]:
+    caps = broker.capabilities
+    out = []
+    if spec.type not in caps.order_types:
+        out.append(f"{broker.name} takes {', '.join(caps.order_types)} orders, not {spec.type}")
+    if spec.time_in_force not in caps.time_in_force:
+        out.append(f"{broker.name} does not take time in force {spec.time_in_force}")
+    if spec.order_class not in caps.order_classes:
+        out.append(f"{broker.name} does not take {spec.order_class} orders")
+    if spec.is_option and not caps.options:
+        out.append(f"{broker.name} does not trade options here")
+    fractional = spec.notional is not None or spec.fractional
+    if fractional and not (caps.fractional_orders or caps.fractional_shares):
+        out.append(f"{broker.name} takes whole shares only")
+    return out
+
+
+def _describe(spec: od.OrderSpec) -> str:
+    size = f"${spec.notional:,.2f} of" if spec.notional is not None else f"{spec.qty:g}"
+    parts = [f"{spec.side} {size} {spec.symbol}", spec.type.replace("_", "-")]
+    if spec.limit_price is not None:
+        parts.append(f"limit {spec.limit_price:g}")
+    if spec.stop_price is not None:
+        parts.append(f"stop {spec.stop_price:g}")
+    if spec.trail_price is not None:
+        parts.append(f"trail ${spec.trail_price:g}")
+    if spec.trail_percent is not None:
+        parts.append(f"trail {spec.trail_percent:g}%")
+    parts.append(spec.time_in_force)
+    if spec.extended_hours:
+        parts.append("extended hours")
+    if spec.order_class != "simple":
+        legs = []
+        if spec.take_profit is not None:
+            legs.append(f"take-profit {spec.take_profit:g}")
+        if spec.stop_loss is not None:
+            sl = f"stop-loss {spec.stop_loss:g}"
+            if spec.stop_loss_limit is not None:
+                sl += f" limit {spec.stop_loss_limit:g}"
+            legs.append(sl)
+        parts.append(f"{spec.order_class} ({', '.join(legs)})")
+    return ", ".join(parts)
+
+
+@register(
+    "trade.order",
+    "Preview, confirm and submit one order of any type, class and time in force: stocks, "
+    "ETFs and single-leg options.",
+    result=ExecutionResult,
+    example="trade order AAPL --side buy --qty 1 --limit-price 99.5",
+)
+def order(p: OrderParams, ctx: Context) -> ExecutionResult:
+    _terminal_only(ctx, "trade order")
+    spec = p.spec()
+    broker = _broker(ctx, p.live)
+    problems = _capability_problems(broker, spec)
+    if problems:
+        raise UsageError("; ".join(problems), hint="nothing was submitted")
+    account = broker.account()
+    mult = od.OPTION_MULTIPLIER if spec.is_option else 1
+    reference = spec.limit_price or spec.stop_price or spec.take_profit
+    quote_note = ""
+    if not spec.is_option:
+        quote = broker.quotes([p.symbol])[p.symbol]
+        reference = reference or quote.price
+        quote_note = f"; last {quote.price:.2f} at {quote.as_of.isoformat()}"
+    if spec.notional is not None:
+        estimate = f"{spec.notional:,.2f} {account.currency}"
+    elif reference is not None and spec.qty is not None:
+        estimate = f"≈ {spec.qty * reference * mult:,.2f} {account.currency}"
+    else:
+        estimate = "no price estimate (market option order)"
+    ctx.note(
+        f"order: {_describe(spec)} ({estimate}{quote_note}) on the {account.environment} "
+        f"account {account.id}"
+    )
+    _confirm_live(ctx, account, p.yes)
+    question = f"Submit this order to the {account.environment} account?"
+    if account.environment != "live" and not p.yes and not ctx.ask_confirm(question):
+        raise UsageError("order cancelled", hint="pass --yes to skip the prompt")
+    intent_id = uuid.uuid4().hex[:12]
+    client_id = p.client_order_id or f"sobres-{intent_id}-01"
+    doc = {k: v for k, v in spec.__dict__.items() if v is not None}
+    doc["client_order_id"] = client_id
+    key = f"{account.id}|{account.environment}|{broker.name}|{client_id}"
+    trades = ctx.storage.trades
+    if any(o.id == client_id for o in trades.list_orders(limit=10000)):
+        raise UsageError(f"client order id {client_id} was already used")
+    try:
+        intent = trades.save_intent(
+            TradeIntent(
+                id=intent_id,
+                kind="order",
+                broker=broker.name,
+                account_id=account.id,
+                environment=account.environment,
+                plan_hash=hashlib.sha256(key.encode("utf-8")).hexdigest()[:12],
+                plan=doc,
+            )
+        )
+    except StorageConflictError:
+        raise UsageError(f"client order id {client_id} was already confirmed") from None
+    saved = trades.save_order(
+        TradeOrder(
+            id=client_id,
+            intent_id=intent.id,
+            symbol=p.symbol,
+            side=p.side,
+            quantity=float(p.qty or 0.0),
+        )
+    )
+    request = OrderRequest(
+        client_id,
+        p.symbol,
+        p.side,
+        float(p.qty or 0.0),
+        order_type=p.type,
+        time_in_force=p.time_in_force,
+        limit_price=p.limit_price,
+        stop_price=p.stop_price,
+        trail_price=p.trail_price,
+        trail_percent=p.trail_percent,
+        notional=p.notional,
+        extended_hours=p.extended_hours,
+        order_class=p.order_class,
+        take_profit=p.take_profit,
+        stop_loss=p.stop_loss,
+        stop_loss_limit=p.stop_loss_limit,
+    )
+    done = _submit_all(ctx, broker, intent, [saved], {client_id: request})
+    if p.notional is not None and done[0].broker_order_id:
+        answer = broker.get_order(done[0].broker_order_id)
+        if answer is not None and answer.quantity:
+            done = [trades.update_order(client_id, quantity=answer.quantity)]
+    _pull_fills(ctx, broker)
+    return ExecutionResult(
+        rows=[_order_row(o) for o in done],
+        columns=EXECUTION_COLUMNS,
+        intent_id=intent.id,
+        plan_hash=intent.plan_hash,
+        environment=account.environment,
+        account_id=account.id,
+        submitted=sum(1 for o in done if o.status not in ("unresolved", "rejected")),
+        unresolved=sum(1 for o in done if o.status == "unresolved"),
+        rejected=sum(1 for o in done if o.status == "rejected"),
+    )
+
+
+class OpenOrdersParams(Params):
+    live: bool = Field(default=False, description="Address the live account (gated).")
+
+
+class OpenOrdersResult(TradeReport, RecordsResult):
+    column_kinds: ClassVar[dict[str, str]] = {
+        "symbol": "text",
+        "side": "text",
+        "type": "text",
+        "time_in_force": "text",
+        "status": "text",
+        "order_id": "text",
+        "broker_order_id": "text",
+        "origin": "text",
+        "quantity": "value",
+        "filled_quantity": "value",
+        "limit_price": "price",
+        "stop_price": "price",
+    }
+    environment: str
+    account_id: str
+
+    def header_lines(self) -> list[str]:
+        return [
+            f"{len(self.rows)} open orders at the broker on the {self.environment} account "
+            f"{self.account_id} (no order was placed)",
+            *super().header_lines(),
+        ]
+
+
+OPEN_ORDER_COLUMNS = [
+    "symbol",
+    "side",
+    "type",
+    "time_in_force",
+    "quantity",
+    "filled_quantity",
+    "limit_price",
+    "stop_price",
+    "status",
+    "order_id",
+    "broker_order_id",
+    "origin",
+]
+
+
+@register(
+    "trade.open_orders",
+    "Orders the broker still holds open, whoever placed them; reads never place orders.",
+    result=OpenOrdersResult,
+    example="trade open-orders",
+)
+def open_orders(p: OpenOrdersParams, ctx: Context) -> OpenOrdersResult:
+    broker = _broker(ctx, p.live)
+    account = broker.account()
+    ours = {o.id for o in ctx.storage.trades.list_orders(limit=10000)}
+    rows = [
+        {
+            "symbol": o.symbol,
+            "side": o.side,
+            "type": o.order_type,
+            "time_in_force": o.time_in_force,
+            "quantity": o.quantity,
+            "filled_quantity": o.filled_quantity,
+            "limit_price": o.limit_price,
+            "stop_price": o.stop_price,
+            "status": o.status,
+            "order_id": o.client_order_id,
+            "broker_order_id": o.id,
+            "origin": "sobres" if o.client_order_id in ours else "external",
+        }
+        for o in broker.open_orders()
+    ]
+    return OpenOrdersResult(
+        rows=rows,
+        columns=OPEN_ORDER_COLUMNS,
+        environment=account.environment,
+        account_id=account.id,
+    )
+
+
+def _resolve_order(ctx: Context, broker: Broker, ref: str) -> tuple[TradeOrder | None, BrokerOrder]:
+    """A recorded order by Sobres id or broker id, else a broker id; must exist at the broker."""
+    recorded = next(
+        (
+            o
+            for o in ctx.storage.trades.list_orders(limit=10000)
+            if ref in (o.id, o.broker_order_id)
+        ),
+        None,
+    )
+    broker_id = recorded.broker_order_id if recorded and recorded.broker_order_id else ref
+    current = broker.get_order(broker_id)
+    if current is None and recorded is not None:
+        current = broker.find_order(recorded.id)
+    if current is None:
+        raise UsageError(f"no order {ref} at the broker", hint="run: sobres trade open-orders")
+    return recorded, current
+
+
+class ReplaceParams(Params):
+    order: str = positional(description="Order to replace: Sobres order id or broker order id.")
+    qty: float | None = Field(default=None, gt=0, description="New quantity.")
+    limit_price: float | None = Field(default=None, gt=0, description="New limit price.")
+    stop_price: float | None = Field(default=None, gt=0, description="New stop price.")
+    trail: float | None = Field(
+        default=None, gt=0, description="New trail (price or percent, as the order was placed)."
+    )
+    time_in_force: TimeInForce | None = Field(default=None, description="New time in force.")
+    client_order_id: str | None = Field(
+        default=None, min_length=1, max_length=128, description="Id for the replacing order."
+    )
+    live: bool = Field(default=False, description="Address the live account (gated).")
+    yes: bool = Field(default=False, description="Skip the confirmation prompt (paper only).")
+
+    @model_validator(mode="after")
+    def _something_changes(self) -> ReplaceParams:
+        problems = od.replace_problems(
+            qty=self.qty,
+            limit_price=self.limit_price,
+            stop_price=self.stop_price,
+            trail=self.trail,
+            time_in_force=self.time_in_force,
+        )
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+@register(
+    "trade.replace",
+    "Preview, confirm and replace an open order's quantity, prices, trail or time in force.",
+    result=ExecutionResult,
+    example="trade replace sobres-1a2b3c4d5e6f-01 --limit-price 3.5",
+)
+def replace_(p: ReplaceParams, ctx: Context) -> ExecutionResult:
+    _terminal_only(ctx, "trade replace")
+    broker = _broker(ctx, p.live)
+    account = broker.account()
+    recorded, current = _resolve_order(ctx, broker, p.order)
+    if current.terminal:
+        raise UsageError(f"order {p.order} is {current.status}; only an open order is replaced")
+    if current.raw.get("notional") not in (None, ""):
+        raise UsageError(
+            "a notional order cannot be replaced", hint="cancel it and place a new order"
+        )
+    changes = {
+        k: v
+        for k, v in {
+            "qty": p.qty,
+            "limit_price": p.limit_price,
+            "stop_price": p.stop_price,
+            "trail": p.trail,
+            "time_in_force": p.time_in_force,
+        }.items()
+        if v is not None
+    }
+    ctx.note(
+        f"replace {current.side} {current.quantity:g} {current.symbol} {current.order_type} "
+        f"({current.status}) with " + ", ".join(f"{k} {v}" for k, v in changes.items())
+    )
+    _confirm_live(ctx, account, p.yes)
+    question = f"Replace this order on the {account.environment} account?"
+    if account.environment != "live" and not p.yes and not ctx.ask_confirm(question):
+        raise UsageError("replace cancelled", hint="pass --yes to skip the prompt")
+    trades = ctx.storage.trades
+    intent_id = uuid.uuid4().hex[:12]
+    client_id = p.client_order_id or f"sobres-{intent_id}-01"
+    intent = trades.save_intent(
+        TradeIntent(
+            id=intent_id,
+            kind="replace",
+            broker=broker.name,
+            account_id=account.id,
+            environment=account.environment,
+            plan_hash=hashlib.sha256(f"{current.id}|{client_id}".encode()).hexdigest()[:12],
+            plan={"replaces": current.id, "changes": changes, "client_order_id": client_id},
+        )
+    )
+    new = trades.save_order(
+        TradeOrder(
+            id=client_id,
+            intent_id=intent.id,
+            symbol=current.symbol,
+            side=current.side,
+            quantity=float(p.qty if p.qty is not None else current.quantity),
+        )
+    )
+    request = ReplaceRequest(
+        client_id, p.qty, p.limit_price, p.stop_price, p.trail, p.time_in_force
+    )
+    rows: list[TradeOrder] = []
+    try:
+        answer = broker.replace_order(current.id, request)
+    except UsageError as exc:
+        rows.append(trades.update_order(new.id, status="rejected", raw={"reason": exc.message}))
+    except (TimeoutError, SubmissionUnresolvedError) as exc:
+        reason = getattr(exc, "reason", None) or str(exc)
+        rows.append(
+            trades.update_order(
+                new.id, status="unresolved", submitted_at=datetime.now(UTC), raw={"reason": reason}
+            )
+        )
+    else:
+        rows.append(_apply_broker_order(trades, new.id, answer))
+    trades.update_intent(intent.id, state="submitted")
+    if recorded is not None:
+        after = broker.get_order(current.id)
+        if after is not None:
+            rows.insert(0, _apply_broker_order(trades, recorded.id, after))
+    _pull_fills(ctx, broker)
+    return ExecutionResult(
+        rows=[_order_row(o) for o in rows],
+        columns=EXECUTION_COLUMNS,
+        intent_id=intent.id,
+        plan_hash=intent.plan_hash,
+        environment=account.environment,
+        account_id=account.id,
+        submitted=sum(1 for o in rows[-1:] if o.status not in ("unresolved", "rejected")),
+        unresolved=sum(1 for o in rows[-1:] if o.status == "unresolved"),
+        rejected=sum(1 for o in rows[-1:] if o.status == "rejected"),
+    )
+
+
+class CancelParams(Params):
+    order: str = positional(description="Order to cancel: Sobres order id or broker order id.")
+    live: bool = Field(default=False, description="Address the live account (gated).")
+    yes: bool = Field(default=False, description="Skip the confirmation prompt (paper only).")
+
+
+class CancelResult(TradeReport, RecordsResult):
+    column_kinds: ClassVar[dict[str, str]] = ExecutionResult.column_kinds
+    environment: str
+    account_id: str
+
+    def header_lines(self) -> list[str]:
+        status = self.rows[0]["status"] if self.rows else "unknown"
+        return [
+            f"cancel on the {self.environment} account {self.account_id}: the broker now "
+            f"reports {status}",
+            *super().header_lines(),
+        ]
+
+
+@register(
+    "trade.cancel",
+    "Confirm and cancel an open order; the broker's answer is recorded as observed.",
+    result=CancelResult,
+    example="trade cancel sobres-1a2b3c4d5e6f-01 --yes",
+)
+def cancel(p: CancelParams, ctx: Context) -> CancelResult:
+    _terminal_only(ctx, "trade cancel")
+    broker = _broker(ctx, p.live)
+    account = broker.account()
+    recorded, current = _resolve_order(ctx, broker, p.order)
+    ctx.note(
+        f"cancel {current.side} {current.quantity:g} {current.symbol} {current.order_type} "
+        f"({current.status}, broker id {current.id})"
+    )
+    _confirm_live(ctx, account, p.yes)
+    question = f"Cancel this order on the {account.environment} account?"
+    if account.environment != "live" and not p.yes and not ctx.ask_confirm(question):
+        raise UsageError("cancel not sent", hint="pass --yes to skip the prompt")
+    answer = broker.cancel_order(current.id)
+    if recorded is not None:
+        row = _order_row(_apply_broker_order(ctx.storage.trades, recorded.id, answer))
+    else:
+        row = {
+            "symbol": answer.symbol,
+            "side": answer.side,
+            "quantity": answer.quantity,
+            "status": answer.status,
+            "filled_quantity": answer.filled_quantity,
+            "filled_avg_price": answer.filled_avg_price,
+            "order_id": answer.client_order_id,
+            "broker_order_id": answer.id,
+        }
+    return CancelResult(
+        rows=[row],
+        columns=EXECUTION_COLUMNS,
+        environment=account.environment,
+        account_id=account.id,
     )

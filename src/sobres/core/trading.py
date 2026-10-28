@@ -84,9 +84,20 @@ class OrderPlan:
     def sell_notional(self) -> float:
         return sum(o.notional for o in self.orders if o.side == "sell")
 
-    def fingerprint(self, *, account_id: str, environment: str, broker: str) -> str:
-        """A stable hash of what would be submitted; a changed quote changes it."""
-        doc = {
+    def fingerprint(
+        self,
+        *,
+        account_id: str,
+        environment: str,
+        broker: str,
+        limits: Mapping[str, float] | None = None,
+    ) -> str:
+        """A stable hash of what would be submitted; a changed quote changes it.
+
+        ``limits`` (symbol -> limit price, 0032) enters only for a limit plan, so a
+        market plan hashes as it always did.
+        """
+        doc: dict[str, object] = {
             "account": account_id,
             "environment": environment,
             "broker": broker,
@@ -97,6 +108,8 @@ class OrderPlan:
             ],
             "quotes_as_of": self.quotes_as_of.isoformat(),
         }
+        if limits:
+            doc["limits"] = {k: round(v, 6) for k, v in sorted(limits.items())}
         text = json.dumps(doc, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
