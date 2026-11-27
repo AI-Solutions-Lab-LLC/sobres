@@ -3,9 +3,13 @@
 # here without a reason in the heading above it.
 
 # Not secrets: sentinel strings the tests use in place of an API key
+# The same line can be reported under two commits (the branch commit and the commit
+# that reached main), so both fingerprints are listed.
+13b0a13ba8317d477cc71ad010a8a76c0d5420c9:tests/conftest.py:generic-api-key:31
 2ec3f72860095d5a86e4bbadda956020d6d6f4eb:tests/cli/test_options.py:generic-api-key:784
 32bfeb793f2bab36a0c872b242dccaa93fb62ea3:tests/data/massive_transport.py:generic-api-key:12
 452ca42e941b57e7c5757c71c6f3e016a992a226:tests/data/test_massive.py:generic-api-key:13
 5a6113cd6c9badfb450409876808c7daf3a7c47c:tests/conftest.py:generic-api-key:31
+7cb58c0f578078b836bc9e4641ee666f762e2689:tests/data/test_massive.py:generic-api-key:13
 919451d0bf18f0290f7fae68bb03b60424340afb:tests/cli/test_options.py:generic-api-key:784
 b9792d72dad7217f7bb642c0c90a668afc501087:tests/conftest.py:generic-api-key:31
