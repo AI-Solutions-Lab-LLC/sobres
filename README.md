@@ -1,11 +1,12 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="sobres: test a portfolio, a strategy or a retirement plan on real data" width="100%">
+  <img src="https://raw.githubusercontent.com/AI-Solutions-Lab-LLC/sobres/main/docs/assets/banner.svg" alt="sobres: test a portfolio, a strategy or a retirement plan on real data" width="100%">
 </p>
 
 **Lets individual investors test a portfolio, a strategy or a retirement plan on real market data and check whether the result holds up out of sample.**
 
 [![CI](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/ci.yml/badge.svg)](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/ci.yml)
 [![Release](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/release.yml/badge.svg)](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/release.yml)
+[![CodeQL](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/codeql.yml/badge.svg)](https://github.com/AI-Solutions-Lab-LLC/sobres/actions/workflows/codeql.yml)
 [![PyPI](https://img.shields.io/pypi/v/sobres.svg)](https://pypi.org/project/sobres/)
 [![Python](https://img.shields.io/pypi/pyversions/sobres.svg)](https://pypi.org/project/sobres/)
 [![License](https://img.shields.io/github/license/AI-Solutions-Lab-LLC/sobres)](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/LICENSE)
@@ -27,14 +28,13 @@ It is for research and education, not investment advice.
 | Know whether an optimizer works on new data | A walk-forward backtest that re-solves at each rebalance using only earlier prices |
 | Tell alpha from factor exposure | CAPM and Fama-French 3 or 5 factor regressions, with momentum, and the alpha they leave |
 | Find out when you can retire | Your financial independence number, years to get there, and a Monte Carlo success probability, plus house, car and education savings goals |
-| Test a trading rule without fooling yourself | Named strategies replayed over history with leakage guards, a spread of outcomes from the 5th to the 95th percentile, and the sample size needed to trust the edge |
+| Test a trading rule without fooling yourself | Named strategies replayed in retrospective mode on current provider data (point-in-time history is not built yet), with leakage guards, a spread of outcomes from the 5th to the 95th percentile, and the sample size needed to trust the edge |
 | See what a foreign return was made of | The split of a return into company, currency and hedging effects, and goals restated at another country's price level |
 | Rehearse trades before real money | Whole-share orders sized from a saved portfolio and sent to a broker's paper account by default |
-| Work from a browser | A local web UI with the same commands as the CLI, started with `sobres open` |
 
 ## See it in action
 
-A retirement check from the command line (sobres 2.6.0, seed 7 so the run repeats; abridged):
+A retirement check from the command line (run on sobres 2.8.0, seed 7 so the run repeats; abridged and reformatted from the CSV the command prints when piped):
 
 ```text
 $ sobres plan retire --income 200000 --expenses 90000 --portfolio 400000 --seed 7
@@ -50,7 +50,7 @@ taxes are not modeled; every input is assumed after-tax
   p50_balance          2,109,524
 ```
 
-The rest of the commands, with runnable examples: [docs/QUICKSTARTS.md](docs/QUICKSTARTS.md).
+The rest of the commands, with runnable examples: [docs/QUICKSTARTS.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/QUICKSTARTS.md).
 
 ## Get started
 
@@ -62,7 +62,8 @@ sobres optimize markowitz --tickers AAPL MSFT NVDA JNJ XOM GLD --start 2015-01-0
 ```
 
 Prices, factors and exchange rates need no key. A free FRED key adds macro series and the live
-risk-free rate. More commands are in [For developers](#for-developers).
+risk-free rate. For the local web UI with the same commands, install `pip install "sobres[web]"`
+and run `sobres open`. More commands are in [For developers](#for-developers).
 
 ## How it works
 
@@ -90,14 +91,15 @@ uses a paper account by default and live use is gated; real-money verification i
 Shipped so far: data layer, portfolio optimization, factor analysis, goal planning, econometrics,
 exchange rates and PPP, saved state, web UI, Docker, backtesting harness and broker execution.
 Planned, not yet built: SEC filings intelligence (spec 0019) and Homebrew distribution. The
-[roadmap](docs/ROADMAP.md) and the milestone list in [For developers](#milestones-and-specs) link each spec.
+[roadmap](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/ROADMAP.md) and the milestone list in [For developers](#milestones-and-specs) link each spec.
 
 ## For developers
 
 ### Install and keys
 
+Install as in Get started, then:
+
 ```bash
-pip install sobres                      # or: pipx install sobres
 sobres init                             # FRED, Alpaca and Massive keys (hidden input)
 sobres doctor                           # every check tells you what's wrong and how to fix it
 sobres update                           # pull the newest release; your config, keys and data are kept
@@ -111,7 +113,7 @@ is skippable:
 |---|---|---|
 | FRED | Macro series and the live risk-free rate | https://fredaccount.stlouisfed.org/apikeys |
 | Alpaca (paper) | `sobres trade`, on simulated money by default | https://app.alpaca.markets/signup, then https://app.alpaca.markets/paper/dashboard/overview → API Keys |
-| Massive | Stocks and options data and the earnings calendar for the pre-earnings options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)) | https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
+| Massive | Stocks and options data and the earnings calendar for the pre-earnings options research ([0018](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0018-pre-earnings-options-poc)) | https://massive.com/dashboard/signup, then https://massive.com/dashboard/keys |
 
 Missed one? `sobres doctor` offers every key that is still unset; `sobres doctor
 --keys` re-enters them all.
@@ -119,14 +121,14 @@ Missed one? `sobres doctor` offers every key that is still unset; `sobres doctor
 To remove sobres completely, run `sobres uninstall` rather than `pip uninstall
 sobres`. pip removes only the package; `sobres uninstall` also deletes the config
 file holding your keys and the SQLite database, then runs pip for you
-(`--dry-run` lists what it would remove). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md#uninstall).
+(`--dry-run` lists what it would remove). Details: [docs/INSTALLATION.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/INSTALLATION.md#uninstall).
 
 Homebrew requires a separate formula/tap; PyPI publishing alone does not enable
 `brew install sobres`. Homebrew distribution is deferred.
 
 That is the onboarding path, and it stays three commands as the tool grows.
 `sobres doctor --fix` applies the safe repairs; `sobres upgrade` detects how you
-installed and runs the matching upgrade. `sobres open` starts the web UI and puts
+installed and runs the matching upgrade. `sobres open` (needs `sobres[web]`) starts the web UI and puts
 it in your browser, `sobres open doctor` goes straight to a view.
 
 Or for development:
@@ -144,35 +146,35 @@ pre-commit install                  # optional: run CI's checks before each comm
 
 ### Quickstarts
 
-Runnable walk-throughs for the data layer, optimization, factor analysis, goal planning, econometrics, named-strategy backtests, paper trading, exchange rates and PPP, saved state and the web UI are in [docs/QUICKSTARTS.md](docs/QUICKSTARTS.md).
+Runnable walk-throughs for the data layer, optimization, factor analysis, goal planning, econometrics, named-strategy backtests, paper trading, exchange rates and PPP, saved state and the web UI are in [docs/QUICKSTARTS.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/QUICKSTARTS.md).
 
 ### Milestones and specs
 
-**Start here: [`openspec/project.md`](openspec/project.md)** for the architecture, then
-the milestone plans in [`openspec/changes/`](openspec/changes/).
+**Start here: [`openspec/project.md`](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/openspec/project.md)** for the architecture, then
+the milestone plans in [`openspec/changes/`](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes).
 
 | # | Milestone | Ships | State |
 |---|---|---|---|
-| [0000](openspec/changes/0000-release-engineering/) | Release engineering | CI gate, version-gated PyPI publishing | Upload rehearsal/activation pending (#21) |
-| [0001](openspec/changes/0001-foundation-data-and-cli/) | Foundation | `init`/`doctor` onboarding, command registry, storage port, providers, currency, observability, `sobres data` | Done |
-| [0002](openspec/changes/0002-portfolio-optimization/) | **Portfolio optimization** | Returns, risk, Markowitz, frontier, backtest, risk parity | Done (R script re-run deferred; see `docs/allocation-lp-reference.md`) |
-| [0003](openspec/changes/0003-local-persistence/) | Local persistence | Saved portfolios, goals, run history, `sobres db` | Done |
-| [0004](openspec/changes/0004-web-ui/) | Web UI | FastAPI + React SPA derived from the registry, `sobres serve`, `sobres open` | Done (real-browser e2e tracked separately) |
-| [0005](openspec/changes/0005-docker-distribution/) | Docker | One image on Docker Hub, `sobres deploy` | Done |
-| [0006](openspec/changes/0006-landing-page/) | Landing page | Animated dark GitHub Pages site | Done, [live](https://ai-solutions-lab-llc.github.io/sobres/) |
-| [0007](openspec/changes/0007-equity-factor-analysis/) | Factor analysis | CAPM, Fama-French 3/5 + momentum | Done |
-| [0008](openspec/changes/0008-goal-planning/) | Goal planning | Retirement/FIRE, house, car, education, Monte Carlo | Done |
-| [0009](openspec/changes/0009-econometrics-forecasting/) | Econometrics | Joint VAR/BVAR price forecasts with held-out controls, GARCH volatility, stationarity diagnostics, robust regression | Done (elastic-net/boosted trees and the macro preset deferred) |
-| [0010](openspec/changes/0010-currency-and-ppp/) | Exchange rates & PPP | FX attribution, hedging, PPP-adjusted goals | Done |
-| [0011](openspec/changes/0011-rebrand-sobres/) | Rebrand | One name everywhere: `sobres` | Done (PyPI name reserved on first publish, #21) |
-| [0016](openspec/changes/0016-broker-execution/) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | Done (real-money verification is the owner's step, #22) |
-| [0018](openspec/changes/0018-pre-earnings-options-poc/) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | Implemented, except the real-history run (B6), which waits on the Massive data subscriptions |
-| [0030](openspec/changes/0030-backtesting-harness/) | Backtesting harness | Named strategies stored in SQLite with up to ten parameters, deterministic leakage-guarded replays, p5 to p95 outcomes, sample size and power, Optuna search with overfitting checks, markdown reports; every GICS sector in the options universe | 🚧 First slice implemented ([status](openspec/changes/0030-backtesting-harness/implementation-status.md)); sampling, report bundles and feasibility stops implemented; historical data and portfolio-based sequential inference remain gated |
-| [0019](openspec/changes/0019-sec-filings-intelligence/) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, local point-in-time retrieval (sqlite-vec), an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
+| [0000](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0000-release-engineering) | Release engineering | CI gate, version-gated PyPI publishing | Upload rehearsal/activation pending (#21) |
+| [0001](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0001-foundation-data-and-cli) | Foundation | `init`/`doctor` onboarding, command registry, storage port, providers, currency, observability, `sobres data` | Done |
+| [0002](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0002-portfolio-optimization) | **Portfolio optimization** | Returns, risk, Markowitz, frontier, backtest, risk parity | Done (R script re-run deferred; see `docs/allocation-lp-reference.md`) |
+| [0003](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0003-local-persistence) | Local persistence | Saved portfolios, goals, run history, `sobres db` | Done |
+| [0004](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0004-web-ui) | Web UI | FastAPI + React SPA derived from the registry, `sobres serve`, `sobres open` | Done (real-browser e2e tracked separately) |
+| [0005](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0005-docker-distribution) | Docker | One image on Docker Hub, `sobres deploy` | Done |
+| [0006](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0006-landing-page) | Landing page | Animated dark GitHub Pages site | Done, [live](https://ai-solutions-lab-llc.github.io/sobres/) |
+| [0007](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0007-equity-factor-analysis) | Factor analysis | CAPM, Fama-French 3/5 + momentum | Done |
+| [0008](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0008-goal-planning) | Goal planning | Retirement/FIRE, house, car, education, Monte Carlo | Done |
+| [0009](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0009-econometrics-forecasting) | Econometrics | Joint VAR/BVAR price forecasts with held-out controls, GARCH volatility, stationarity diagnostics, robust regression | Done (elastic-net/boosted trees and the macro preset deferred) |
+| [0010](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0010-currency-and-ppp) | Exchange rates & PPP | FX attribution, hedging, PPP-adjusted goals | Done |
+| [0011](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0011-rebrand-sobres) | Rebrand | One name everywhere: `sobres` | Done (PyPI name reserved on first publish, #21) |
+| [0016](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0016-broker-execution) | Broker execution | Saved portfolio → whole-share orders through a broker port; Alpaca adapter; paper first, live gated | Done (real-money verification is the owner's step, #22) |
+| [0018](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0018-pre-earnings-options-poc) | Pre-earnings options POC | Point-in-time IV-ramp long-call backtest with a pre-registered sweep and Greeks attribution, a versioned candidate score and paper recommendations, all local | Implemented, except the real-history run (B6), which waits on the Massive data subscriptions |
+| [0030](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0030-backtesting-harness) | Backtesting harness | Named strategies stored in SQLite with up to ten parameters, deterministic leakage-guarded replays, p5 to p95 outcomes, sample size and power, Optuna search with overfitting checks, markdown reports; every GICS sector in the options universe | 🚧 First slice implemented ([status](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/openspec/changes/0030-backtesting-harness/implementation-status.md)); sampling, report bundles and feasibility stops implemented; historical data and portfolio-based sequential inference remain gated |
+| [0019](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0019-sec-filings-intelligence) | SEC filings intelligence | EDGAR provider, 10-K/10-Q/8-K/Form 4 item parsing, year-over-year risk-factor and MD&A change scores, local point-in-time retrieval (sqlite-vec), an LLM labeller behind a port, a point-in-time evidence study feeding the 0018 score | 📝 Proposed, not implemented |
 
 ### Run in Docker
 
-sobres is local-first: it runs on your machine or on a server you control. The whole tool also runs from one container, see [docs/DEPLOYING.md](docs/DEPLOYING.md):
+sobres is local-first: it runs on your machine or on a server you control. The whole tool also runs from one container, see [docs/DEPLOYING.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/DEPLOYING.md):
 
 ```bash
 docker run -p 8787:8787 -v sobres:/data aisolutionslab/sobres serve --host 0.0.0.0
@@ -190,13 +192,13 @@ sobres deploy check                            # doctor's checks plus mount, bin
 | [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | none | Daily exchange rates |
 | [World Bank ICP](https://data.worldbank.org/indicator/PA.NUS.PPP) / [OECD](https://data.oecd.org/conversion/purchasing-power-parities-ppp.htm) | none | PPP conversion factors and price levels |
 
-The options research ([0018](openspec/changes/0018-pre-earnings-options-poc/)) reads options chains, IV and Greeks and
+The options research ([0018](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0018-pre-earnings-options-poc)) reads options chains, IV and Greeks and
 the earnings calendar from Massive (Options Advanced plus the Benzinga earnings add-on); see
-[docs/INSTALLATION.md](docs/INSTALLATION.md#4-pre-earnings-options-research).
+[docs/INSTALLATION.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/INSTALLATION.md#4-pre-earnings-options-research).
 
-Every provider, what it supplies, and its doctor line: [DATA.md](DATA.md).
+Every provider, what it supplies, and its doctor line: [DATA.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/DATA.md).
 
-Planned, not yet implemented ([0019](openspec/changes/0019-sec-filings-intelligence/)): SEC EDGAR (keyless, contact email
+Planned, not yet implemented ([0019](https://github.com/AI-Solutions-Lab-LLC/sobres/tree/main/openspec/changes/0019-sec-filings-intelligence)): SEC EDGAR (keyless, contact email
 in the User-Agent) for filings; Anthropic (API key) for risk-factor labelling and
 change summaries.
 
@@ -216,7 +218,7 @@ All math lives in `core/` as pure functions. The CLI, the HTTP API, and the web 
 are three renderings of one command registry, so "the UI has every CLI feature" is
 a test that fails the build, not an intention. One SQLite file holds the cache,
 saved portfolios, and run history, and is also the one thing Docker mounts. Full
-detail: [`openspec/project.md`](openspec/project.md).
+detail: [`openspec/project.md`](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/openspec/project.md).
 
 ### Landing page
 
@@ -257,7 +259,7 @@ pushes the container image. TestPyPI uses `PYPI_TEST`. Token uploads do not
 produce PEP 740 attestations. Any push to `main` that doesn't change the
 version publishes nothing, the declared version is the only gate.
 
-See **[docs/RELEASING.md](docs/RELEASING.md)** for the one-time setup and the
+See **[docs/RELEASING.md](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/RELEASING.md)** for the one-time setup and the
 failure playbook.
 
 ### Contributing
@@ -268,11 +270,11 @@ The spec delta is the contract; every scenario in it gets a test.
 
 ### History
 
-This repository was `espin086/Stocks` and was rebuilt as `sobres` under AI Solutions Lab. The earlier R linear-programming scripts and `yfinance` pullers were kept under `legacy_code/` while the port was in progress and removed once it was complete; they remain in git history. The allocation LP they solved is documented in [`docs/allocation-lp-reference.md`](docs/allocation-lp-reference.md).
+This repository was `espin086/Stocks` and was rebuilt as `sobres` under AI Solutions Lab. The earlier R linear-programming scripts and `yfinance` pullers were kept under `legacy_code/` while the port was in progress and removed once it was complete; they remain in git history. The allocation LP they solved is documented in [`docs/allocation-lp-reference.md`](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/docs/allocation-lp-reference.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/AI-Solutions-Lab-LLC/sobres/blob/main/LICENSE).
 
 ## Disclaimer
 
