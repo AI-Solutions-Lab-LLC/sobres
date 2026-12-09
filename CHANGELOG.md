@@ -15,6 +15,7 @@ Every order type the broker accepts ([0032](openspec/changes/0032-alpaca-order-t
 
 ### Added
 
+- README rewritten value first: why it matters, what you can do with it, then setup (#216).
 - `trade order <SYMBOL>`: one order for a stock, ETF or single-leg option (OCC symbol), with
   `--type` market, limit, stop, stop_limit or trailing_stop; `--order-class` simple, bracket,
   oco or oto (`--take-profit`, `--stop-loss`, `--stop-loss-limit`); `--time-in-force` day,
