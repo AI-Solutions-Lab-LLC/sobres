@@ -144,7 +144,7 @@ def test_car_with_depreciation_states_resale(cli: Callable[..., Any]) -> None:
             "--price",
             "45000",
             "--by",
-            "2027-01-01",
+            "2029-01-01",
             "--current",
             "5000",
             "--depreciation",

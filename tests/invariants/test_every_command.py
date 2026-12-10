@@ -358,7 +358,7 @@ SAMPLE_ARGS: dict[str, list[str]] = {
         "--price",
         "45000",
         "--by",
-        "2027-01-01",
+        "2029-01-01",
         "--simulate",
         "200",
         "--seed",
